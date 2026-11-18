@@ -71,9 +71,9 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 ### Admin / ERP (`/admin`)
 - Çərçivə: `src/screens/admin/layout.ts` → `adminPage({ title, section, subtitle, actions, flash, body })`. Solda 220px sidebar (qruplar: Overview · Menu & stock · Café), altda "Open POS ›". Sağda Large Title + subtitle, sağ üstdə `actions` (düymə və ya gün/ay keçidi).
 - Tema: kompüterin temasına tabedir (`data-theme` qoyulmur). Kassa isə həmişə qaranlıqdır.
-- Dashboard: üstdə `statCard`-lar (Sales, Gross profit, Cash, Card, Open tables), "This month", növə görə, `.p-cols`-da 7 günlük qrafik + Busy hours, "Profit by day" (`resultsTable`: Sales · Cost of goods · Staff use · Profit), iki sütunda "Top sellers today" və "Low stock".
-- Ekran ölçüsü: ERP 24" (1920px) və kvadrat (1024–1280px) monitorlarda. Məzmun 1680px-ə qədər genişlənir; yan-yana bloklar `.p-cols` (ensiz ekranda özü alt-alta düşür). Boşluqlar sıx: section gap `--s2`, cədvəl xanası `--s2 --s4`, kart `--s3 --s4`.
-- Aylıq hesabat: `.p-stats--5` (5 kart, sonuncusu `.p-stat--hero` Net profit; kvadrat ekranda tam enli zolaq), itkilər bir sırada, `.p-pl` mənfəət/zərər cədvəli (`.p-pl__sum`, `.p-pl__net`).
+- Dashboard: üstdə `statCard`-lar (Sales, Gross profit, Cash, Card, Open tables), "This month", növə görə, 7 günlük qrafik, Busy hours, "Profit by day" (`resultsTable`: Sales · Cost of goods · Staff use · Profit), iki sütunda "Top sellers today" və "Low stock".
+- Ekran ölçüsü: düzülüş hər ekranda eynidir (bölmələr alt-alta, məzmun 1100px). 24" (≥1600px) monitorda ERP bütövlükdə `zoom` ilə böyüdülür (`--z`: 1.3, ≥2200px-də 1.45); kvadrat və kiçik ekranlarda normal ölçü. Yan-yana yeni düzülüş ETMƏ.
+- Aylıq hesabat: üstdə 5 `statCard` (Sales, Gross profit, Losses, Running costs, Net profit), itkilər bir sırada (Staff use, Waste, Stock counts), `.p-pl` mənfəət/zərər cədvəli (`.p-pl__sum`, `.p-pl__net`), Money, Day by day, Best sellers.
 - `<select>` həmişə `.p-select` (tam rəngli fon — yarımşəffaf fonda Chromium açılan siyahını ağ göstərir).
 - Formlar: `.p-form` kart, `.p-field` + `.p-input` / `.p-select`, on/off üçün `.p-check` + `.p-switch`. Cədvəl sətrində kiçik form: `.p-inline` + `.p-input--sm` + `.p-btn--sm`.
 - Seçim çipləri (radio): `.p-choices` > `label.p-choice` > `input[type=radio]` + `span` — az seçimli yerlərdə (Cash out "What for") select əvəzinə.

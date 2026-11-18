@@ -39,7 +39,7 @@
 
 /* ── Inset grouped list ── */
 .p-list{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:var(--r-card);overflow:hidden}
-.p-row{display:flex;align-items:center;gap:var(--s3);min-height:var(--touch-min);padding:var(--s2) var(--s4);position:relative}
+.p-row{display:flex;align-items:center;gap:var(--s3);min-height:var(--touch-min);padding:var(--s3) var(--s4);position:relative}
 .p-row + .p-row::before{content:"";position:absolute;top:0;left:var(--s4);right:0;border-top:.5px solid var(--separator)}
 .p-row__main{flex:1;min-width:0;display:grid}
 .p-row__end{min-width:76px;text-align:right;font-weight:500}
@@ -139,22 +139,22 @@
 
 /* ── Page (reports / admin) ── */
 .p-page{min-height:100vh}
-.p-page__main{display:grid;gap:var(--s4);max-width:1680px;margin:0 auto;padding:var(--s5) var(--s5) var(--s6)}
+.p-page__main{display:grid;gap:var(--s5);max-width:1100px;margin:0 auto;padding:var(--s6) var(--s5) var(--s8)}
 .p-page__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s4)}
 .p-page__head h1,.p-page__head p{margin:0}
 .p-page__head p{margin-top:var(--s1)}
 .p-month{display:flex;align-items:center;gap:var(--s3)}
 .p-month .p-btn{min-width:44px;padding:0;font-size:22px}
 .p-month [aria-disabled="true"]{opacity:.35}
-.p-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s2)}
-.p-stat{display:grid;align-content:start;gap:2px;padding:var(--s3) var(--s4);background:var(--surface);border-radius:var(--r-card)}
-.p-stat__value{font:700 26px/32px var(--font-display);font-size:clamp(20px,1.7vw,26px);white-space:nowrap}
-.p-empty{display:grid;justify-items:center;gap:var(--s1);padding:var(--s6) var(--s4);background:var(--surface);border-radius:var(--r-card);text-align:center}
+.p-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--s3)}
+.p-stat{display:grid;gap:var(--s1);padding:var(--s4);background:var(--surface);border-radius:var(--r-card)}
+.p-stat__value{font:700 28px/34px var(--font-display);font-size:clamp(20px,2.3vw,28px);white-space:nowrap}
+.p-empty{display:grid;justify-items:center;gap:var(--s1);padding:var(--s8) var(--s4);background:var(--surface);border-radius:var(--r-card);text-align:center}
 .p-empty p{margin:0}
 .p-table-wrap{background:var(--surface);border-radius:var(--r-card);overflow-x:auto}
 .p-table{width:100%;border-collapse:collapse;font:400 15px/20px var(--font-sans)}
-.p-table th{text-align:left;padding:var(--s2) var(--s4);font:600 13px/18px var(--font-sans);color:var(--label-2);border-bottom:.5px solid var(--separator)}
-.p-table td{padding:var(--s2) var(--s4);border-bottom:.5px solid var(--separator)}
+.p-table th{text-align:left;padding:var(--s3) var(--s4);font:600 13px/18px var(--font-sans);color:var(--label-2);border-bottom:.5px solid var(--separator)}
+.p-table td{padding:var(--s3) var(--s4);border-bottom:.5px solid var(--separator)}
 .p-table tr:last-child td{border-bottom:0}
 .p-table .r{text-align:right;font-variant-numeric:tabular-nums}
 .p-table__bar-col{width:30%}
@@ -164,18 +164,18 @@
 .p-admin{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
 .p-sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:var(--s4) var(--s2);background:var(--surface-2);border-right:.5px solid var(--separator)}
 .p-sidebar__brand{padding:var(--s2) var(--s3) var(--s3)}
-.p-sidebar h6{margin:var(--s3) var(--s3) var(--s1);font:600 11px/1 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--label-2)}
-.p-sidebar a{display:flex;align-items:center;min-height:34px;padding:0 var(--s3);border-radius:8px;color:var(--label);text-decoration:none;font:400 15px/1 var(--font-sans)}
+.p-sidebar h6{margin:var(--s4) var(--s3) var(--s1);font:600 11px/1 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--label-2)}
+.p-sidebar a{display:flex;align-items:center;min-height:36px;padding:0 var(--s3);border-radius:8px;color:var(--label);text-decoration:none;font:400 15px/1 var(--font-sans)}
 .p-sidebar a:hover{background:var(--fill)}
 .p-sidebar a[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .p-sidebar .p-sidebar__pos{margin-top:auto;color:var(--accent);font-weight:600}
-.p-admin__main{display:grid;align-content:start;gap:var(--s5);width:100%;max-width:1680px;padding:var(--s5) var(--s6) var(--s6)}
-.p-section{display:grid;align-content:start;gap:var(--s2)}
-.p-section > h2{margin:0;font:600 19px/24px var(--font-display)}
-.p-two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s5);align-items:start}
+.p-admin__main{display:grid;align-content:start;gap:var(--s5);width:100%;max-width:1100px;padding:var(--s6) var(--s6) var(--s8)}
+.p-section{display:grid;gap:var(--s3)}
+.p-section > h2{margin:0;font:600 20px/25px var(--font-display)}
+.p-two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s4);align-items:start}
 
 /* ── Forms ── */
-.p-form{display:grid;gap:var(--s3);padding:var(--s4) var(--s5);background:var(--surface);border-radius:var(--r-card);max-width:560px}
+.p-form{display:grid;gap:var(--s4);padding:var(--s5);background:var(--surface);border-radius:var(--r-card);max-width:560px}
 .p-form__row{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .p-form__actions{display:flex;gap:var(--s2);justify-content:flex-end}
 .p-field{display:grid;gap:6px}
@@ -200,7 +200,7 @@
 .p-delta--minus{color:var(--danger)}
 
 /* ── Simple bar chart (last 7 days) ── */
-.p-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--s2);align-items:end;height:170px;padding:var(--s3) var(--s4);background:var(--surface);border-radius:var(--r-card)}
+.p-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--s2);align-items:end;height:180px;padding:var(--s4);background:var(--surface);border-radius:var(--r-card)}
 .p-bars__col{display:grid;grid-template-rows:1fr auto auto;gap:4px;height:100%;text-align:center}
 .p-bars__bar{align-self:end;width:100%;min-height:2px;height:var(--h);border-radius:6px 6px 2px 2px;background:var(--accent)}
 .p-bars__col.is-today .p-bars__bar{background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -296,7 +296,7 @@
 .p-paper{margin:var(--s3) 0 0;padding:var(--s4);max-width:max-content;overflow-x:auto;background:#fbfbf8;color:#111;border-radius:4px;font:13px/1.35 var(--font-mono)}
 .p-seg__link{display:inline-flex;align-items:center;min-height:36px;padding:0 var(--s4);border-radius:7px;color:var(--label);text-decoration:none;font:500 14px/1 var(--font-sans)}
 .p-seg__link[aria-selected="true"]{background:var(--surface-2);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12)}
-.p-hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;align-items:end;height:170px;padding:var(--s3) var(--s4);background:var(--surface);border-radius:var(--r-card)}
+.p-hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;align-items:end;height:170px;padding:var(--s4);background:var(--surface);border-radius:var(--r-card)}
 .p-hours__col{display:grid;grid-template-rows:1fr auto;gap:4px;height:100%;text-align:center}
 .p-hours__bar{align-self:end;min-height:2px;height:var(--h);border-radius:4px 4px 1px 1px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .p-hours__col.is-peak .p-hours__bar{background:var(--accent)}
@@ -315,21 +315,18 @@
 .p-choice input:checked + span{background:var(--accent);color:var(--on-accent);font-weight:600}
 .p-choice input:focus-visible + span{outline:2px solid var(--focus);outline-offset:2px}
 
-/* ── ERP on wide (24") and square monitors ──
-   Content fills the screen up to 1680px. Side-by-side blocks (.p-cols) stack
-   by themselves when the screen is too narrow for two (square monitors). */
-.p-admin .p-page__head .t-large-title{font-size:28px;line-height:34px}
-.p-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:var(--s5);align-items:start}
-.p-stats--5{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
-.p-stat--hero{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.p-stat--hero .p-stat__value{font-size:clamp(22px,2vw,30px)}
+/* ── Monthly report: profit & loss table ── */
 .p-pl td:first-child{min-width:0}
-.p-pl .p-pl__sum td{font-weight:600;border-top:.5px solid var(--separator)}
+.p-pl .p-pl__sum td{font-weight:600}
 .p-pl .p-pl__net td{font:700 17px/22px var(--font-display)}
-@media (min-width: 1600px){ .p-admin{grid-template-columns:240px minmax(0,1fr)} .p-admin__main{padding-inline:var(--s8)} }
-/* square / smaller screens: 4 cards in a row, net profit as a full-width bar under them */
-@media (max-width: 1500px){
-  .p-stats--5{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .p-stats--5 .p-stat--hero{grid-column:1/-1;grid-template-columns:auto 1fr auto;align-items:baseline;gap:var(--s4)}
+
+/* ── Big (24") monitors: same layout, everything a bit larger ──
+   The ERP is scaled up as a whole so it fills the wide screen.
+   Smaller and square monitors keep the normal size.
+   The sidebar height is divided by the same factor so it still fits the screen. */
+@media (min-width: 1600px){ .p-admin{--z:1.3} }
+@media (min-width: 2200px){ .p-admin{--z:1.45} }
+@media (min-width: 1600px){
+  .p-admin__main,.p-sidebar{zoom:var(--z)}
+  .p-sidebar{height:calc(100vh / var(--z))}
 }
-@media (max-width: 800px){ .p-stats--5{grid-template-columns:repeat(2,minmax(0,1fr))} }

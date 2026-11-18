@@ -71,7 +71,6 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
       </div>
     </section>
 
-    <div class="p-cols">
     <section class="p-section">
       <h2>Last 7 days · <span class="num">${azn(weekTotal)}</span></h2>
       ${weekChart(week)}
@@ -87,7 +86,6 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
       </div>
       ${hoursChart(hours, hoursPeriod)}
     </section>
-    </div>
 
     <section class="p-section">
       <h2>Profit by day</h2>

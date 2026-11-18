@@ -10,6 +10,7 @@
 //   • Money: cash that came in and went out (supplier payments are here,
 //     not in profit — bought goods become cost only when sold, wasted or lost)
 //   • Every day of the month (profit only) and best sellers
+// Sections are stacked one under the other, like the other ERP pages.
 // Use ‹ › to see earlier months.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -48,12 +49,12 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
     subtitle: `${monthName(r.month)}${d.isCurrentMonth ? ' · so far' : ''} · Sales are paid orders only. Staff use is not a sale, but its cost is a loss.`,
     actions: monthSwitcher('/admin/month', { month: r.month, ...d }),
     body: html`
-    <div class="p-stats p-stats--5">
+    <div class="p-stats">
       ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
       ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
       ${statCard('Losses', less(r.losses.total), 'Staff use, waste, counts')}
       ${statCard('Running costs', less(r.runningTotal), 'Rent, salaries, bills …')}
-      <div class="p-stat p-stat--hero">
+      <div class="p-stat">
         <span class="t-footnote t-secondary">Net profit</span>
         <span class="p-stat__value num">${signed(r.netProfit)}</span>
         <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
@@ -73,7 +74,6 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
       </div>
     </section>
 
-    <div class="p-cols">
       <section class="p-section">
         <h2>Profit &amp; loss</h2>
         <div class="p-table-wrap">
@@ -111,9 +111,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
         </div>` : ''}
         <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
       </section>
-    </div>
 
-    <div class="p-cols">
       <section class="p-section">
         <h2>Day by day</h2>
         ${r.days.length === 0
@@ -136,7 +134,6 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
             <span class="p-row__end num">${azn(p.revenue)}</span>
           </li>`)}
         </ul>`}
-      </section>
-    </div>`,
+      </section>`,
   });
 }
