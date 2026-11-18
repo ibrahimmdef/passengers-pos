@@ -46,7 +46,7 @@ export interface IngredientMove {
   qty_delta: number;
   reason: 'sale' | 'staff' | 'purchase' | 'waste' | 'adjust';
   note: string | null;
-  /** Amount paid for a "Received" move, qepik */
+  /** Money value of the move: paid for "Received", lost for "Waste" (qepik) */
   cost: Qepik | null;
   order_day_no: number | null;
 }
@@ -174,8 +174,10 @@ export function moveIngredient(
       run(db, 'UPDATE ingredients SET cost_per_1000 = ? WHERE id = ?', newCost, id);
     }
     run(db, 'UPDATE ingredients SET stock_qty = stock_qty + ? WHERE id = ?', delta, id);
+    // cost of the move: what was paid (receive) or what was lost (waste, at the current average cost)
+    const value = reason === 'waste' ? Math.round((qty * ingredient.cost_per_1000) / 1000) : paid;
     run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note, cost) VALUES (?, ?, ?, ?, ?)',
-      id, delta, reason, note.trim() || null, paid);
+      id, delta, reason, note.trim() || null, value);
   });
 }
 

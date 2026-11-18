@@ -94,7 +94,8 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
 1. **İlk dəfə**: proqram admin üçün ad və PIN soruşur (`/setup`). Sonra ERP → Users-dən kassirləri əlavə edin.
 2. **Səhər**: kassir adına toxunur, PIN yazır → **Open shift**: kassada olan pulu yazır.
-3. **Gün ərzində**: satış. Kassir dəyişəndə **Lock** → yeni kassir öz PIN-i ilə girir; smena eyni qalır. 10 dəqiqə toxunulmasa ekran özü kilidlənir.
+3. **Gün ərzində**: satış. Kassir dəyişəndə yuxarıda **adına toxunur → yeni kassiri seçir → PIN**: səhifədən çıxmadan keçir, smena eyni qalır. 10 dəqiqə toxunulmasa ekran özü kilidlənir.
+   **Admin** giriş ekranında **"ERP login ›"** ilə smena açmadan birbaşa ERP-yə girir.
 4. **Axşam**: bütün masalar bağlanır → **Close shift**: kassadakı pulu sayıb yazır, fərqi görür → Z-hesabat.
 
 ## Vacib qaydalar
@@ -106,6 +107,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **İki növ stok var**:
   - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.
   - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
+- **Mənfəət / zərər (Dashboard)**: gün üzrə satış − maya dəyəri − xarab olan mal (waste) = yekun. Mənfi olsa "Loss" qırmızı göstərilir. Satış növə görə ayrılır: Floor, Takeaway; Staff ayrıca (mənfəətə daxil deyil).
 - **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın xərci ayrıca göstərilir, mənfəətə daxil deyil.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.

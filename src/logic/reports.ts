@@ -184,3 +184,86 @@ export function ordersOnDate(db: Db, date: string): SaleRow[] {
 export function openTablesCount(db: Db): number {
   return one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'open'")!.n;
 }
+
+// ══ Sales by type and daily profit / loss ═══════════════════
+
+export interface KindSales {
+  orders: number;
+  revenue: Qepik;
+  profit: Qepik;
+}
+
+export interface DayByType {
+  floor: KindSales;
+  takeaway: KindSales;
+  /** Staff use is never a sale: items, menu value and cost to us, for reference */
+  staff: { orders: number; items: number; menuValue: Qepik; cost: Qepik };
+}
+
+/** One day split by table type: floor (dine in), takeaway, staff. */
+export function salesByType(db: Db, date: string): DayByType {
+  const rows = all<{ kind: string; orders: number; revenue: number; cost: number }>(db, `
+    SELECT t.kind, count(*) AS orders, sum(o.total) AS revenue,
+      coalesce(sum((SELECT sum(qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost
+    FROM orders o JOIN tables t ON t.id = o.table_id
+    WHERE o.status = 'paid' AND o.business_date = ?
+    GROUP BY t.kind`, date);
+  const pick = (kind: string): KindSales => {
+    const r = rows.find((x) => x.kind === kind);
+    return r ? { orders: r.orders, revenue: r.revenue, profit: r.revenue - r.cost } : { orders: 0, revenue: 0, profit: 0 };
+  };
+  const staff = one<{ orders: number; items: number; menu: number; cost: number }>(db, `
+    SELECT count(DISTINCT o.id) AS orders, coalesce(sum(oi.qty), 0) AS items,
+      coalesce(sum(oi.qty * oi.unit_price), 0) AS menu, coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status = 'staff' AND o.business_date = ?`, date)!;
+  return { floor: pick('dine_in'), takeaway: pick('takeaway'), staff: { orders: staff.orders, items: staff.items, menuValue: staff.menu, cost: staff.cost } };
+}
+
+export interface DayResult {
+  date: string;
+  revenue: Qepik;
+  /** Cost of goods sold (paid orders) */
+  cost: Qepik;
+  /** revenue − cost */
+  grossProfit: Qepik;
+  /** Value of spoiled / thrown away goods that day */
+  waste: Qepik;
+  /** grossProfit − waste. Below 0 = a loss for the day */
+  result: Qepik;
+  /** Staff use at cost — shown for reference, NOT in the result */
+  staffCost: Qepik;
+}
+
+/** Profit or loss per day for the last N days, newest first. */
+export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
+  const sales = new Map(all<{ date: string; revenue: number; cost: number }>(db, `
+    SELECT o.business_date AS date, sum(o.total) AS revenue,
+      coalesce(sum((SELECT sum(qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost
+    FROM orders o WHERE o.status = 'paid' AND o.business_date > date(?, ?) AND o.business_date <= ?
+    GROUP BY o.business_date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r]));
+  const staff = new Map(all<{ date: string; cost: number }>(db, `
+    SELECT o.business_date AS date, sum(oi.qty * coalesce(oi.unit_cost, 0)) AS cost
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status = 'staff' AND o.business_date > date(?, ?) AND o.business_date <= ?
+    GROUP BY o.business_date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r.cost]));
+  const waste = new Map(all<{ date: string; value: number }>(db, `
+    SELECT date, sum(value) AS value FROM (
+      SELECT substr(created_at, 1, 10) AS date, coalesce(cost, 0) AS value FROM ingredient_moves WHERE reason = 'waste'
+      UNION ALL
+      SELECT substr(created_at, 1, 10) AS date, coalesce(cost, 0) AS value FROM stock_moves WHERE reason = 'waste'
+    ) WHERE date > date(?, ?) AND date <= ? GROUP BY date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r.value]));
+
+  const out: DayResult[] = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(`${endDate}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - i);
+    const date = d.toISOString().slice(0, 10);
+    const s = sales.get(date);
+    const revenue = s?.revenue ?? 0;
+    const cost = s?.cost ?? 0;
+    const w = waste.get(date) ?? 0;
+    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, result: revenue - cost - w, staffCost: staff.get(date) ?? 0 });
+  }
+  return out;
+}

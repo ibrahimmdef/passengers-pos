@@ -100,7 +100,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
         : html`
       <div class="p-table-wrap">
         <table class="p-table">
-          <thead><tr><th>When</th><th>Ingredient</th><th>Reason</th><th class="r">Change</th><th>Paid · note</th></tr></thead>
+          <thead><tr><th>When</th><th>Ingredient</th><th>Reason</th><th class="r">Change</th><th>Money · note</th></tr></thead>
           <tbody>
             ${history.map((m) => html`
             <tr>
@@ -108,7 +108,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
               <td>${m.ingredient}</td>
               <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
               <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? '+' : ''}${formatQty(m.qty_delta, m.unit)}</td>
-              <td class="t-secondary">${[m.cost ? `Paid ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
+              <td class="t-secondary">${[m.cost ? `${m.reason === 'waste' ? 'Lost' : 'Paid'} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
             </tr>`)}
           </tbody>
         </table>

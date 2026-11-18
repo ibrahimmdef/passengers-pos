@@ -3,9 +3,11 @@
 //
 //   GET  /setup                 first run: create the admin
 //   POST /setup
-//   GET  /pos/login             who's working? (cards)
-//   GET  /pos/login/:id         PIN pad for one person
+//   GET  /pos/login             who's working? (cards; ?next=/admin = ERP login, admins only)
+//   GET  /pos/login/:id         same screen with the PIN pad for one person
 //   POST /pos/login/:id         check the PIN, start a session
+//   GET  /pos/switch(/:id)      "Switch user" sheet inside the POS
+//   POST /pos/switch/:id        new person takes over, page stays where it is
 //   POST /pos/lock              end the session (also GET, for the idle timer)
 //   GET  /pos/shift/open        open a shift (cash in drawer)
 //   POST /pos/shift/open
@@ -21,7 +23,7 @@ import * as auth from '../logic/auth.ts';
 import * as shifts from '../logic/shifts.ts';
 import type { SafeHtml } from '../screens/html.ts';
 import { flashFrom } from '../screens/layout.ts';
-import { loginScreen, pinScreen, setupScreen } from '../screens/login.ts';
+import { loginScreen, setupScreen, switchUserSheet } from '../screens/login.ts';
 import { openShiftScreen, closeShiftScreen, zReportScreen } from '../screens/shift.ts';
 import { SESSION_COOKIE, readCookie, setSessionCookie, clearSessionCookie, goTo } from './guards.ts';
 
@@ -30,7 +32,8 @@ type Form = Record<string, string | undefined>;
 
 /** Only allow going back to our own pages after login. */
 function safeNext(next: string | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/pos';
+  const ok = next && next.startsWith('/') && !next.startsWith('//') && !/^\/pos\/(lock|login|switch)/.test(next);
+  return ok ? next : '/pos';
 }
 
 const withError = (url: string, message: string) => `${url}${url.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`;
@@ -59,12 +62,13 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
   // ── login ──
   app.get<{ Querystring: Flashy }>('/pos/login', (req, reply) => {
     if (auth.needsSetup(db)) return reply.redirect('/setup', 303);
-    send(reply, loginScreen(auth.loginUsers(db), safeNext(req.query.next), flashFrom(req.query)));
+    send(reply, loginScreen({ users: auth.loginUsers(db), selected: null, next: safeNext(req.query.next), flash: flashFrom(req.query) }));
   });
 
   app.get<{ Params: { id: string }; Querystring: Flashy }>('/pos/login/:id', (req, reply) => {
-    const user = auth.getUser(db, Number(req.params.id));
-    send(reply, pinScreen(user, safeNext(req.query.next), flashFrom(req.query)));
+    const users = auth.loginUsers(db);
+    const selected = users.find((u) => u.id === Number(req.params.id)) ?? null;
+    send(reply, loginScreen({ users, selected, next: safeNext(req.query.next), flash: flashFrom(req.query) }));
   });
 
   app.post<{ Params: { id: string }; Body: Form }>('/pos/login/:id', (req, reply) => {
@@ -77,6 +81,25 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
       if (!(err instanceof UserError)) throw err;
       return reply.redirect(withError(`/pos/login/${req.params.id}?next=${encodeURIComponent(next)}`, err.message), 303);
     }
+  });
+
+  // ── switch user inside the POS (someone is already logged in) ──
+  app.get('/pos/switch', (req, reply) => {
+    send(reply, switchUserSheet(auth.loginUsers(db), req.user!, null));
+  });
+
+  app.get<{ Params: { id: string } }>('/pos/switch/:id', (req, reply) => {
+    const users = auth.loginUsers(db);
+    const selected = users.find((u) => u.id === Number(req.params.id)) ?? null;
+    send(reply, switchUserSheet(users, req.user!, selected));
+  });
+
+  app.post<{ Params: { id: string }; Body: Form }>('/pos/switch/:id', (req, reply) => {
+    // a wrong PIN throws UserError → red toast, the sheet stays open
+    const token = auth.login(db, Number(req.params.id), req.body.pin ?? '');
+    auth.logout(db, readCookie(req, SESSION_COOKIE));
+    setSessionCookie(reply, token);
+    return reply.header('HX-Refresh', 'true').send('');
   });
 
   const lock = (req: Parameters<typeof readCookie>[0], reply: FastifyReply) => {

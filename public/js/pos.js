@@ -55,40 +55,55 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-  // ── PIN pad (login) ──
-  const pinForm = document.querySelector('[data-pin]');
-  if (pinForm) initPinPad(pinForm);
+  // ── PIN pad: login screen and the "Switch user" sheet ──
+  // Works for pads that arrive later (the sheet), so everything looks up the current pad.
+  const currentPad = () => document.querySelector('[data-pin]');
 
-  function initPinPad(form) {
+  function updatePad(form) {
     const input = form.elements.pin;
-    const dots = [...form.querySelectorAll('.p-pin__dots span')];
-    const ok = form.querySelector('[data-pin-ok]');
-    function update() {
-      input.value = input.value.replace(/\D/g, '').slice(0, 6);
-      const n = input.value.length;
-      // show 4 dots, more only once they are typed
-      dots.forEach((d, i) => {
-        d.classList.toggle('is-on', i < n);
-        d.classList.toggle('is-extra', i >= 4 && i >= n);
-      });
-      ok.disabled = n < 4;
-    }
-    form.addEventListener('click', (e) => {
-      const key = e.target.closest('[data-pin-key]')?.dataset.pinKey;
-      if (!key) return;
-      if (key === 'clear') input.value = '';
-      else if (key === '⌫') input.value = input.value.slice(0, -1);
-      else input.value += key;
-      update();
+    input.value = input.value.replace(/\D/g, '').slice(0, 6);
+    const n = input.value.length;
+    // show 4 dots, more only once they are typed
+    form.querySelectorAll('.p-pin__dots span').forEach((d, i) => {
+      d.classList.toggle('is-on', i < n);
+      d.classList.toggle('is-extra', i >= 4 && i >= n);
     });
-    // a keyboard or barcode-style keypad also works
-    document.addEventListener('keydown', (e) => {
-      if (/^\d$/.test(e.key)) { input.value += e.key; update(); e.preventDefault(); }
-      else if (e.key === 'Backspace') { input.value = input.value.slice(0, -1); update(); e.preventDefault(); }
-      else if (e.key === 'Enter' && !ok.disabled) form.requestSubmit();
-    });
-    update();
+    form.querySelector('[data-pin-ok]').disabled = n < 4;
   }
+
+  document.addEventListener('click', (e) => {
+    const keyEl = e.target.closest('[data-pin-key]');
+    if (!keyEl) return;
+    const form = keyEl.closest('[data-pin]');
+    const input = form.elements.pin;
+    const key = keyEl.dataset.pinKey;
+    if (key === 'clear') input.value = '';
+    else if (key === '⌫') input.value = input.value.slice(0, -1);
+    else input.value += key;
+    updatePad(form);
+  });
+
+  // a keyboard also works (digits, Backspace, Enter)
+  document.addEventListener('keydown', (e) => {
+    const form = currentPad();
+    if (!form || e.target.matches('input:not(.p-pin__input), select, textarea')) return;
+    const input = form.elements.pin;
+    if (/^\d$/.test(e.key)) { input.value += e.key; updatePad(form); e.preventDefault(); }
+    else if (e.key === 'Backspace') { input.value = input.value.slice(0, -1); updatePad(form); e.preventDefault(); }
+    else if (e.key === 'Enter' && !form.querySelector('[data-pin-ok]').disabled) { form.requestSubmit(); e.preventDefault(); }
+  });
+
+  if (currentPad()) updatePad(currentPad());
+  document.body.addEventListener('htmx:afterSwap', () => { if (currentPad()) updatePad(currentPad()); });
+  // wrong PIN in the sheet → clear it so the next try starts fresh
+  document.body.addEventListener('htmx:responseError', () => {
+    const form = currentPad();
+    if (form) { form.elements.pin.value = ''; updatePad(form); }
+  });
+
+  // date under the clock on the login screen: "Wednesday, 18 November"
+  const today = document.getElementById('today');
+  if (today) today.textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baku' });
 
   // ── cash count on the close-shift screen: live difference ──
   const countForm = document.querySelector('[data-cash-count]');

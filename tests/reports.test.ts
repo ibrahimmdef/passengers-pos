@@ -1,0 +1,84 @@
+// ─────────────────────────────────────────────────────────────
+// TESTS: sales by type, daily profit / loss, waste value     npm test
+// ─────────────────────────────────────────────────────────────
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { testDb } from './helpers.ts';
+import { run } from '../src/database/db.ts';
+import * as orders from '../src/logic/orders.ts';
+import * as ing from '../src/logic/ingredients.ts';
+import * as stock from '../src/logic/stock.ts';
+import { salesByType, dailyResults } from '../src/logic/reports.ts';
+import { businessDate } from '../src/logic/money.ts';
+
+/** Latte 5.80 costs 1.00 (100 g "mix" at 10.00/kg). Cake 8.00 costs 2.50. */
+function setup() {
+  const db = testDb();
+  const cat = run(db, "INSERT INTO categories (name) VALUES ('All')").id;
+  const latte = run(db, "INSERT INTO products (category_id, name, price) VALUES (?, 'Latte', 580)", cat).id;
+  const cake = run(db, "INSERT INTO products (category_id, name, price, track_stock, stock_qty) VALUES (?, 'Cake', 800, 1, 0)", cat).id;
+  const floor = run(db, "INSERT INTO tables (name, kind) VALUES ('Table 1', 'dine_in')").id;
+  const takeaway = run(db, "INSERT INTO tables (name, kind) VALUES ('Takeaway', 'takeaway')").id;
+  const staff = run(db, "INSERT INTO tables (name, kind) VALUES ('Staff', 'staff')").id;
+  const mix = ing.saveIngredient(db, null, { name: 'Mix', unit: 'g', lowLevel: 0, active: true });
+  ing.moveIngredient(db, mix, 'receive', 5000, '', 5000); // 5 kg for 50.00 → 10.00 per kg
+  ing.setRecipeLine(db, latte, mix, 100);
+  stock.moveStock(db, cake, 'receive', 10, '', 2500);      // 2.50 each
+  return { db, latte, cake, floor, takeaway, staff, mix };
+}
+
+test('sales are split into floor and takeaway; staff is counted apart', () => {
+  const { db, latte, cake, floor, takeaway, staff } = setup();
+  orders.addItem(db, floor, cake);
+  orders.pay(db, floor, { method: 'card', received: null });
+  orders.addItem(db, takeaway, latte);
+  orders.addItem(db, takeaway, latte);
+  orders.pay(db, takeaway, { method: 'cash', received: null });
+  orders.addItem(db, staff, latte);
+  orders.closeStaff(db, staff);
+
+  const t = salesByType(db, businessDate());
+  assert.deepEqual(t.floor, { orders: 1, revenue: 800, profit: 550 });
+  assert.deepEqual(t.takeaway, { orders: 1, revenue: 1160, profit: 960 });
+  assert.deepEqual(t.staff, { orders: 1, items: 1, menuValue: 580, cost: 100 });
+});
+
+test('waste is valued at the current cost and lowers the day result', () => {
+  const { db, latte, cake, floor, mix } = setup();
+  orders.addItem(db, floor, latte);
+  orders.pay(db, floor, { method: 'cash', received: null }); // +5.80, cost 1.00
+  ing.moveIngredient(db, mix, 'waste', 200, 'Spilled');      // 200 g × 10.00/kg = 2.00 lost
+  stock.moveStock(db, cake, 'waste', 1, 'Dropped');          // 2.50 lost
+
+  const today = dailyResults(db, businessDate(), 7)[0]!;
+  assert.equal(today.revenue, 580);
+  assert.equal(today.cost, 100);
+  assert.equal(today.grossProfit, 480);
+  assert.equal(today.waste, 450);
+  assert.equal(today.result, 30);
+});
+
+test('a day with more waste than profit is a loss', () => {
+  const { db, cake } = setup();
+  stock.moveStock(db, cake, 'waste', 4, 'Expired'); // 10.00 lost, no sales
+  const today = dailyResults(db, businessDate(), 7)[0]!;
+  assert.equal(today.result, -1000);
+});
+
+test('staff cost is listed but never changes the result', () => {
+  const { db, latte, staff } = setup();
+  orders.addItem(db, staff, latte);
+  orders.closeStaff(db, staff);
+  const today = dailyResults(db, businessDate(), 7)[0]!;
+  assert.equal(today.staffCost, 100);
+  assert.equal(today.result, 0);
+});
+
+test('seven days are returned, newest first, with empty days as zero', () => {
+  const { db } = setup();
+  const days = dailyResults(db, '2026-11-18', 7);
+  assert.equal(days.length, 7);
+  assert.equal(days[0]!.date, '2026-11-18');
+  assert.equal(days[6]!.date, '2026-11-12');
+  assert.equal(days[3]!.revenue, 0);
+});

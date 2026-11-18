@@ -59,7 +59,9 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Barkod skaner klaviatura kimi gəlir: fokus itirilməsin, ekranda görünməz input saxla.
 
 ### Giriş və smena (`/pos/login`, `/pos/shift/*`, `/setup`)
-- Qaranlıq, mərkəzdə, `.p-auth` konteyner. Giriş: `.p-people` kartları (initsial dairə + ad + rol) → PIN: `.p-pin__dots` + `.p-numpad` + "Log in". Fiziki klaviatura da işləyir.
+- Giriş (`.p-login`): solda saat + tarix + "Who's working?" + `.p-people` kartları, sağda PIN paneli (`pinPad()` — `src/screens/login.ts`). Altda "ERP login ›" (yalnız adminlər, PIN-dən sonra birbaşa `/admin`).
+- Kassada user dəyişmək: yuxarı zolaqda ad düyməsi (`.p-user-btn`) → `switchUserSheet()` (eyni `pinPad`, `htmx`), uğurlu olanda `HX-Refresh`. Sinif adı `.p-switch-user` — `.p-switch` toggle üçündür, toqquşmasın.
+- Digər qaranlıq ekranlar (`/setup`, smena) `.p-auth` konteynerdədir. Fiziki klaviatura PIN-də işləyir.
 - Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
 - POS yuxarı zolağı: `ERP` (yalnız admin) · `Close shift` · `Shift #N` badge · ad · `Lock` · saat.
 
@@ -67,6 +69,7 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Çərçivə: `src/screens/admin/layout.ts` → `adminPage({ title, section, subtitle, actions, flash, body })`. Solda 220px sidebar (qruplar: Overview · Menu & stock · Café), altda "Open POS ›". Sağda Large Title + subtitle, sağ üstdə `actions` (düymə və ya gün/ay keçidi).
 - Tema: kompüterin temasına tabedir (`data-theme` qoyulmur). Kassa isə həmişə qaranlıqdır.
 - Dashboard: üstdə 4 `statCard` (Sales today, Average order, Cash · Card, Open tables), altda 7 günlük `.p-bars` qrafiki, iki sütunda "Top sellers today" və "Low stock".
+- `<select>` həmişə `.p-select` (tam rəngli fon — yarımşəffaf fonda Chromium açılan siyahını ağ göstərir).
 - Formlar: `.p-form` kart, `.p-field` + `.p-input` / `.p-select`, on/off üçün `.p-check` + `.p-switch`. Cədvəl sətrində kiçik form: `.p-inline` + `.p-input--sm` + `.p-btn--sm`.
 - Formdan sonra 303 redirect və `?saved=` (yaşıl) / `?error=` (qırmızı) bildirişi; ERP-də bildiriş ekranın aşağısında çıxır.
 - Boş vəziyyət həmişə `emptyState(title, text)` — nə görünəcəyini və necə əlavə ediləcəyini deyir.

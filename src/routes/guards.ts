@@ -5,7 +5,7 @@
 //   • First run (no admin PIN yet) → everything goes to /setup.
 //   • Not logged in → /pos/login.
 //   • /admin (ERP) → admins only.
-//   • Static files, the login pages and /setup are always open.
+//   • Static files, the login pages, /pos/lock and /setup are always open.
 // For htmx requests the redirect is sent as an HX-Redirect header,
 // so the whole page moves instead of a piece of it.
 // ─────────────────────────────────────────────────────────────
@@ -23,7 +23,7 @@ declare module 'fastify' {
 export const SESSION_COOKIE = 'pos_session';
 const SESSION_SECONDS = 12 * 60 * 60;
 
-const PUBLIC_PREFIXES = ['/css/', '/js/', '/img/', '/vendor/', '/pos/login', '/setup', '/favicon'];
+const PUBLIC_PREFIXES = ['/css/', '/js/', '/img/', '/vendor/', '/pos/login', '/pos/lock', '/setup', '/favicon'];
 
 export function readCookie(req: FastifyRequest, name: string): string | undefined {
   const header = req.headers.cookie ?? '';

@@ -68,7 +68,7 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
         : html`
       <div class="p-table-wrap">
         <table class="p-table">
-          <thead><tr><th>When</th><th>Product</th><th>Reason</th><th class="r">Change</th><th>Note</th></tr></thead>
+          <thead><tr><th>When</th><th>Product</th><th>Reason</th><th class="r">Change</th><th>Money · note</th></tr></thead>
           <tbody>
             ${history.map((m) => html`
             <tr>
@@ -76,7 +76,7 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
               <td>${m.product}</td>
               <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
               <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? `+${m.qty_delta}` : `−${-m.qty_delta}`}</td>
-              <td class="t-secondary">${[m.cost ? `Paid ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
+              <td class="t-secondary">${[m.cost ? `${m.reason === 'waste' ? 'Lost' : 'Paid'} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
             </tr>`)}
           </tbody>
         </table>

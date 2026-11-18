@@ -62,7 +62,7 @@ export function flashFrom(query: { saved?: string; error?: string; done?: string
 
 /**
  * POS top bar: logo or "‹ Tables" on the left, then the screen name.
- * Right side: shift number, who is logged in, Lock, Close shift, ERP (admins), clock.
+ * Right side: ERP (admins), Close shift, shift number, who is logged in (tap to switch user), Lock, clock.
  */
 export function navbar(title: string, ctx: PosContext, back?: { href: string; label: string }): SafeHtml {
   return html`
@@ -76,7 +76,9 @@ export function navbar(title: string, ctx: PosContext, back?: { href: string; la
       ${ctx.user.role === 'admin' ? html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>` : ''}
       <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/close">Close shift</a>`}
     <span class="p-badge p-badge--ready num">Shift #${ctx.shift.id}</span>
-    <span class="t-subhead">${ctx.user.name}</span>
+    <button class="p-btn p-btn--tinted p-btn--sm p-user-btn" hx-get="/pos/switch" hx-target="#sheet-root" title="Switch user">
+      <span class="p-user-btn__dot" aria-hidden="true"></span>${ctx.user.name}
+    </button>
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--tinted p-btn--sm">Lock</button></form>
     <time class="t-headline num" id="clock"></time>
   </header>`;

@@ -31,7 +31,7 @@ export interface StockMove {
   qty_delta: number;
   reason: 'sale' | 'staff' | 'purchase' | 'waste' | 'adjust';
   note: string | null;
-  /** Amount paid for a "Received" move, qepik */
+  /** Money value of the move: paid for "Received", lost for "Waste" (qepik) */
   cost: Qepik | null;
   /** Daily order number (#007) for sale/staff moves, null for manual moves */
   order_day_no: number | null;
@@ -98,7 +98,9 @@ export function moveStock(
       run(db, 'UPDATE products SET unit_cost = ? WHERE id = ?', averageCost(product.stock_qty, product.unit_cost, qty, paid, 1), productId);
     }
     run(db, 'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?', delta, productId);
+    // cost of the move: what was paid (receive) or what was lost (waste, at the current piece cost)
+    const value = reason === 'waste' ? qty * product.unit_cost : paid;
     run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost) VALUES (?, ?, ?, ?, ?)',
-      productId, delta, reason, note.trim() || null, paid);
+      productId, delta, reason, note.trim() || null, value);
   });
 }

@@ -37,7 +37,10 @@ export function openShiftScreen(user: User, lastShift: Shift | null, flash: Flas
     </div>
     <button class="p-btn p-btn--filled p-btn--lg p-btn--block">Open shift</button>
   </form>
-  <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain">Lock</button></form>`);
+  <div class="p-inline" style="justify-content:center">
+    ${user.role === 'admin' ? html`<a class="p-btn p-btn--tinted" href="/admin">Go to ERP without a shift</a>` : ''}
+    <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain">Lock</button></form>
+  </div>`);
 }
 
 /** Shift numbers shared by the close screen and the Z report. */

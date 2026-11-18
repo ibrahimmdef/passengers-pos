@@ -89,6 +89,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       lowStock: stock.lowStock(db),
       lowIngredients: ing.lowIngredients(db),
       openTables: reports.openTablesCount(db),
+      byType: reports.salesByType(db, today),
+      results: reports.dailyResults(db, today, 7),
     }));
   });
 
