@@ -1,15 +1,22 @@
 // ─────────────────────────────────────────────────────────────
-// SUPPLIERS: who we buy from and what we owe them
+// SUPPLIERS: who we buy from, what they bring, what we owe them
 //
-//   • "Goods taken" = we got goods but did not pay yet → we owe more.
-//   • "Payment"     = we paid them (all or part) → an expense in the
-//                     "Suppliers" category → we owe less.
-//   • Owed = all goods taken − all payments. Below zero means we paid ahead.
+//   • Each supplier has a list of what they bring (ingredients and counted
+//     items): Milk farm → Milk; Fine Cup → Syrup, Coca-Cola. The delivery form
+//     offers only these; anything else can be added to their list.
+//   • Delivery = goods arrived: stock goes up (with the price, so the average
+//     cost updates) and we owe the supplier the total. Optionally paid at once.
+//   • Payment  = we paid them (all or part) → an expense in the "Suppliers"
+//     category, in cash or by bank → we owe less.
+//   • Owed = all deliveries − all payments. Below zero means we paid ahead.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
 import { addExpense } from './expenses.ts';
+import { moveIngredient, getIngredient } from './ingredients.ts';
+import { moveStock } from './stock.ts';
+import { formatQty, type Unit } from './units.ts';
 import type { Qepik } from './types.ts';
 
 export interface Supplier {
@@ -68,13 +75,154 @@ function checkDate(date: string): void {
   if (date > businessDate()) throw new UserError('The date can’t be in the future.');
 }
 
-/** Goods taken without paying: we owe the supplier this much more. */
-export function addGoods(db: Db, supplierId: number, amount: Qepik | null, note: string, date: string, userId: number | null): number {
-  if (amount === null || !Number.isInteger(amount) || amount <= 0) throw new UserError('Enter the amount, for example 150.00.');
-  checkDate(date);
+// ══ What a supplier brings ══════════════════════════════════
+
+export type ItemKind = 'ingredient' | 'product';
+
+export interface SupplierItem {
+  kind: ItemKind;
+  id: number;
+  name: string;
+  /** Counted items are always pieces */
+  unit: Unit;
+  stock_qty: number;
+}
+
+const ITEMS = `
+  SELECT 'ingredient' AS kind, i.id, i.name, i.unit, i.stock_qty, i.active FROM ingredients i
+  UNION ALL
+  SELECT 'product', p.id, p.name, 'pcs', p.stock_qty, p.active FROM products p WHERE p.track_stock = 1`;
+
+/** What this supplier brings us */
+export function supplierItems(db: Db, supplierId: number): SupplierItem[] {
+  return all<SupplierItem>(db, `
+    SELECT x.kind, x.id, x.name, x.unit, x.stock_qty FROM (${ITEMS}) x
+    JOIN supplier_items si ON si.supplier_id = ?
+      AND ((x.kind = 'ingredient' AND si.ingredient_id = x.id) OR (x.kind = 'product' AND si.product_id = x.id))
+    ORDER BY x.name`, supplierId);
+}
+
+/** Everything else that could be added to their list (active only) */
+export function otherItems(db: Db, supplierId: number): SupplierItem[] {
+  const mine = new Set(supplierItems(db, supplierId).map((i) => `${i.kind}:${i.id}`));
+  return all<SupplierItem & { active: number }>(db, `SELECT * FROM (${ITEMS}) WHERE active = 1 ORDER BY name`)
+    .filter((i) => !mine.has(`${i.kind}:${i.id}`));
+}
+
+const column = (kind: string) => {
+  if (kind === 'ingredient') return 'ingredient_id';
+  if (kind === 'product') return 'product_id';
+  throw new UserError('Choose an item.');
+};
+
+export function addSupplierItem(db: Db, supplierId: number, kind: string, itemId: number): void {
   getSupplier(db, supplierId);
-  return run(db, 'INSERT INTO supplier_bills (supplier_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?)',
-    supplierId, date, amount, note.trim(), userId).id;
+  const col = column(kind);
+  if (!one(db, `SELECT 1 FROM (${ITEMS}) WHERE kind = ? AND id = ?`, kind, itemId)) throw new UserError('Choose an item.');
+  run(db, `INSERT INTO supplier_items (supplier_id, ${col}) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM supplier_items WHERE supplier_id = ? AND ${col} = ?)`,
+    supplierId, itemId, supplierId, itemId);
+}
+
+export function removeSupplierItem(db: Db, supplierId: number, kind: string, itemId: number): void {
+  run(db, `DELETE FROM supplier_items WHERE supplier_id = ? AND ${column(kind)} = ?`, supplierId, itemId);
+}
+
+/** Suppliers that bring this ingredient (ids) */
+export function ingredientSuppliers(db: Db, ingredientId: number): number[] {
+  return all<{ id: number }>(db, 'SELECT supplier_id AS id FROM supplier_items WHERE ingredient_id = ?', ingredientId).map((r) => r.id);
+}
+
+/** Sets who brings an ingredient (from the ingredient form). */
+export function setIngredientSuppliers(db: Db, ingredientId: number, supplierIds: number[]): void {
+  tx(db, () => {
+    getIngredient(db, ingredientId);
+    run(db, 'DELETE FROM supplier_items WHERE ingredient_id = ?', ingredientId);
+    for (const id of new Set(supplierIds)) addSupplierItem(db, id, 'ingredient', ingredientId);
+  });
+}
+
+// ══ Deliveries ═══════════════════════════════════════════════
+
+export interface DeliveryLine {
+  kind: ItemKind;
+  id: number;
+  /** In base units: g, ml, pcs */
+  qty: number;
+  /** What this line costs in total (qepik); null = price not known */
+  price: Qepik | null;
+}
+
+export interface DeliveryInput {
+  lines: DeliveryLine[];
+  /** Goods that are not counted in stock (cleaning things …), qepik */
+  other: Qepik | null;
+  note: string;
+  date: string;
+  /** Paid at once (all or part), qepik — 0 / null = not paid yet */
+  paidNow: Qepik | null;
+  paidFrom: string;
+}
+
+/**
+ * Goods arrived from a supplier: stock goes up (the price updates the average cost),
+ * we owe them the total, and what was paid at once is written down as an expense.
+ * Returns the delivery (bill) id.
+ */
+export function receiveDelivery(db: Db, supplierId: number, input: DeliveryInput, userId: number | null): number {
+  checkDate(input.date);
+  const lines = input.lines.filter((l) => l.qty > 0);
+  for (const l of lines) {
+    if (!Number.isInteger(l.qty)) throw new UserError('Quantities must be whole numbers.');
+    if (l.price !== null && l.price < 0) throw new UserError('A price can’t be negative.');
+  }
+  const total = lines.reduce((sum, l) => sum + (l.price ?? 0), 0) + (input.other ?? 0);
+  if (lines.length === 0 && !input.other) throw new UserError('Enter how much came of at least one item.');
+  if (total <= 0) throw new UserError('Enter the price of what came, so we know what we owe.');
+
+  return tx(db, () => {
+    const supplier = getSupplier(db, supplierId);
+    const names = new Map(all<SupplierItem>(db, `SELECT kind, id, name, unit, stock_qty FROM (${ITEMS})`).map((i) => [`${i.kind}:${i.id}`, i]));
+    const described = lines.map((l) => {
+      const item = names.get(`${l.kind}:${l.id}`);
+      if (!item) throw new UserError('An item in the delivery no longer exists.');
+      return `${item.name} ${formatQty(l.qty, item.unit)}`;
+    });
+    if (input.other) described.push('other goods');
+    const note = [described.join(', '), input.note.trim()].filter(Boolean).join(' · ');
+
+    const billId = run(db, 'INSERT INTO supplier_bills (supplier_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?)',
+      supplierId, input.date, total, note, userId).id;
+    for (const l of lines) {
+      if (l.kind === 'ingredient') moveIngredient(db, l.id, 'receive', l.qty, supplier.name, l.price, billId);
+      else moveStock(db, l.id, 'receive', l.qty, supplier.name, l.price, billId);
+      addSupplierItem(db, supplierId, l.kind, l.id); // they bring it → keep it on their list
+    }
+    if (input.paidNow) paySupplier(db, supplierId, input.paidNow, input.paidFrom, 'Paid on delivery', input.date, userId);
+    return billId;
+  });
+}
+
+/**
+ * Deletes a mistaken delivery: what it added to stock is taken back out
+ * (recorded as a correction), and we no longer owe it. Returns the supplier id.
+ */
+export function removeDelivery(db: Db, billId: number): number {
+  return tx(db, () => {
+    const bill = one<{ supplier_id: number }>(db, 'SELECT supplier_id FROM supplier_bills WHERE id = ?', billId);
+    if (!bill) throw new UserError('Not found.');
+    for (const m of all<{ ingredient_id: number; qty_delta: number }>(db, 'SELECT ingredient_id, qty_delta FROM ingredient_moves WHERE bill_id = ?', billId)) {
+      run(db, 'UPDATE ingredients SET stock_qty = stock_qty - ? WHERE id = ?', m.qty_delta, m.ingredient_id);
+      run(db, "INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note) VALUES (?, ?, 'adjust', 'Delivery deleted')", m.ingredient_id, -m.qty_delta);
+    }
+    for (const m of all<{ product_id: number; qty_delta: number }>(db, 'SELECT product_id, qty_delta FROM stock_moves WHERE bill_id = ?', billId)) {
+      run(db, 'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?', m.qty_delta, m.product_id);
+      run(db, "INSERT INTO stock_moves (product_id, qty_delta, reason, note) VALUES (?, ?, 'adjust', 'Delivery deleted')", m.product_id, -m.qty_delta);
+    }
+    run(db, 'UPDATE ingredient_moves SET bill_id = NULL WHERE bill_id = ?', billId);
+    run(db, 'UPDATE stock_moves SET bill_id = NULL WHERE bill_id = ?', billId);
+    run(db, 'DELETE FROM supplier_bills WHERE id = ?', billId);
+    return bill.supplier_id;
+  });
 }
 
 /** We paid the supplier (all or part of what we owe). Written down as an expense. */
@@ -85,20 +233,13 @@ export function paySupplier(db: Db, supplierId: number, amount: Qepik | null, pa
   });
 }
 
-export function removeGoods(db: Db, billId: number): number {
-  const bill = one<{ supplier_id: number }>(db, 'SELECT supplier_id FROM supplier_bills WHERE id = ?', billId);
-  if (!bill) throw new UserError('Not found.');
-  run(db, 'DELETE FROM supplier_bills WHERE id = ?', billId);
-  return bill.supplier_id;
-}
-
 export interface SupplierEntry {
   kind: 'goods' | 'payment';
   id: number;
   date: string;
   amount: Qepik;
   note: string;
-  paid_from: 'drawer' | 'other' | null;
+  paid_from: 'drawer' | 'cash' | 'bank' | null;
   by: string | null;
 }
 

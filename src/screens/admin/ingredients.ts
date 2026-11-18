@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: INGREDIENTS  (address: /admin/ingredients)
 //   Beans, milk, cups ... with their stock in g / ml / pcs.
-//   Each row: Received · Waste · Counted. New ingredient form, history below.
+//   Each row: Counted · Waste (deliveries come in via Suppliers). New ingredient form, history below.
 //   Edit form: /admin/ingredients/:id
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -14,6 +14,13 @@ import type { Ingredient, IngredientWithUse, IngredientMove } from '../../logic/
 const REASON_LABEL: Record<IngredientMove['reason'], string> = {
   sale: 'Sale', staff: 'Staff use', purchase: 'Received', waste: 'Waste', adjust: 'Count',
 };
+
+/** "Paid", "Lost" (waste, or counted less than in stock) or "Extra" (counted more) — the money value of a move */
+export function moveValueLabel(m: { reason: string; qty_delta: number }): string {
+  if (m.reason === 'purchase') return 'Paid';
+  if (m.reason === 'adjust' && m.qty_delta > 0) return 'Extra';
+  return 'Lost';
+}
 
 /** Red when below 0, orange at or below the low level, plain otherwise. */
 export function stockBadge(i: Ingredient): SafeHtml {
@@ -29,13 +36,20 @@ export function costText(i: Ingredient): string {
 }
 
 /** "In 11 recipes · low at 1 kg · 31.40 ₼ per kg" */
-function usageNote(i: IngredientWithUse): string {
+function usageNote(i: IngredientWithUse, from: string[] | undefined): string {
   const used = i.used_in ? `In ${i.used_in} ${i.used_in === 1 ? 'recipe' : 'recipes'}` : 'Not in any recipe';
   const low = i.low_level ? ` · low at ${formatQty(i.low_level, i.unit)}` : '';
-  return `${used}${low} · ${costText(i)}`;
+  return `${used}${low} · ${costText(i)} · ${from?.length ? `from ${from.join(', ')}` : 'no supplier'}`;
 }
 
-export function ingredientsScreen(items: IngredientWithUse[], history: IngredientMove[], flash: Flash | null): SafeHtml {
+interface SupplierOption {
+  id: number;
+  name: string;
+}
+
+export function ingredientsScreen(
+  items: IngredientWithUse[], history: IngredientMove[], suppliers: SupplierOption[], fromSuppliers: Map<number, string[]>, flash: Flash | null,
+): SafeHtml {
   const needsCount = items.filter((i) => i.active && i.stock_qty < 0).length;
 
   return adminPage({
@@ -58,18 +72,16 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
           <tr class="${i.active ? '' : 'is-muted'}">
             <td>
               <a class="t-headline p-link" href="/admin/ingredients/${i.id}">${i.name}</a>${i.active ? '' : html` <span class="p-badge">Hidden</span>`}
-              <div class="t-footnote t-secondary">${usageNote(i)}</div>
+              <div class="t-footnote t-secondary">${usageNote(i, fromSuppliers.get(i.id))}</div>
             </td>
             <td class="r p-nowrap">${stockBadge(i)}</td>
             <td>
               <form class="p-inline" method="post" action="/admin/ingredients/${i.id}/stock">
                 <select class="p-select p-input--sm" name="action" aria-label="What happened">
-                  <option value="receive">Received</option>
-                  <option value="waste">Waste</option>
                   <option value="count">Counted</option>
+                  <option value="waste">Waste</option>
                 </select>
                 <input class="p-input p-input--sm num p-qty" name="qty" inputmode="numeric" placeholder="${i.unit}" aria-label="Quantity in ${i.unit}" required>
-                <input class="p-input p-input--sm num p-qty" name="paid" inputmode="decimal" placeholder="Paid ₼" aria-label="Amount paid (only for received)">
                 <input class="p-input p-input--sm" name="note" placeholder="Note" aria-label="Note">
                 <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
               </form>
@@ -79,7 +91,8 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
       </table>
     </div>
     <p class="t-footnote t-secondary">Quantities are in the ingredient’s unit: grams, millilitres or pieces (1 kg = 1000 g, 1 L = 1000 ml).
-      When goods arrive, enter the total you paid in “Paid ₼” — the average cost updates by itself.</p>`}
+      Counted sets the exact amount you counted; the difference is shown in money (Lost / Extra). Waste takes away what spoiled.
+      Goods that arrive are entered on <a class="p-link" href="/admin/suppliers">Suppliers</a> → the supplier → Delivery.</p>`}
 
     <section class="p-section">
       <h2>New ingredient</h2>
@@ -89,6 +102,10 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
           ${UNITS.map((u) => html`<option value="${u.id}">${u.label}</option>`)}
         </select>
         <input class="p-input num" name="low_level" inputmode="numeric" placeholder="Low at (optional)" aria-label="Low level" style="flex:none;width:170px">
+        <select class="p-select" name="supplier_id" aria-label="Supplier" style="flex:none;width:200px">
+          <option value="">Supplier (optional)</option>
+          ${suppliers.map((s) => html`<option value="${s.id}">${s.name}</option>`)}
+        </select>
         <button class="p-btn p-btn--filled">Add ingredient</button>
       </form>
     </section>
@@ -108,7 +125,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
               <td>${m.ingredient}</td>
               <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
               <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? '+' : ''}${formatQty(m.qty_delta, m.unit)}</td>
-              <td class="t-secondary">${[m.cost ? `${m.reason === 'waste' ? 'Lost' : 'Paid'} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
+              <td class="t-secondary">${[m.cost ? `${moveValueLabel(m)} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
             </tr>`)}
           </tbody>
         </table>
@@ -118,7 +135,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
 }
 
 /** Edit an ingredient: name, low level, shown/hidden. The unit can't change (stock is stored in it). */
-export function ingredientFormScreen(i: Ingredient, flash: Flash | null): SafeHtml {
+export function ingredientFormScreen(i: Ingredient, suppliers: SupplierOption[], chosen: number[], flash: Flash | null): SafeHtml {
   return adminPage({
     title: i.name,
     section: 'ingredients',
@@ -134,7 +151,18 @@ export function ingredientFormScreen(i: Ingredient, flash: Flash | null): SafeHt
       <div class="p-field">
         <label for="cost">Purchase cost (₼ ${costUnitLabel(i.unit)})</label>
         <input class="p-input num" id="cost" name="cost" value="${i.cost_per_1000 ? (costForDisplay(i.cost_per_1000, i.unit) / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="e.g. 32.00">
-        <span class="p-field__hint">Updates by itself when you enter “Paid ₼” on received goods. Change it here only to correct it.</span>
+        <span class="p-field__hint">Updates by itself when a delivery with a price arrives (Suppliers). Change it here only to correct it.</span>
+      </div>
+      <div class="p-field">
+        <span>Who brings it</span>
+        ${suppliers.length === 0
+          ? html`<span class="p-field__hint">No suppliers yet — add them on the <a class="p-link" href="/admin/suppliers">Suppliers</a> page.</span>`
+          : html`
+        <div class="p-choices">
+          ${suppliers.map((s) => html`
+          <label class="p-choice"><input type="checkbox" name="supplier_ids" value="${s.id}" ${chosen.includes(s.id) ? 'checked' : ''}><span>${s.name}</span></label>`)}
+        </div>
+        <span class="p-field__hint">The supplier’s delivery form will offer this ingredient.</span>`}
       </div>
       <div class="p-field">
         <label for="low_level">Show “Low” at (${i.unit})</label>

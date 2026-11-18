@@ -4,12 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testDb } from './helpers.ts';
-import { run } from '../src/database/db.ts';
+import { run, one } from '../src/database/db.ts';
+import * as ing from '../src/logic/ingredients.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as expenses from '../src/logic/expenses.ts';
 import * as suppliers from '../src/logic/suppliers.ts';
 import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
-import { dailyResults, currentMonth } from '../src/logic/reports.ts';
+import { dailyResults, currentMonth, monthReport } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { shiftReportTicket } from '../src/logic/tickets.ts';
 
@@ -56,11 +57,12 @@ test('ERP expenses: from the drawer only with an open shift; month totals by cat
   const today = businessDate();
   orders.addItem(db, table, latte);
   orders.pay(db, table, { method: 'card', received: null });
-  expenses.addExpense(db, { date: today, amount: 150000, category: 'rent', note: 'November', paidFrom: 'other' }, user);
-  expenses.addExpense(db, { date: today, amount: 70000, category: 'salaries', note: '', paidFrom: 'other', personId: user }, user);
+  expenses.addExpense(db, { date: today, amount: 150000, category: 'rent', note: 'November', paidFrom: 'bank' }, user);
+  expenses.addExpense(db, { date: today, amount: 70000, category: 'salaries', note: '', paidFrom: 'cash', personId: user }, user);
   expenses.cashOut(db, user, 800, 'supplies', 'Milk');
-  assert.throws(() => expenses.addExpense(db, { date: '2999-01-01', amount: 100, category: 'rent', note: '', paidFrom: 'other' }, user), /future/);
-  assert.throws(() => expenses.addExpense(db, { date: today, amount: 100, category: 'other', note: '', paidFrom: 'other' }, user), /short note/);
+  assert.throws(() => expenses.addExpense(db, { date: '2999-01-01', amount: 100, category: 'rent', note: '', paidFrom: 'bank' }, user), /future/);
+  assert.throws(() => expenses.addExpense(db, { date: today, amount: 100, category: 'other', note: '', paidFrom: 'bank' }, user), /short note/);
+  assert.throws(() => expenses.addExpense(db, { date: today, amount: 100, category: 'rent', note: '', paidFrom: 'drawer' }, user), /cash or bank/);
 
   const m = expenses.monthMoney(db, currentMonth());
   assert.equal(m.moneyIn, 580);
@@ -71,7 +73,7 @@ test('ERP expenses: from the drawer only with an open shift; month totals by cat
   assert.equal(expenses.expensesInMonth(db, currentMonth()).find((e) => e.category === 'salaries')!.person_name, 'Tester');
 
   closeShift(db, user, 0, '');
-  assert.throws(() => expenses.addExpense(db, { date: today, amount: 100, category: 'rent', note: '', paidFrom: 'drawer' }, user), /No shift is open/);
+  assert.throws(() => expenses.cashOut(db, user, 100, 'supplies', 'Milk'), /No shift is open/);
 });
 
 test('expenses never change the daily profit / loss', () => {
@@ -79,34 +81,75 @@ test('expenses never change the daily profit / loss', () => {
   orders.addItem(db, table, latte);
   orders.pay(db, table, { method: 'cash', received: null });
   const before = dailyResults(db, businessDate(), 1)[0]!.result;
-  expenses.addExpense(db, { date: businessDate(), amount: 150000, category: 'rent', note: '', paidFrom: 'other' }, user);
+  expenses.addExpense(db, { date: businessDate(), amount: 150000, category: 'rent', note: '', paidFrom: 'bank' }, user);
   expenses.cashOut(db, user, 800, 'supplies', 'Milk');
   assert.equal(dailyResults(db, businessDate(), 1)[0]!.result, before);
 });
 
-test('suppliers: goods taken raise what we owe, payments lower it and are expenses', () => {
+test('suppliers: a delivery offers their items, raises stock and cost, and what we owe; payments lower it', () => {
   const { db, user } = setup();
   const today = businessDate();
-  const farm = suppliers.saveSupplier(db, null, { name: 'Milk farm', phone: '050 000 00 00', note: '', active: true });
+  const milk = run(db, "INSERT INTO ingredients (name, unit) VALUES ('Milk', 'ml')").id;
+  const syrup = run(db, "INSERT INTO ingredients (name, unit) VALUES ('Syrup', 'ml')").id;
+  const farm = suppliers.saveSupplier(db, null, { name: 'Milk farm', phone: '', note: '', active: true });
+  const fineCup = suppliers.saveSupplier(db, null, { name: 'Fine Cup', phone: '', note: '', active: true });
   assert.throws(() => suppliers.saveSupplier(db, null, { name: 'milk farm', phone: '', note: '', active: true }), /already exists/);
 
-  suppliers.addGoods(db, farm, 15000, 'Milk 40 L', today, user);
+  // each supplier offers only what they bring
+  suppliers.setIngredientSuppliers(db, milk, [farm]);
+  suppliers.addSupplierItem(db, fineCup, 'ingredient', syrup);
+  assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => i.name), ['Milk']);
+  assert.deepEqual(suppliers.supplierItems(db, fineCup).map((i) => i.name), ['Syrup']);
+  assert.ok(suppliers.otherItems(db, farm).some((i) => i.name === 'Syrup'));
+
+  // 40 L milk for 150 ₼, not paid yet
+  const bill = suppliers.receiveDelivery(db, farm, {
+    lines: [{ kind: 'ingredient', id: milk, qty: 40000, price: 15000 }], other: null, note: '', date: today, paidNow: null, paidFrom: 'cash',
+  }, user);
+  const m = one<{ stock_qty: number; cost_per_1000: number }>(db, 'SELECT stock_qty, cost_per_1000 FROM ingredients WHERE id = ?', milk)!;
+  assert.equal(m.stock_qty, 40000);
+  assert.equal(m.cost_per_1000, 375);                 // 3.75 ₼ per L
   assert.equal(suppliers.getSupplier(db, farm).owed, 15000);
-  assert.equal(expenses.totalOwed(db), 15000);
+  assert.match(suppliers.supplierHistory(db, farm)[0]!.note, /Milk 40 L/);
 
-  suppliers.paySupplier(db, farm, 10000, 'other', '', today, user);
+  suppliers.paySupplier(db, farm, 10000, 'bank', '', today, user);
   assert.equal(suppliers.getSupplier(db, farm).owed, 5000);
-  const m = expenses.monthMoney(db, currentMonth());
-  assert.equal(m.moneyOut, 10000);
-  assert.equal(m.byCategory[0]!.category, 'suppliers');
-  assert.equal(m.owedToSuppliers, 5000);
+  const money = expenses.monthMoney(db, currentMonth());
+  assert.equal(money.moneyOut, 10000);
+  assert.equal(money.owedToSuppliers, 5000);
+  assert.equal(expenses.expensesInMonth(db, currentMonth())[0]!.paid_from, 'bank');
+  // supplier payments never touch the POS drawer
+  assert.equal(shiftSummary(db, currentShift(db)!.id).cashOut, 0);
 
-  const history = suppliers.supplierHistory(db, farm);
-  assert.deepEqual(history.map((h) => h.kind).sort(), ['goods', 'payment']);
-  assert.equal(expenses.expensesInMonth(db, currentMonth())[0]!.supplier_name, 'Milk farm');
+  // paid at once on delivery
+  suppliers.receiveDelivery(db, fineCup, {
+    lines: [{ kind: 'ingredient', id: syrup, qty: 5000, price: 6000 }], other: null, note: '', date: today, paidNow: 6000, paidFrom: 'cash',
+  }, user);
+  assert.equal(suppliers.getSupplier(db, fineCup).owed, 0);
 
-  // paying from the drawer counts in the shift's cash
-  suppliers.paySupplier(db, farm, 5000, 'drawer', '', today, user);
-  assert.equal(suppliers.getSupplier(db, farm).owed, 0);
-  assert.equal(shiftSummary(db, currentShift(db)!.id).cashOut, 5000);
+  // a wrong delivery is deleted: stock goes back, debt goes away
+  suppliers.removeDelivery(db, bill);
+  assert.equal(one<{ q: number }>(db, 'SELECT stock_qty AS q FROM ingredients WHERE id = ?', milk)!.q, 0);
+  assert.equal(suppliers.getSupplier(db, farm).owed, -10000);
+
+  assert.throws(() => suppliers.receiveDelivery(db, farm, { lines: [], other: null, note: '', date: today, paidNow: null, paidFrom: 'cash' }, user), /at least one/);
+  assert.throws(() => suppliers.paySupplier(db, farm, 100, 'drawer', '', today, user), /cash or bank/);
+});
+
+test('counting less than in stock shows the lost value; the monthly report adds up the month', () => {
+  const { db, user, latte, table } = setup();
+  const beans = run(db, "INSERT INTO ingredients (name, unit, stock_qty, cost_per_1000) VALUES ('Beans', 'g', 1000, 3000)").id;
+  ing.moveIngredient(db, beans, 'count', 800, '');      // 200 g missing at 30 ₼/kg = 6 ₼
+  const move = one<{ cost: number; qty_delta: number }>(db, "SELECT cost, qty_delta FROM ingredient_moves WHERE reason = 'adjust'")!;
+  assert.deepEqual({ ...move }, { cost: 600, qty_delta: -200 });
+
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'cash', received: null });
+  const r = monthReport(db, currentMonth());
+  assert.equal(r.totals.revenue, 580);
+  assert.equal(r.orders, 1);
+  assert.equal(r.countLost, 600);
+  assert.equal(r.days.length, Number(businessDate().slice(8, 10)));
+  assert.equal(r.days[0]!.date, businessDate());
+  void user;
 });

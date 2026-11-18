@@ -46,7 +46,8 @@ export interface IngredientMove {
   qty_delta: number;
   reason: 'sale' | 'staff' | 'purchase' | 'waste' | 'adjust';
   note: string | null;
-  /** Money value of the move: paid for "Received", lost for "Waste" (qepik) */
+  /** Money value of the move (qepik): paid for "Received", lost for "Waste",
+   *  lost (count below stock) or extra (count above stock) for "Counted" */
   cost: Qepik | null;
   order_day_no: number | null;
 }
@@ -144,11 +145,12 @@ export type IngredientAction = 'receive' | 'waste' | 'count';
 /**
  * Manual ingredient move:
  *   receive 1000 → +1000 (goods received); with `paid`, updates the average cost
+ *                  (deliveries from a supplier come through suppliers.ts with paid + billId)
  *   waste 200    → −200  (spoiled)
  *   count 4500   → counted 4500, adjust by the difference
  */
 export function moveIngredient(
-  db: Db, id: number, action: IngredientAction, qty: number, note: string, paid: Qepik | null = null,
+  db: Db, id: number, action: IngredientAction, qty: number, note: string, paid: Qepik | null = null, billId: number | null = null,
 ): void {
   if (paid !== null && (paid < 0 || action !== 'receive')) throw new UserError('The amount paid is only for received goods.');
   if (!Number.isInteger(qty) || qty < 0) throw new UserError('Enter a whole number, for example 1000.');
@@ -174,10 +176,10 @@ export function moveIngredient(
       run(db, 'UPDATE ingredients SET cost_per_1000 = ? WHERE id = ?', newCost, id);
     }
     run(db, 'UPDATE ingredients SET stock_qty = stock_qty + ? WHERE id = ?', delta, id);
-    // cost of the move: what was paid (receive) or what was lost (waste, at the current average cost)
-    const value = reason === 'waste' ? Math.round((qty * ingredient.cost_per_1000) / 1000) : paid;
-    run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note, cost) VALUES (?, ?, ?, ?, ?)',
-      id, delta, reason, note.trim() || null, value);
+    // value of the move: what was paid (receive), or what was lost / found (waste, count) at the current average cost
+    const value = reason === 'purchase' ? paid : Math.round((Math.abs(delta) * ingredient.cost_per_1000) / 1000);
+    run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note, cost, bill_id) VALUES (?, ?, ?, ?, ?, ?)',
+      id, delta, reason, note.trim() || null, value, billId);
   });
 }
 

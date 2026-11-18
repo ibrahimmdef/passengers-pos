@@ -53,7 +53,10 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     <section class="p-section">
       <div class="p-inline" style="justify-content:space-between">
         <h2>This month · ${monthName(month.month)}</h2>
-        <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/expenses">Expenses ›</a>
+        <div class="p-inline">
+          <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/month">Monthly report ›</a>
+          <a class="p-btn p-btn--plain p-btn--sm" href="/admin/expenses">Expenses ›</a>
+        </div>
       </div>
       ${monthCards(month)}
       <p class="t-footnote t-secondary" style="margin:0">From the 1st of the month. Money in = paid sales. Money out = every expense written down: POS cash out, rent, bills, salaries, supplier payments.</p>
@@ -152,8 +155,8 @@ function staffCard(staff: DayByType['staff']): SafeHtml {
   </div>`;
 }
 
-/** Profit / loss per day: green when positive, red (loss) when below zero. */
-function resultsTable(days: DayResult[]): SafeHtml {
+/** Profit / loss per day: green when positive, red (loss) when below zero. Also used by the monthly report. */
+export function resultsTable(days: DayResult[], totalLabel = '7 days', today = days[0]?.date): SafeHtml {
   const money = (q: number) => (q ? azn(q) : '—');
   const total = days.reduce((t, d) => ({
     revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit,
@@ -173,11 +176,11 @@ function resultsTable(days: DayResult[]): SafeHtml {
         <th class="r">Waste</th><th class="r">Profit / loss</th><th class="r">Staff</th>
       </tr></thead>
       <tbody>
-        ${days.map((d, i) => {
+        ${days.map((d) => {
           const active = d.revenue !== 0 || d.waste !== 0;
           return html`
         <tr class="${active ? '' : 'is-muted'}">
-          <td class="t-headline">${i === 0 ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></td>
+          <td class="t-headline">${d.date === today ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></td>
           <td class="r">${money(d.revenue)}</td>
           <td class="r t-secondary">${money(d.cost)}</td>
           <td class="r">${money(d.grossProfit)}</td>
@@ -187,7 +190,7 @@ function resultsTable(days: DayResult[]): SafeHtml {
         </tr>`;
         })}
         <tr class="p-table__total">
-          <td class="t-headline">7 days</td>
+          <td class="t-headline">${totalLabel}</td>
           <td class="r t-headline">${azn(total.revenue)}</td>
           <td class="r">${azn(total.cost)}</td>
           <td class="r t-headline">${azn(total.grossProfit)}</td>

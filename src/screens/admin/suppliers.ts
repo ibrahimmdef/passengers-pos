@@ -1,17 +1,21 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREENS: SUPPLIERS
 //   /admin/suppliers      everyone we buy from and what we owe each of them
-//   /admin/suppliers/:id  one supplier: "Goods taken" (we owe more),
-//                         "Payment" (an expense, we owe less), history, details
+//   /admin/suppliers/:id  one supplier:
+//       • Delivery: only what this supplier brings (+ add another item to their list);
+//         quantity and price per item → stock goes up, we owe the total;
+//         "Paid now" in cash or by bank, or later with "Payment"
+//       • Payment: cash or bank → an expense, we owe less
+//       • History (deliveries and payments) and details
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
-import type { Supplier, SupplierEntry } from '../../logic/suppliers.ts';
-import type { Shift } from '../../logic/shifts.ts';
-import { paidFromSelect, paidFromText } from './expenses.ts';
+import type { Supplier, SupplierEntry, SupplierItem } from '../../logic/suppliers.ts';
+import { deliveryUnit, formatQty } from '../../logic/units.ts';
+import { paidFromChoice, paidFromText } from './expenses.ts';
 
-/** "Owes 50.00 ₼" (red), "Settled" (green) or "Paid ahead 20.00 ₼" */
+/** "We owe 50.00 ₼" (red), "Settled" (green) or "Paid ahead 20.00 ₼" */
 function owedBadge(owed: number): SafeHtml {
   if (owed > 0) return html`<span class="p-badge p-badge--danger num">We owe ${azn(owed)}</span>`;
   if (owed < 0) return html`<span class="p-badge p-badge--accent num">Paid ahead ${azn(-owed)}</span>`;
@@ -20,12 +24,12 @@ function owedBadge(owed: number): SafeHtml {
 
 const shortDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '—');
 
-export function suppliersScreen(list: Supplier[], flash: Flash | null): SafeHtml {
+export function suppliersScreen(list: (Supplier & { brings?: string })[], flash: Flash | null): SafeHtml {
   const owed = list.reduce((sum, s) => sum + Math.max(0, s.owed), 0);
   return adminPage({
     title: 'Suppliers',
     section: 'suppliers',
-    subtitle: 'Who we buy from and what we still owe them.',
+    subtitle: 'Who we buy from, what they bring and what we still owe them.',
     flash,
     body: html`
     <div class="p-stats">
@@ -37,13 +41,13 @@ export function suppliersScreen(list: Supplier[], flash: Flash | null): SafeHtml
       : html`
     <div class="p-table-wrap">
       <table class="p-table p-table--compact">
-        <thead><tr><th>Supplier</th><th>Phone</th><th>Last</th><th class="r">Balance</th><th></th></tr></thead>
+        <thead><tr><th>Supplier</th><th>Brings</th><th>Last</th><th class="r">Balance</th><th></th></tr></thead>
         <tbody>
           ${list.map((s) => html`
           <tr class="${s.active ? '' : 'is-muted'}">
-            <td><a class="t-headline p-link" href="/admin/suppliers/${s.id}">${s.name}</a>${s.note ? html`<div class="t-footnote t-secondary">${s.note}</div>` : ''}</td>
-            <td class="num">${s.phone || '—'}</td>
-            <td class="num t-secondary">${shortDate(s.last_date)}</td>
+            <td><a class="t-headline p-link" href="/admin/suppliers/${s.id}">${s.name}</a>${s.phone ? html`<div class="t-footnote t-secondary num">${s.phone}</div>` : ''}</td>
+            <td class="t-secondary">${s.brings || '—'}</td>
+            <td class="num t-secondary p-nowrap">${shortDate(s.last_date)}</td>
             <td class="r">${owedBadge(s.owed)}</td>
             <td class="r"><a class="p-btn p-btn--tinted p-btn--sm" href="/admin/suppliers/${s.id}">Open</a></td>
           </tr>`)}
@@ -56,18 +60,29 @@ export function suppliersScreen(list: Supplier[], flash: Flash | null): SafeHtml
       <form class="p-form p-inline" method="post" action="/admin/suppliers" style="max-width:none">
         <input class="p-input" name="name" placeholder="Name, e.g. Milk farm" aria-label="Name" required>
         <input class="p-input num" name="phone" placeholder="Phone (optional)" aria-label="Phone" style="flex:none;width:200px">
-        <input class="p-input" name="note" placeholder="What they bring (optional)" aria-label="Note">
+        <input class="p-input" name="note" placeholder="Note (optional)" aria-label="Note">
         <button class="p-btn p-btn--filled">Add supplier</button>
       </form>
+      <p class="t-footnote t-secondary" style="margin:0">Then open the supplier and add what they bring — or choose the supplier when you create an ingredient.</p>
     </section>`,
   });
 }
 
-export function supplierScreen(s: Supplier, history: SupplierEntry[], openShift: Shift | null, today: string, flash: Flash | null): SafeHtml {
+interface SupplierPage {
+  supplier: Supplier;
+  /** What they bring */
+  items: SupplierItem[];
+  /** Everything else that can be added to their list */
+  others: SupplierItem[];
+  history: SupplierEntry[];
+  today: string;
+}
+
+export function supplierScreen({ supplier: s, items, others, history, today }: SupplierPage, flash: Flash | null): SafeHtml {
   return adminPage({
     title: s.name,
     section: 'suppliers',
-    subtitle: s.phone ? `${s.phone}${s.note ? ` · ${s.note}` : ''}` : s.note || 'Goods taken and payments.',
+    subtitle: [s.phone, s.note].filter(Boolean).join(' · ') || 'Deliveries and payments.',
     actions: html`<a class="p-btn p-btn--plain" href="/admin/suppliers">‹ All suppliers</a>`,
     flash,
     body: html`
@@ -79,56 +94,48 @@ export function supplierScreen(s: Supplier, history: SupplierEntry[], openShift:
       </div>
     </div>
 
-    <div class="p-two-col">
-      <section class="p-section">
-        <h2>Goods taken, not paid yet</h2>
-        <form class="p-form" method="post" action="/admin/suppliers/${s.id}/goods">
-          <div class="p-form__row">
-            <div class="p-field"><label for="g-amount">Amount (₼)</label><input class="p-input num" id="g-amount" name="amount" inputmode="decimal" placeholder="0.00" required></div>
-            <div class="p-field"><label for="g-date">Date</label><input class="p-input num" id="g-date" name="date" type="date" value="${today}" max="${today}" required></div>
-          </div>
-          <div class="p-field"><label for="g-note">Note</label><input class="p-input" id="g-note" name="note" placeholder="e.g. Milk 40 L" maxlength="160"></div>
-          <span class="p-field__hint">We owe them this much more. To also add it to stock, use Ingredients → Received.</span>
-          <div class="p-form__actions"><button class="p-btn p-btn--tinted">Add to what we owe</button></div>
-        </form>
-      </section>
+    <section class="p-section">
+      <h2>Delivery</h2>
+      ${deliveryForm(s, items, today)}
+      ${itemsEditor(s, items, others)}
+    </section>
 
-      <section class="p-section">
-        <h2>Payment</h2>
-        <form class="p-form" method="post" action="/admin/suppliers/${s.id}/pay">
-          <div class="p-form__row">
-            <div class="p-field"><label for="p-amount">Amount (₼)</label><input class="p-input num" id="p-amount" name="amount" inputmode="decimal" placeholder="${s.owed > 0 ? (s.owed / 100).toFixed(2) : '0.00'}" required></div>
-            <div class="p-field"><label for="p-date">Date</label><input class="p-input num" id="p-date" name="date" type="date" value="${today}" max="${today}" required></div>
-          </div>
-          <div class="p-form__row">
-            <div class="p-field"><label for="paid_from">Paid from</label>${paidFromSelect(openShift)}</div>
-            <div class="p-field"><label for="p-note">Note</label><input class="p-input" id="p-note" name="note" placeholder="optional" maxlength="160"></div>
-          </div>
-          <span class="p-field__hint">Written down as an expense (Suppliers). We owe them this much less.</span>
-          <div class="p-form__actions"><button class="p-btn p-btn--filled">Record payment</button></div>
-        </form>
-      </section>
-    </div>
+    <section class="p-section">
+      <h2>Payment</h2>
+      <form class="p-form" method="post" action="/admin/suppliers/${s.id}/pay" style="max-width:720px">
+        <div class="p-form__row">
+          <div class="p-field"><label for="p-amount">Amount (₼)</label><input class="p-input num" id="p-amount" name="amount" inputmode="decimal" placeholder="${s.owed > 0 ? (s.owed / 100).toFixed(2) : '0.00'}" required></div>
+          <div class="p-field"><label for="p-date">Date</label><input class="p-input num" id="p-date" name="date" type="date" value="${today}" max="${today}" required></div>
+        </div>
+        <div class="p-form__row">
+          <div class="p-field"><span>Paid</span>${paidFromChoice()}</div>
+          <div class="p-field"><label for="p-note">Note</label><input class="p-input" id="p-note" name="note" placeholder="optional" maxlength="160"></div>
+        </div>
+        <span class="p-field__hint">Written down as an expense (Suppliers). We owe them this much less.</span>
+        <div class="p-form__actions"><button class="p-btn p-btn--filled">Record payment</button></div>
+      </form>
+    </section>
 
     <section class="p-section">
       <h2>History</h2>
       ${history.length === 0
-        ? emptyState('Nothing yet', 'Goods taken and payments will be listed here.')
+        ? emptyState('Nothing yet', 'Deliveries and payments will be listed here.')
         : html`
       <div class="p-table-wrap">
         <table class="p-table p-table--compact">
-          <thead><tr><th>Date</th><th>What</th><th>Note</th><th class="r">Amount</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>What</th><th>Details</th><th class="r">Amount</th><th></th></tr></thead>
           <tbody>
             ${history.map((h) => html`
             <tr>
               <td class="num p-nowrap">${shortDate(h.date)}</td>
-              <td>${h.kind === 'goods'
-                ? html`<span class="p-badge p-badge--wait">Goods taken</span>`
+              <td class="p-nowrap">${h.kind === 'goods'
+                ? html`<span class="p-badge p-badge--wait">Delivery</span>`
                 : html`<span class="p-badge p-badge--ready">Paid</span> <span class="t-footnote t-secondary">${paidFromText(h)}</span>`}</td>
               <td>${h.note}<div class="t-footnote t-secondary">by ${h.by ?? '—'}</div></td>
-              <td class="r num t-headline">${h.kind === 'goods' ? '+' : '−'}${azn(h.amount)}</td>
+              <td class="r num t-headline p-nowrap">${h.kind === 'goods' ? '+' : '−'}${azn(h.amount)}</td>
               <td class="r">
-                <form method="post" action="${h.kind === 'goods' ? `/admin/suppliers/goods/${h.id}/remove` : `/admin/expenses/${h.id}/remove`}" data-ask="Delete this line? Use it only for a mistake.">
+                <form method="post" action="${h.kind === 'goods' ? `/admin/suppliers/delivery/${h.id}/remove` : `/admin/expenses/${h.id}/remove`}"
+                  data-ask="${h.kind === 'goods' ? 'Delete this delivery? What it added to stock is taken back out.' : 'Delete this payment? Use it only for a mistake.'}">
                   <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Delete</button>
                 </form>
               </td>
@@ -154,4 +161,60 @@ export function supplierScreen(s: Supplier, history: SupplierEntry[], openShift:
       </form>
     </section>`,
   });
+}
+
+/** One row per item they bring: how much came (kg / L / pcs) and what it cost in total. */
+function deliveryForm(s: Supplier, items: SupplierItem[], today: string): SafeHtml {
+  return html`
+  <form class="p-form" method="post" action="/admin/suppliers/${s.id}/delivery" style="max-width:720px">
+    ${items.length === 0
+      ? html`<p class="p-note">Add what ${s.name} brings below — then each delivery shows only those items.</p>`
+      : html`
+    <div class="p-table-wrap">
+      <table class="p-table p-table--compact">
+        <thead><tr><th>Item</th><th class="r">In stock</th><th>Came</th><th>Price (₼, total)</th></tr></thead>
+        <tbody>
+          ${items.map((i) => html`
+          <tr>
+            <td class="t-headline">${i.name}</td>
+            <td class="r t-secondary p-nowrap">${formatQty(i.stock_qty, i.unit)}</td>
+            <td><div class="p-inline" style="flex-wrap:nowrap"><input class="p-input p-input--sm num p-qty" name="qty_${i.kind}_${i.id}" inputmode="decimal" placeholder="0" aria-label="${i.name} quantity in ${deliveryUnit(i.unit)}"><span class="t-secondary">${deliveryUnit(i.unit)}</span></div></td>
+            <td><input class="p-input p-input--sm num p-qty" name="price_${i.kind}_${i.id}" inputmode="decimal" placeholder="0.00" aria-label="${i.name} price"></td>
+          </tr>`)}
+        </tbody>
+      </table>
+    </div>`}
+    <div class="p-form__row">
+      <div class="p-field"><label for="d-other">Other goods, not in stock (₼)</label><input class="p-input num" id="d-other" name="other" inputmode="decimal" placeholder="optional"></div>
+      <div class="p-field"><label for="d-date">Date</label><input class="p-input num" id="d-date" name="date" type="date" value="${today}" max="${today}" required></div>
+    </div>
+    <div class="p-form__row">
+      <div class="p-field"><label for="d-paid">Paid now (₼)</label><input class="p-input num" id="d-paid" name="paid_now" inputmode="decimal" placeholder="0 = pay later"></div>
+      <div class="p-field"><span>Paid</span>${paidFromChoice()}</div>
+    </div>
+    <div class="p-field"><label for="d-note">Note</label><input class="p-input" id="d-note" name="note" placeholder="optional, e.g. invoice no." maxlength="160"></div>
+    <span class="p-field__hint">Stock goes up and the price updates the average cost. We owe the total; what is paid now is written down as an expense.</span>
+    <div class="p-form__actions"><button class="p-btn p-btn--filled">Save delivery</button></div>
+  </form>`;
+}
+
+/** "What they bring": remove an item, or add another ingredient / counted item to their list. */
+function itemsEditor(s: Supplier, items: SupplierItem[], others: SupplierItem[]): SafeHtml {
+  return html`
+  <div class="p-inline" style="flex-wrap:wrap;gap:var(--s2)">
+    <span class="t-subhead t-secondary">${s.name} brings:</span>
+    ${items.map((i) => html`
+    <form method="post" action="/admin/suppliers/${s.id}/items" style="display:inline">
+      <input type="hidden" name="item" value="${i.kind}:${i.id}">
+      <button class="p-badge" name="remove" value="1" title="Remove ${i.name} from their list" style="border:0;cursor:pointer">${i.name} ✕</button>
+    </form>`)}
+    ${others.length ? html`
+    <form class="p-inline" method="post" action="/admin/suppliers/${s.id}/items">
+      <select class="p-select p-input--sm" name="item" aria-label="Item to add" style="width:auto">
+        ${others.map((i) => html`<option value="${i.kind}:${i.id}">${i.name}${i.kind === 'product' ? ' (counted item)' : ''}</option>`)}
+      </select>
+      <button class="p-btn p-btn--tinted p-btn--sm">+ Add to their list</button>
+    </form>` : ''}
+    <a class="p-btn p-btn--plain p-btn--sm" href="/admin/ingredients">New ingredient ›</a>
+  </div>`;
 }

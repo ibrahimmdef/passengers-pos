@@ -285,3 +285,59 @@ export function salesByHour(db: Db, endDate: string, days: number): HourSales[] 
   const byHour = new Map(rows.map((r) => [r.hour, r]));
   return Array.from({ length: 24 }, (_, hour) => byHour.get(hour) ?? { hour, orders: 0, revenue: 0 });
 }
+
+// ══ Monthly report ══════════════════════════════════════════
+
+/** Best-selling products between two dates (inclusive). */
+export function topProductsBetween(db: Db, from: string, to: string, limit = 10): TopProduct[] {
+  return all<TopProduct>(db, `
+    SELECT oi.name, sum(oi.qty) AS qty, sum(oi.qty * oi.unit_price) AS revenue,
+      sum(oi.qty * (oi.unit_price - coalesce(oi.unit_cost, 0))) AS profit
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status = 'paid' AND o.business_date BETWEEN ? AND ?
+    GROUP BY oi.product_id ORDER BY revenue DESC, qty DESC LIMIT ?`, from, to, limit);
+}
+
+export interface MonthReport {
+  month: string;
+  /** First and last day shown (the last is today in the current month) */
+  from: string;
+  to: string;
+  /** Every day of the month so far, newest first */
+  days: DayResult[];
+  totals: { revenue: Qepik; cost: Qepik; grossProfit: Qepik; waste: Qepik; result: Qepik; staffCost: Qepik };
+  orders: number;
+  average: Qepik;
+  /** Stock counts: value counted less than the system had (lost) and more (extra). Shown for reference, not in the result. */
+  countLost: Qepik;
+  countExtra: Qepik;
+  top: TopProduct[];
+}
+
+/** Profit / loss of a whole month, day by day (paid orders only). */
+export function monthReport(db: Db, month: string): MonthReport {
+  const from = `${month}-01`;
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const today = businessDate();
+  const to = lastDay < today ? lastDay : today;
+  const days = to < from ? [] : dailyResults(db, to, Number(to.slice(8, 10)));
+  const totals = days.reduce((t, d) => ({
+    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit,
+    waste: t.waste + d.waste, result: t.result + d.result, staffCost: t.staffCost + d.staffCost,
+  }), { revenue: 0, cost: 0, grossProfit: 0, waste: 0, result: 0, staffCost: 0 });
+  const orders = one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'paid' AND business_date BETWEEN ? AND ?", from, to)!.n;
+  const counts = one<{ lost: number; extra: number }>(db, `
+    SELECT coalesce(sum(CASE WHEN qty_delta < 0 THEN cost END), 0) AS lost, coalesce(sum(CASE WHEN qty_delta > 0 THEN cost END), 0) AS extra
+    FROM (
+      SELECT qty_delta, cost, created_at FROM ingredient_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
+      UNION ALL
+      SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
+    ) WHERE substr(created_at, 1, 10) BETWEEN ? AND ?`, from, to)!;
+  return {
+    month, from, to, days, totals, orders,
+    average: orders ? Math.round(totals.revenue / orders) : 0,
+    countLost: counts.lost,
+    countExtra: counts.extra,
+    top: topProductsBetween(db, from, to),
+  };
+}

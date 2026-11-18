@@ -69,7 +69,7 @@ export type StockAction = 'receive' | 'waste' | 'count';
  *   count 7    → counted 7, adjust by the difference
  */
 export function moveStock(
-  db: Db, productId: number, action: StockAction, qty: number, note: string, paid: Qepik | null = null,
+  db: Db, productId: number, action: StockAction, qty: number, note: string, paid: Qepik | null = null, billId: number | null = null,
 ): void {
   if (paid !== null && (paid < 0 || action !== 'receive')) throw new UserError('The amount paid is only for received goods.');
   if (!Number.isInteger(qty) || qty < 0) throw new UserError('Enter a whole number, for example 12.');
@@ -98,9 +98,9 @@ export function moveStock(
       run(db, 'UPDATE products SET unit_cost = ? WHERE id = ?', averageCost(product.stock_qty, product.unit_cost, qty, paid, 1), productId);
     }
     run(db, 'UPDATE products SET stock_qty = stock_qty + ? WHERE id = ?', delta, productId);
-    // cost of the move: what was paid (receive) or what was lost (waste, at the current piece cost)
-    const value = reason === 'waste' ? qty * product.unit_cost : paid;
-    run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost) VALUES (?, ?, ?, ?, ?)',
-      productId, delta, reason, note.trim() || null, value);
+    // value of the move: what was paid (receive), or what was lost / found (waste, count) at the current piece cost
+    const value = reason === 'purchase' ? paid : Math.abs(delta) * product.unit_cost;
+    run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost, bill_id) VALUES (?, ?, ?, ?, ?, ?)',
+      productId, delta, reason, note.trim() || null, value, billId);
   });
 }

@@ -10,10 +10,10 @@
 //   POST /admin/categories(/:id)    add / rename a category
 //   GET  /admin/ingredients         ingredients + history
 //   POST /admin/ingredients(/:id)   add / edit an ingredient
-//   POST /admin/ingredients/:id/stock  Received / Waste / Counted
+//   POST /admin/ingredients/:id/stock  Counted / Waste (deliveries: Suppliers)
 //   POST /admin/products/:id/recipe set a recipe line (qty 0 = remove)
 //   GET  /admin/stock               counted items + history
-//   POST /admin/stock/:id           Received / Waste / Counted
+//   POST /admin/stock/:id           Counted / Waste (deliveries: Suppliers)
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
 //   GET  /admin/staff?month=...     monthly staff use
@@ -27,9 +27,11 @@
 //   POST /admin/expenses/:id/remove delete a mistaken expense
 //   GET  /admin/suppliers(/:id)     suppliers, what we owe, history
 //   POST /admin/suppliers(/:id)     add / edit a supplier
-//   POST /admin/suppliers/:id/goods goods taken, not paid yet (we owe more)
-//   POST /admin/suppliers/:id/pay   payment to a supplier (an expense)
-//   POST /admin/suppliers/goods/:id/remove  delete a mistaken "goods taken" line
+//   POST /admin/suppliers/:id/delivery  goods arrived: stock up, we owe more (maybe paid at once)
+//   POST /admin/suppliers/:id/pay   payment to a supplier (an expense, cash or bank)
+//   POST /admin/suppliers/:id/items add / remove an item on "what they bring"
+//   POST /admin/suppliers/delivery/:id/remove  delete a mistaken delivery (stock taken back)
+//   GET  /admin/month?month=...     monthly report
 //   GET  /admin/users(/:id)         people who can log in
 //   POST /admin/users(/:id)         add / edit a person
 //
@@ -44,7 +46,7 @@ import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
 import * as ing from '../logic/ingredients.ts';
 import { allProductCosts, productCost } from '../logic/costs.ts';
-import { costFromInput } from '../logic/units.ts';
+import { costFromInput, qtyFromDelivery } from '../logic/units.ts';
 import * as tablesAdmin from '../logic/tables-admin.ts';
 import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
@@ -66,6 +68,7 @@ import { all } from '../database/db.ts';
 import * as expenses from '../logic/expenses.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
+import { monthReportScreen } from '../screens/admin/month-report.ts';
 import { suppliersScreen, supplierScreen } from '../screens/admin/suppliers.ts';
 
 type IdParams = { Params: { id: string } };
@@ -97,6 +100,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   }
 
   const isOn = (value: string | undefined) => value === 'on';
+  const optionalId = (value: string | undefined) => (value && Number(value) > 0 ? Number(value) : null);
 
   // ── Dashboard ──
   app.get<{ Querystring: { hours?: string } }>('/admin', (req, reply) => {
@@ -212,41 +216,54 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   // ── Ingredients ──
   app.get<FlashQuery>('/admin/ingredients', (req, reply) => {
-    send(reply, ingredientsScreen(ing.listIngredients(db), ing.ingredientHistory(db), flashFrom(req.query)));
+    const list = suppliers.listSuppliers(db);
+    const from = new Map<number, string[]>();
+    for (const s of list) {
+      for (const item of suppliers.supplierItems(db, s.id)) {
+        if (item.kind === 'ingredient') from.set(item.id, [...(from.get(item.id) ?? []), s.name]);
+      }
+    }
+    send(reply, ingredientsScreen(ing.listIngredients(db), ing.ingredientHistory(db), list.filter((s) => s.active), from, flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/ingredients/:id', (req, reply) => {
-    send(reply, ingredientFormScreen(ing.getIngredient(db, Number(req.params.id)), flashFrom(req.query)));
+    const id = Number(req.params.id);
+    send(reply, ingredientFormScreen(ing.getIngredient(db, id), suppliers.listSuppliers(db).filter((s) => s.active), suppliers.ingredientSuppliers(db, id), flashFrom(req.query)));
   });
 
   const lowLevelFrom = (value: string | undefined) => (value?.trim() ? Number(value) : 0);
 
   app.post<{ Body: Form }>('/admin/ingredients', (req, reply) => {
     handleForm(reply, '/admin/ingredients', () => {
-      ing.saveIngredient(db, null, {
+      const id = ing.saveIngredient(db, null, {
         name: req.body.name ?? '', unit: req.body.unit ?? '', lowLevel: lowLevelFrom(req.body.low_level), active: true,
       });
+      const supplierId = optionalId(req.body.supplier_id);
+      if (supplierId) suppliers.addSupplierItem(db, supplierId, 'ingredient', id);
       return `${req.body.name?.trim()} added`;
     });
   });
 
-  app.post<IdParams & { Body: Form }>('/admin/ingredients/:id', (req, reply) => {
+  app.post<IdParams & { Body: Record<string, string | string[] | undefined> }>('/admin/ingredients/:id', (req, reply) => {
     const id = Number(req.params.id);
+    const body = req.body as Form;
+    const ids = ([] as string[]).concat(req.body.supplier_ids ?? []).map(Number).filter((n) => n > 0);
     handleForm(reply, '/admin/ingredients', () => {
-      const cost = optionalMoney(req.body.cost, 'Purchase cost');
+      const cost = optionalMoney(body.cost, 'Purchase cost');
       ing.saveIngredient(db, id, {
-        name: req.body.name ?? '', unit: '', lowLevel: lowLevelFrom(req.body.low_level), active: isOn(req.body.active),
+        name: body.name ?? '', unit: '', lowLevel: lowLevelFrom(body.low_level), active: isOn(body.active),
         costPer1000: cost === null ? null : costFromInput(cost, ing.getIngredient(db, id).unit),
       });
-      return `${req.body.name?.trim()} saved`;
+      suppliers.setIngredientSuppliers(db, id, ids);
+      return `${body.name?.trim()} saved`;
     }, `/admin/ingredients/${id}`);
   });
 
   app.post<IdParams & { Body: Form }>('/admin/ingredients/:id/stock', (req, reply) => {
     handleForm(reply, '/admin/ingredients', () => {
       const action = req.body.action as ing.IngredientAction;
-      if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
-      ing.moveIngredient(db, Number(req.params.id), action, Number(req.body.qty), req.body.note ?? '', optionalMoney(req.body.paid, 'Paid'));
+      if (!['waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
+      ing.moveIngredient(db, Number(req.params.id), action, Number(req.body.qty), req.body.note ?? '');
       return 'Ingredient stock updated';
     });
   });
@@ -259,9 +276,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<IdParams & { Body: Form }>('/admin/stock/:id', (req, reply) => {
     handleForm(reply, '/admin/stock', () => {
       const action = req.body.action as stock.StockAction;
-      if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
+      if (!['waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
       const qty = Number(req.body.qty);
-      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '', optionalMoney(req.body.paid, 'Paid'));
+      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '');
       return 'Stock updated';
     });
   });
@@ -331,7 +348,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const asked = /^\d{4}-\d{2}$/.test(value ?? '') ? value! : thisMonth;
     return asked > thisMonth ? thisMonth : asked;
   };
-  const optionalId = (value: string | undefined) => (value && Number(value) > 0 ? Number(value) : null);
 
   app.get<{ Querystring: { month?: string; saved?: string; error?: string } }>('/admin/expenses', (req, reply) => {
     const month = monthFrom(req.query.month);
@@ -340,7 +356,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       list: expenses.expensesInMonth(db, month),
       people: auth.listUsers(db).filter((u) => u.active),
       suppliers: suppliers.listSuppliers(db).filter((s) => s.active),
-      openShift: shiftsLogic.currentShift(db),
       today: businessDate(),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
@@ -368,14 +383,34 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
+  // ── Monthly report ──
+  app.get<{ Querystring: { month?: string } }>('/admin/month', (req, reply) => {
+    const month = monthFrom(req.query.month);
+    send(reply, monthReportScreen({
+      report: reports.monthReport(db, month),
+      money: expenses.monthMoney(db, month),
+      previousMonth: reports.shiftMonth(month, -1),
+      nextMonth: reports.shiftMonth(month, 1),
+      isCurrentMonth: month === reports.currentMonth(),
+      today: businessDate(),
+    }));
+  });
+
   // ── Suppliers ──
   app.get<FlashQuery>('/admin/suppliers', (req, reply) => {
-    send(reply, suppliersScreen(suppliers.listSuppliers(db), flashFrom(req.query)));
+    const list = suppliers.listSuppliers(db).map((s) => ({ ...s, brings: suppliers.supplierItems(db, s.id).map((i) => i.name).join(', ') }));
+    send(reply, suppliersScreen(list, flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/suppliers/:id', (req, reply) => {
     const id = Number(req.params.id);
-    send(reply, supplierScreen(suppliers.getSupplier(db, id), suppliers.supplierHistory(db, id), shiftsLogic.currentShift(db), businessDate(), flashFrom(req.query)));
+    send(reply, supplierScreen({
+      supplier: suppliers.getSupplier(db, id),
+      items: suppliers.supplierItems(db, id),
+      others: suppliers.otherItems(db, id),
+      history: suppliers.supplierHistory(db, id),
+      today: businessDate(),
+    }, flashFrom(req.query)));
   });
 
   app.post<{ Body: Form }>('/admin/suppliers', (req, reply) => {
@@ -393,12 +428,35 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
-  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/goods', (req, reply) => {
+  /** Delivery form: qty_ingredient_12 / price_ingredient_12, qty_product_5 / price_product_5 … */
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/delivery', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, `/admin/suppliers/${id}`, () => {
-      const amount = parseAzn(req.body.amount);
-      suppliers.addGoods(db, id, amount, req.body.note ?? '', req.body.date ?? '', req.user?.id ?? null);
-      return `We owe ${azn(amount ?? 0)} more`;
+      const items = new Map(suppliers.supplierItems(db, id).map((i) => [`${i.kind}_${i.id}`, i]));
+      const lines: suppliers.DeliveryLine[] = [];
+      for (const [key, item] of items) {
+        const qty = qtyFromDelivery(req.body[`qty_${key}`], item.unit);
+        if (qty === null) throw new UserError(`${item.name}: quantity is not a number.`);
+        if (qty > 0) lines.push({ kind: item.kind, id: item.id, qty, price: optionalMoney(req.body[`price_${key}`], `${item.name} price`) });
+      }
+      suppliers.receiveDelivery(db, id, {
+        lines, other: optionalMoney(req.body.other, 'Other goods'), note: req.body.note ?? '', date: req.body.date ?? '',
+        paidNow: optionalMoney(req.body.paid_now, 'Paid now'), paidFrom: req.body.paid_from ?? '',
+      }, req.user?.id ?? null);
+      return 'Delivery saved · stock updated';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/items', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/suppliers/${id}`, () => {
+      const [kind = '', itemId = ''] = (req.body.item ?? '').split(':');
+      if (req.body.remove) {
+        suppliers.removeSupplierItem(db, id, kind, Number(itemId));
+        return 'Removed from their list';
+      }
+      suppliers.addSupplierItem(db, id, kind, Number(itemId));
+      return 'Added to their list';
     });
   });
 
@@ -411,11 +469,11 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
-  app.post<IdParams>('/admin/suppliers/goods/:id/remove', (req, reply) => {
+  app.post<IdParams>('/admin/suppliers/delivery/:id/remove', (req, reply) => {
     const back = req.headers.referer?.match(/\/admin\/suppliers\/\d+/)?.[0] ?? '/admin/suppliers';
     handleForm(reply, back, () => {
-      suppliers.removeGoods(db, Number(req.params.id));
-      return 'Deleted';
+      suppliers.removeDelivery(db, Number(req.params.id));
+      return 'Delivery deleted · stock taken back';
     });
   });
 

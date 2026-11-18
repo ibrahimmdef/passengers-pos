@@ -42,7 +42,7 @@ src/
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
 │   ├── expenses.ts      Xərclər: kassadan "Cash out", ERP xərcləri, ayın gəliri / xərci
-│   ├── suppliers.ts     Tədarikçilər: borc (mal götürdük), ödəniş (xərc olur)
+│   ├── suppliers.ts     Tədarikçilər: nə gətirirlər, mal qəbulu (stok + borc), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
 │   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz, X/Z hesabat
 │   ├── printing.ts      Çap növbəsi + ESC/POS (USB / şəbəkə printer)
@@ -62,8 +62,9 @@ src/
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
 │       ├── dashboard.ts Bugünkü satış (nağd / kart ayrı), bu ay gələn / gedən pul, 7 gün, mənfəət/zərər, az qalan stok
 │       ├── expenses.ts  Xərclər: ayın siyahısı, "New expense"
-│       ├── suppliers.ts Tədarikçilər və onlara borc
+│       ├── suppliers.ts Tədarikçilər: mal qəbulu, ödəniş, borc
 │       ├── month.ts     Ay adı və ‹ ay › keçidi
+│       ├── month-report.ts Aylıq hesabat: gələn/gedən pul, ayın mənfəət/zərəri, gün-gün
 │       ├── sales.ts     Günün çekləri
 │       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
 │       ├── ingredients.ts Xammal, qalıqlar və tarixçə
@@ -116,9 +117,13 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
 ## Xərclər və tədarikçilər
 
-- **ERP → Expenses**: ayın bütün xərcləri (ayın 1-dən sonuna). **New expense**: məbləğ, tarix, nə üçün (Rent, Utilities, Salaries, Shopping, Repairs, Other), haradan ödənildi (*Bank / card / other* və ya smena açıqdırsa *POS cash drawer*), maaşdırsa işçi, qeyd. Kirayə, kommunal, maaş — ödəyəndə bura yazırsınız.
+- **ERP → Expenses**: ayın bütün xərcləri (ayın 1-dən sonuna). **New expense**: məbləğ, tarix, nə üçün (Rent, Utilities, Salaries, Shopping, Repairs, Other), **Cash** və ya **Bank**, maaşdırsa işçi, qeyd. Kirayə, kommunal, maaş — ödəyəndə bura yazırsınız. (Kassanın siyirməsindən pul yalnız kassada **Cash out** ilə götürülür.)
 - Yuxarıda: **Money in** (ayın ödənilmiş satışları, nağd və kart), **Money out** (ayın xərcləri), **Left this month** (fərq), **Owed to suppliers**. Eyni kartlar Dashboard-da "This month" bölməsində də var.
-- **ERP → Suppliers**: tədarikçini əlavə edin. Mal götürüb pulunu verməyəndə **Goods taken** (məs. 150 ₼) — borc artır. Ödəyəndə **Payment** (məs. 100 ₼) — borc 50 ₼ qalır, ödəniş avtomatik xərc olur (Suppliers).
+- **ERP → Suppliers**: hər tədarikçinin **gətirdiyi mallar** siyahısı var (Milk farm → Milk; Fine Cup → sirop, Coca-Cola). Siyahıya tədarikçi səhifəsində "+ Add to their list" ilə və ya yeni xammal yaradanda "Supplier" seçərək əlavə olunur; xammalın səhifəsində "Who brings it".
+- **Delivery** (mal gəldi): yalnız həmin tədarikçinin malları çıxır — neçə kg / L / ədəd gəldi və cəmi qiyməti. Stok artır, orta maya dəyəri özü yenilənir, borc artır. **Paid now** ilə dərhal ödənən hissə (Cash / Bank) xərc olur. Səhv qəbul silinəndə stok geri götürülür.
+- **Payment**: sonra ödəyəndə (məs. 150 ₼ borcdan 100 ₼) — borc 50 ₼ qalır, ödəniş xərc olur (Suppliers), Cash və ya Bank.
+- Xammal və Counted items səhifəsində artıq yalnız **Counted** (sayım) və **Waste** var; mal qəbulu tədarikçi üzərindən gedir. Sayımda fərq pulla göstərilir: **Lost** (az çıxdı) / **Extra** (çox çıxdı).
+- **ERP → Monthly report**: istənilən ay (‹ ›): gələn/gedən pul, ayın satışı, maya dəyəri, waste, mənfəət/zərər, gün-gün cədvəl, ən çox satılanlar, sayım itkiləri.
 - Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 
 ## Printer

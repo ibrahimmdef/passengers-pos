@@ -11,7 +11,6 @@ import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import { CATEGORIES, categoryLabel, type Expense, type MonthMoney } from '../../logic/expenses.ts';
-import type { Shift } from '../../logic/shifts.ts';
 import { monthName, monthSwitcher } from './month.ts';
 
 interface ExpensesData {
@@ -19,7 +18,6 @@ interface ExpensesData {
   list: Expense[];
   people: { id: number; name: string }[];
   suppliers: { id: number; name: string }[];
-  openShift: Shift | null;
   today: string;
   previousMonth: string;
   nextMonth: string;
@@ -96,8 +94,8 @@ function expenseForm(d: ExpensesData): SafeHtml {
         </select>
       </div>
       <div class="p-field">
-        <label for="paid_from">Paid from</label>
-        ${paidFromSelect(d.openShift)}
+        <span>Paid</span>
+        ${paidFromChoice()}
       </div>
     </div>
     <div class="p-form__row">
@@ -120,25 +118,25 @@ function expenseForm(d: ExpensesData): SafeHtml {
   </form>`;
 }
 
-/** "Bank, card or own pocket" or "POS drawer (shift #12)" — the drawer only while a shift is open. */
-export function paidFromSelect(openShift: Shift | null): SafeHtml {
+/** Cash or Bank — how an ERP expense or supplier payment was paid. (The POS drawer is only for POS "Cash out".) */
+export function paidFromChoice(name = 'paid_from'): SafeHtml {
   return html`
-  <select class="p-select" id="paid_from" name="paid_from">
-    <option value="other">Bank / card / other</option>
-    ${openShift ? html`<option value="drawer">POS cash drawer · shift #${openShift.id}</option>` : ''}
-  </select>`;
+  <div class="p-choices">
+    <label class="p-choice"><input type="radio" name="${name}" value="cash" checked><span>Cash</span></label>
+    <label class="p-choice"><input type="radio" name="${name}" value="bank"><span>Bank</span></label>
+  </div>`;
 }
 
-/** Where the money came from, as a short text */
+/** "Cash", "Bank" or "POS drawer · shift #12" */
 export function paidFromText(e: { paid_from: string | null; shift_id?: number | null }): string {
-  return e.paid_from === 'drawer' ? `POS drawer${e.shift_id ? ` · shift #${e.shift_id}` : ''}` : 'Bank / other';
+  return e.paid_from === 'drawer' ? `POS drawer${e.shift_id ? ` · shift #${e.shift_id}` : ''}` : e.paid_from === 'bank' ? 'Bank' : 'Cash';
 }
 
 function expenseTable(list: Expense[]): SafeHtml {
   return html`
   <div class="p-table-wrap">
     <table class="p-table p-table--compact">
-      <thead><tr><th>Date</th><th>What for</th><th>Note</th><th>Paid from</th><th class="r">Amount</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>What for</th><th>Note</th><th>Paid</th><th class="r">Amount</th><th></th></tr></thead>
       <tbody>
         ${list.map((e) => html`
         <tr>

@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
-//   Menu on the left (Dashboard, Sales, Shifts, Expenses, Suppliers, Products, Ingredients, Counted items, Tables, Staff use, Users),
+//   Menu on the left (Dashboard, Monthly report, Sales, Shifts, Expenses, Suppliers, Products, Ingredients, Counted items, Tables, Staff use, Users),
 //   page content on the right. Follows the computer's light/dark theme.
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from '../html.ts';
@@ -8,11 +8,12 @@ import { page, type Flash } from '../layout.ts';
 
 export type { Flash };
 
-export type AdminSection = 'dashboard' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users' | 'settings';
+export type AdminSection = 'dashboard' | 'month' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users' | 'settings';
 
 const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
     { id: 'dashboard', label: 'Dashboard', href: '/admin' },
+    { id: 'month', label: 'Monthly report', href: '/admin/month' },
     { id: 'sales', label: 'Sales', href: '/admin/sales' },
     { id: 'shifts', label: 'Shifts', href: '/admin/shifts' },
   ] },

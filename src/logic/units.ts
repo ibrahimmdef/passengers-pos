@@ -49,3 +49,24 @@ export function costForDisplay(costPer1000: number, unit: Unit): number {
 export function costFromInput(qepik: number, unit: Unit): number {
   return unit === 'pcs' ? qepik * 1000 : qepik;
 }
+
+// ── Deliveries: people count in kg / L / pieces ──
+
+/** "kg", "L" or "pcs" — the unit used when goods arrive */
+export function deliveryUnit(unit: Unit): string {
+  return unit === 'g' ? 'kg' : unit === 'ml' ? 'L' : 'pcs';
+}
+
+/**
+ * What people type in a delivery → base units.
+ *   g:  "2.5" kg → 2500     ml: "40" L → 40000     pcs: "100" → 100
+ * Empty → 0. Not a number (or a fraction of a piece) → null.
+ */
+export function qtyFromDelivery(text: string | undefined, unit: Unit): number | null {
+  const clean = String(text ?? '').trim().replace(',', '.');
+  if (!clean) return 0;
+  if (!/^\d+(\.\d{1,3})?$/.test(clean)) return null;
+  const n = Number(clean);
+  if (unit === 'pcs') return Number.isInteger(n) ? n : null;
+  return Math.round(n * 1000);
+}

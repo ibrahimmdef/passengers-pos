@@ -8,6 +8,7 @@ import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, type Flash } from './layout.ts';
 import { orderNo, azn } from '../../logic/money.ts';
 import { LOW_STOCK, type StockItem, type StockMove } from '../../logic/stock.ts';
+import { moveValueLabel } from './ingredients.ts';
 
 const REASON_LABEL: Record<StockMove['reason'], string> = {
   sale: 'Sale',
@@ -45,12 +46,10 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
             <td>
               <form class="p-inline" method="post" action="/admin/stock/${p.id}">
                 <select class="p-select p-input--sm" name="action" aria-label="What happened">
-                  <option value="receive">Received</option>
-                  <option value="waste">Waste</option>
                   <option value="count">Counted</option>
+                  <option value="waste">Waste</option>
                 </select>
                 <input class="p-input p-input--sm num" name="qty" inputmode="numeric" placeholder="Qty" aria-label="Quantity" required style="flex:none;width:64px;min-width:0">
-                <input class="p-input p-input--sm num p-qty" name="paid" inputmode="decimal" placeholder="Paid ₼" aria-label="Amount paid (only for received)">
                 <input class="p-input p-input--sm" name="note" placeholder="Note (optional)" aria-label="Note">
                 <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
               </form>
@@ -59,7 +58,7 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
         </tbody>
       </table>
     </div>
-    <p class="t-footnote t-secondary">Received adds to stock — enter the total you paid in “Paid ₼” to keep the cost up to date. Waste takes away. Counted sets the exact number you counted.</p>`}
+    <p class="t-footnote t-secondary">Counted sets the exact number you counted; the difference is shown in money (Lost / Extra). Waste takes away. Deliveries are entered on <a class="p-link" href="/admin/suppliers">Suppliers</a>.</p>`}
 
     <section class="p-section">
       <h2>History</h2>
@@ -76,7 +75,7 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
               <td>${m.product}</td>
               <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
               <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? `+${m.qty_delta}` : `−${-m.qty_delta}`}</td>
-              <td class="t-secondary">${[m.cost ? `${m.reason === 'waste' ? 'Lost' : 'Paid'} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
+              <td class="t-secondary">${[m.cost ? `${moveValueLabel(m)} ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
             </tr>`)}
           </tbody>
         </table>

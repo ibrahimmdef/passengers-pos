@@ -3,8 +3,8 @@
 //
 //   • POS "Cash out": a cashier takes cash from the drawer (e.g. milk ran out).
 //     It is linked to the open shift and lowers the expected cash at closing.
-//   • ERP → Expenses: rent, bills, salaries, repairs … written down when paid.
-//     Paid from the drawer (needs an open shift) or from elsewhere (bank, card, owner).
+//   • ERP → Expenses: rent, bills, salaries, repairs … written down when paid,
+//     in cash or by bank (does not touch the POS drawer).
 //   • Supplier payments are expenses too (see suppliers.ts).
 //   • The month (1st to the last day) shows money in (paid sales) and money out
 //     (these expenses). Daily profit / loss does NOT include them.
@@ -14,6 +14,11 @@ import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
 import { currentShift } from './shifts.ts';
 import type { Qepik } from './types.ts';
+
+/** drawer = POS "Cash out" (open shift), cash / bank = written down in the ERP */
+export type PaidFrom = 'drawer' | 'cash' | 'bank';
+
+export const paidFromText = (p: string): string => (p === 'drawer' ? 'POS drawer' : p === 'cash' ? 'Cash' : 'Bank');
 
 export type ExpenseCategory = 'rent' | 'utilities' | 'salaries' | 'suppliers' | 'supplies' | 'repairs' | 'other';
 
@@ -38,7 +43,7 @@ export interface Expense {
   amount: Qepik;
   category: ExpenseCategory;
   note: string;
-  paid_from: 'drawer' | 'other';
+  paid_from: PaidFrom;
   shift_id: number | null;
   supplier_id: number | null;
   supplier_name: string | null;
@@ -65,12 +70,16 @@ const SELECT = `
   LEFT JOIN users p ON p.id = e.person_id
   LEFT JOIN users c ON c.id = e.created_by`;
 
-/** Writes down an expense after checking it. Returns its id. */
+/** Writes down an ERP expense (paid in cash or by bank) after checking it. Returns its id. */
 export function addExpense(db: Db, input: ExpenseInput, userId: number | null): number {
+  if (input.paidFrom !== 'cash' && input.paidFrom !== 'bank') throw new UserError('Choose how it was paid: cash or bank.');
+  return insertExpense(db, input, userId);
+}
+
+function insertExpense(db: Db, input: ExpenseInput, userId: number | null): number {
   const amount = input.amount;
   if (amount === null || !Number.isInteger(amount) || amount <= 0) throw new UserError('Enter the amount, for example 8.50.');
   if (!CATEGORIES.some((c) => c.id === input.category)) throw new UserError('Choose what the money was for.');
-  if (input.paidFrom !== 'drawer' && input.paidFrom !== 'other') throw new UserError('Choose where the money came from.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new UserError('Choose a date.');
   if (input.date > businessDate()) throw new UserError('The date can’t be in the future.');
   const note = input.note.trim();
@@ -80,8 +89,7 @@ export function addExpense(db: Db, input: ExpenseInput, userId: number | null): 
     let shiftId: number | null = null;
     if (input.paidFrom === 'drawer') {
       const shift = currentShift(db);
-      if (!shift) throw new UserError('No shift is open, so nothing can be taken from the drawer. Choose “Other”.');
-      if (input.date !== businessDate()) throw new UserError('Cash from the drawer is taken today. Change the date or choose “Other”.');
+      if (!shift) throw new UserError('No shift is open, so nothing can be taken from the drawer.');
       shiftId = shift.id;
     }
     return run(db, `
@@ -95,7 +103,7 @@ export function addExpense(db: Db, input: ExpenseInput, userId: number | null): 
 export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string): number {
   if (!POS_CATEGORIES.includes(category as ExpenseCategory)) throw new UserError('Choose what the money was for.');
   if (!note.trim()) throw new UserError('Write what you bought, for example “Milk 5 L”.');
-  return addExpense(db, { date: businessDate(), amount, category, note, paidFrom: 'drawer' }, userId);
+  return insertExpense(db, { date: businessDate(), amount, category, note, paidFrom: 'drawer' }, userId);
 }
 
 export function getExpense(db: Db, id: number): Expense {
