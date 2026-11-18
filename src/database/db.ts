@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// BAZA: SQLite faylına qoşulma və köməkçi funksiyalar.
+// DATABASE: connecting to the SQLite file, plus query helpers.
 //
-// Bütün data bir faylda saxlanılır: data/passengers.db
-// Proqram açılanda migrations/ qovluğundakı yeni SQL faylları
-// avtomatik tətbiq olunur (cədvəllər yaranır/dəyişir).
+// All data lives in one file: data/passengers.db
+// On startup, new SQL files in migrations/ are applied
+// automatically (tables are created/changed).
 // ─────────────────────────────────────────────────────────────
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readdirSync, readFileSync, mkdirSync } from 'node:fs';
@@ -14,14 +14,14 @@ export type Db = DatabaseSync;
 const projectRoot = resolve(import.meta.dirname, '../..');
 export const DB_PATH = resolve(projectRoot, process.env.DB_PATH ?? 'data/passengers.db');
 
-/** Bazanı açır, ayarları qoyur, lazım olan migration-ları tətbiq edir. */
+/** Opens the database, sets pragmas, applies pending migrations. */
 export function openDb(path: string = DB_PATH): Db {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`
-    PRAGMA journal_mode = WAL;      -- oxuma və yazma bir-birini gözləmir
-    PRAGMA synchronous = NORMAL;    -- WAL ilə təhlükəsizdir, HDD-də sürətlidir
-    PRAGMA foreign_keys = ON;       -- olmayan masaya/məhsula sifariş yazılmasın
+    PRAGMA journal_mode = WAL;      -- readers and writers don’t block each other
+    PRAGMA synchronous = NORMAL;    -- safe with WAL, fast on an HDD
+    PRAGMA foreign_keys = ON;       -- reject orders for missing tables/products
     PRAGMA busy_timeout = 5000;
   `);
   runMigrations(db);
@@ -29,8 +29,8 @@ export function openDb(path: string = DB_PATH): Db {
 }
 
 /**
- * Funksiyanı bir tranzaksiyada icra edir: ya hamısı yazılır, ya heç biri.
- * Məsələn ödəniş zamanı elektrik kəsilsə, yarımçıq çek qalmır.
+ * Runs the function in a transaction: either everything is written or nothing.
+ * E.g. a power cut during payment never leaves a half-written order.
  */
 export function tx<T>(db: Db, work: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -44,25 +44,25 @@ export function tx<T>(db: Db, work: () => T): T {
   }
 }
 
-// ── Sorğu köməkçiləri: SQL yaz, cavabı hazır tipdə al ──
+// ── Query helpers: write SQL, get typed rows back ──
 
-/** Bir sətir qaytarır (yoxdursa undefined). */
+/** Returns one row (undefined if none). */
 export function one<T>(db: Db, sql: string, ...params: SQLInputValue[]): T | undefined {
   return db.prepare(sql).get(...params) as T | undefined;
 }
 
-/** Bütün sətirləri qaytarır. */
+/** Returns all rows. */
 export function all<T>(db: Db, sql: string, ...params: SQLInputValue[]): T[] {
   return db.prepare(sql).all(...params) as T[];
 }
 
-/** Yazma əmri (INSERT/UPDATE/DELETE). Yeni sətrin id-sini və dəyişən sətir sayını qaytarır. */
+/** Write statement (INSERT/UPDATE/DELETE). Returns the new row id and the number of changed rows. */
 export function run(db: Db, sql: string, ...params: SQLInputValue[]) {
   const r = db.prepare(sql).run(...params);
   return { id: Number(r.lastInsertRowid), changes: Number(r.changes) };
 }
 
-// ── Migration-lar ──
+// ── Migrations ──
 
 function runMigrations(db: Db): void {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');

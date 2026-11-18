@@ -1,6 +1,6 @@
-# ~/.config/autostart/passengers-kiosk.desktop — giriş edəndə kassa tam ekranda açılır
+# ~/.config/autostart/passengers-kiosk.desktop — opens the POS full screen at login
 [Desktop Entry]
 Type=Application
-Name=Passengers Kassa
-Exec=sh -c 'until curl -sf http://localhost:8000/kassa >/dev/null; do sleep 1; done; chromium --kiosk --app=http://localhost:8000/kassa --noerrdialogs --disable-infobars --disable-pinch --overscroll-history-navigation=0'
+Name=Passengers POS
+Exec=sh -c 'until curl -sf http://localhost:8000/pos >/dev/null; do sleep 1; done; chromium --kiosk --app=http://localhost:8000/pos --noerrdialogs --disable-infobars --disable-pinch --overscroll-history-navigation=0'
 X-GNOME-Autostart-enabled=true

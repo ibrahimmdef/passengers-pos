@@ -1,6 +1,6 @@
-# Gündə 2 dəfə. Persistent: kompüter o vaxt sönülü idisə, açılanda qaçırılmış backup götürülür.
+# Twice a day. Persistent: if the computer was off at that time, the missed backup runs at boot.
 [Unit]
-Description=Passengers backup — 14:00 və 23:30
+Description=Passengers backup — 14:00 and 23:30
 
 [Timer]
 OnCalendar=*-*-* 14:00:00

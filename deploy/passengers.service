@@ -1,6 +1,6 @@
-# /etc/systemd/system/passengers.service — kompüter açılanda kassa serveri işə düşür
+# /etc/systemd/system/passengers.service — starts the POS server when the computer boots
 [Unit]
-Description=Passengers kassa serveri
+Description=Passengers POS server
 After=network.target
 
 [Service]

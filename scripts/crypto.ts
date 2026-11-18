@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// BACKUP ŞİFRƏLƏMƏSİ
-// AES-256-GCM, açar .env-dəki BACKUP_PASSWORD-dan yaranır.
-// Parol olmadan fayl açılmır. Parolu itirsəniz backup da itir!
+// BACKUP ENCRYPTION
+// AES-256-GCM, key derived from BACKUP_PASSWORD in .env.
+// Without the password the file can’t be opened. Lose the password, lose the backup!
 //
-// Fayl quruluşu: "PSGB1" | salt (16) | iv (12) | şifrəli data | yoxlama kodu (16)
+// File layout: "PSGB1" | salt (16) | iv (12) | ciphertext | auth tag (16)
 // ─────────────────────────────────────────────────────────────
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
-// NÜMUNƏ DATA: menyu, masalar, istifadəçilər.   npm run seed
-// Yalnız baza boşdursa yazır — mövcud datanın üstünə yazmır.
-// Qiymətlər qəpiklədir: 300 = 3.00 ₼
+// SAMPLE DATA: menu, tables, users.   npm run seed
+// Only writes into an empty database — never overwrites existing data.
+// Prices are in qepik: 300 = 3.00 ₼
 // ─────────────────────────────────────────────────────────────
 import { openDb, tx, one, run } from '../src/database/db.ts';
 
@@ -25,7 +25,7 @@ const MENU: Record<string, [name: string, sku: string, price: number][]> = {
 };
 
 const FLOOR_TABLES = 10;
-const DESSERT_START_STOCK = 12; // desertlər ədədlə sayılır
+const DESSERT_START_STOCK = 12; // desserts are counted by the piece
 
 const db = openDb();
 

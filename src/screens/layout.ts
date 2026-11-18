@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
-// SƏHİFƏNİN ÇƏRÇİVƏSİ: hər ekranın ortaq hissələri
-// (<head>, CSS, htmx, yuxarı zolaq).
+// PAGE FRAME: the parts every screen shares
+// (<head>, CSS, htmx, top bar).
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from './html.ts';
 
 interface PageOptions {
   title: string;
-  /** 'dark' = həmişə qaranlıq (kassa); boş = kompüterin temasına uyğun */
+  /** 'dark' = always dark (POS); empty = follow the computer's theme */
   theme?: 'dark' | 'light';
   body: Content;
 }
@@ -22,7 +22,7 @@ export function page({ title, theme, body }: PageOptions): SafeHtml {
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/components.css">
 <script src="/vendor/htmx/htmx.min.js" defer></script>
-<script src="/js/kassa.js" defer></script>
+<script src="/js/pos.js" defer></script>
 </head>
 <body>
 ${body}
@@ -32,15 +32,16 @@ ${body}
 </html>`;
 }
 
-/** Yuxarı zolaq: solda loqo və ya "‹ Tables", ortada ekranın adı, sağda smena və saat. */
+/** Top bar: logo or "‹ Tables" on the left, screen name, shift and clock on the right. */
 export function navbar(title: string, back?: { href: string; label: string }): SafeHtml {
   return html`
   <header class="p-navbar">
     ${back
       ? html`<a class="p-btn p-btn--plain p-back" href="${back.href}">‹ ${back.label}</a>`
       : html`<span class="p-wordmark" aria-label="Passengers">PASSENGERS</span>`}
-    <span class="t-headline kassa__title">${title}</span>
+    <span class="t-headline pos__title">${title}</span>
     <span class="p-navbar__spacer"></span>
+    ${back ? '' : html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>`}
     <span class="p-badge p-badge--ready">Shift open</span>
     <span class="t-subhead t-secondary">Cashier</span>
     <time class="t-headline num" id="clock"></time>

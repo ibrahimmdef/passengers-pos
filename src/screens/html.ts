@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// HTML YAZMAQ ÜÇÜN KÖMƏKÇİ
+// HELPER FOR WRITING HTML
 //
-// Ekranlar belə yazılır:
+// Screens are written like this:
 //     html`<h1>${table.name}</h1>`
 //
-// ${...} içinə qoyulan mətn avtomatik "təhlükəsiz" edilir:
-// məsələn məhsul adında "<" olsa, səhifəni sındırmır.
+// Text placed in ${...} is escaped automatically:
+// e.g. a "<" in a product name can’t break the page.
 // ─────────────────────────────────────────────────────────────
 
-/** Artıq təhlükəsiz olan HTML parçası. */
+/** A piece of HTML that is already safe. */
 export class SafeHtml {
   value: string;
   constructor(value: string) {
@@ -19,7 +19,7 @@ export class SafeHtml {
   }
 }
 
-/** ${...} içinə qoyula bilən şeylər. false/null/undefined heç nə göstərmir. */
+/** What can go inside ${...}. false/null/undefined render nothing. */
 export type Content = SafeHtml | string | number | boolean | null | undefined | Content[];
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

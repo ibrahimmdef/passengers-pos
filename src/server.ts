@@ -1,26 +1,26 @@
 // ─────────────────────────────────────────────────────────────
-// PROQRAMIN BAŞLANĞICI
+// APP ENTRY POINT
 //
-// "npm run dev" və ya "npm start" bu faylı işə salır:
-//   1. bazanı açır
-//   2. CSS/JS/şrift fayllarını verir
-//   3. kassa və hesabat ünvanlarını qoşur
-//   4. http://localhost:8000 ünvanında gözləyir
+// "npm run dev" or "npm start" runs this file:
+//   1. opens the database
+//   2. serves CSS/JS/font files
+//   3. mounts the POS (/pos) and ERP (/admin) routes
+//   4. listens on http://localhost:8000
 // ─────────────────────────────────────────────────────────────
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import formbody from '@fastify/formbody';
 import { resolve } from 'node:path';
 import { openDb } from './database/db.ts';
-import { UserError } from './logic/orders.ts';
-import kassaRoutes from './routes/kassa.ts';
-import reportRoutes from './routes/reports.ts';
+import { UserError } from './logic/errors.ts';
+import posRoutes from './routes/pos.ts';
+import adminRoutes from './routes/admin.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const db = openDb();
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'warn' } });
 
-// ── fayllar: public/ və internetsiz işləməsi üçün node_modules-dan htmx və şrift ──
+// ── static files: public/, plus htmx and the font from node_modules so it works offline ──
 await app.register(formbody);
 await app.register(fastifyStatic, { root: resolve(projectRoot, 'public'), prefix: '/' });
 await app.register(fastifyStatic, {
@@ -30,7 +30,7 @@ await app.register(fastifyStatic, {
   root: resolve(projectRoot, 'node_modules/@fontsource-variable/inter'), prefix: '/vendor/inter/', decorateReply: false,
 });
 
-// ── səhvlər: kassirə aid səhv → mətn kimi (qırmızı bildiriş), qalanı → ümumi mesaj ──
+// ── errors: UserError → plain text (red toast), anything else → generic message ──
 app.setErrorHandler((err, req, reply) => {
   if (err instanceof UserError) {
     return reply.code(422).type('text/plain; charset=utf-8').send(err.message);
@@ -39,16 +39,17 @@ app.setErrorHandler((err, req, reply) => {
   reply.code(500).type('text/plain; charset=utf-8').send('Something went wrong. Try again.');
 });
 
-// ── ünvanlar ──
-app.get('/', (req, reply) => reply.redirect('/kassa'));
-await app.register(kassaRoutes, { db });
-await app.register(reportRoutes, { db });
+// ── routes ──
+app.get('/', (req, reply) => reply.redirect('/pos'));
+app.get('/kassa', (req, reply) => reply.redirect('/pos')); // old address
+await app.register(posRoutes, { db });
+await app.register(adminRoutes, { db });
 
-// ── başla ──
+// ── start ──
 const port = Number(process.env.PORT ?? 8000);
-// yalnız bu kompüterdən açılır; başqa cihaz (planşet) qoşulacaqsa .env-də HOST=0.0.0.0
+// only reachable from this computer; set HOST=0.0.0.0 in .env to allow other devices (e.g. a tablet)
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' });
-console.log(`Passengers POS: http://localhost:${port}/kassa`);
+console.log(`Passengers POS: http://localhost:${port}/pos`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {

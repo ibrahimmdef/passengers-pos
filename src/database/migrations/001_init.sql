@@ -1,4 +1,4 @@
--- Pul məbləğləri qəpiklə (INTEGER) saxlanılır: 4,50 ₼ = 450.
+-- Money is stored in qepik (INTEGER): 4.50 ₼ = 450.
 
 CREATE TABLE categories (
   id    INTEGER PRIMARY KEY,
@@ -28,7 +28,7 @@ CREATE TABLE users (
   active   INTEGER NOT NULL DEFAULT 1
 );
 
--- kind: dine_in (adi masa), takeaway (özü ilə), staff (işçilərin içdiyi — ödənişsiz, anbardan düşür)
+-- kind: dine_in (floor table), takeaway, staff (staff consumption — not paid, only reduces stock)
 CREATE TABLE tables (
   id      INTEGER PRIMARY KEY,
   name    TEXT NOT NULL UNIQUE,
@@ -37,12 +37,12 @@ CREATE TABLE tables (
   active  INTEGER NOT NULL DEFAULT 1
 );
 
--- status: open (masada açıq), paid (ödənib), staff (işçi istifadəsi kimi bağlanıb), void (ləğv)
+-- status: open (on the table), paid, staff (closed as staff use), void (cancelled)
 CREATE TABLE orders (
   id             INTEGER PRIMARY KEY,
   table_id       INTEGER NOT NULL REFERENCES tables(id),
   business_date  TEXT NOT NULL,              -- 2026-11-18
-  day_no         INTEGER NOT NULL,           -- #047, hər gün 1-dən
+  day_no         INTEGER NOT NULL,           -- #047, restarts at 1 every day
   status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'staff', 'void')),
   user_id        INTEGER REFERENCES users(id),
   created_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -56,7 +56,7 @@ CREATE TABLE orders (
   UNIQUE (business_date, day_no)
 );
 CREATE INDEX orders_status ON orders(status);
--- bir masada eyni anda yalnız bir açıq sifariş
+-- at most one open order per table
 CREATE UNIQUE INDEX orders_one_open_per_table ON orders(table_id) WHERE status = 'open';
 CREATE INDEX orders_paid_at ON orders(paid_at);
 
@@ -64,13 +64,13 @@ CREATE TABLE order_items (
   id          INTEGER PRIMARY KEY,
   order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id  INTEGER NOT NULL REFERENCES products(id),
-  name        TEXT NOT NULL,                 -- satış anındakı ad
-  unit_price  INTEGER NOT NULL,              -- satış anındakı qiymət
+  name        TEXT NOT NULL,                 -- name at the time of sale
+  unit_price  INTEGER NOT NULL,              -- price at the time of sale
   qty         INTEGER NOT NULL CHECK (qty > 0),
   UNIQUE (order_id, product_id)
 );
 
--- anbar hərəkətləri: + daxilolma, - satış/silinmə
+-- stock moves: + incoming, - sale/waste
 CREATE TABLE stock_moves (
   id          INTEGER PRIMARY KEY,
   product_id  INTEGER NOT NULL REFERENCES products(id),

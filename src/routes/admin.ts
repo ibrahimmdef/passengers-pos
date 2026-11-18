@@ -1,0 +1,200 @@
+// ─────────────────────────────────────────────────────────────
+// ROUTES: ERP PANEL
+//
+//   GET  /admin                     Dashboard
+//   GET  /admin/sales?date=...      the day's orders
+//   GET  /admin/products            products + categories
+//   GET  /admin/products/new        new product form
+//   GET  /admin/products/:id        edit a product
+//   POST /admin/products(/:id)      save a product
+//   POST /admin/categories(/:id)    add / rename a category
+//   GET  /admin/stock               stock + history
+//   POST /admin/stock/:id           Received / Waste / Counted
+//   GET  /admin/tables              tables
+//   POST /admin/tables(/:id)        add / edit a table
+//   GET  /admin/staff?month=...     monthly staff use
+//
+// Forms: after saving, redirect back to the same page and
+// show a green "Saved" or a red error toast.
+// ─────────────────────────────────────────────────────────────
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { Db } from '../database/db.ts';
+import { UserError } from '../logic/errors.ts';
+import { businessDate, parseAzn } from '../logic/money.ts';
+import * as catalog from '../logic/catalog.ts';
+import * as stock from '../logic/stock.ts';
+import * as tablesAdmin from '../logic/tables-admin.ts';
+import * as reports from '../logic/reports.ts';
+import type { SafeHtml } from '../screens/html.ts';
+import type { Flash } from '../screens/admin/layout.ts';
+import { dashboardScreen } from '../screens/admin/dashboard.ts';
+import { salesScreen } from '../screens/admin/sales.ts';
+import { productsScreen, productFormScreen } from '../screens/admin/products.ts';
+import { stockScreen } from '../screens/admin/stock.ts';
+import { tablesAdminScreen } from '../screens/admin/tables.ts';
+import { staffScreen } from '../screens/admin/staff.ts';
+
+type IdParams = { Params: { id: string } };
+type FlashQuery = { Querystring: { saved?: string; error?: string } };
+type Form = Record<string, string | undefined>;
+
+export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  // ── helpers ──
+  const send = (reply: FastifyReply, content: SafeHtml) =>
+    reply.type('text/html; charset=utf-8').send(content.toString());
+
+  /** ?saved= / ?error= in the URL → toast */
+  const flashFrom = (q: FlashQuery['Querystring']): Flash | null =>
+    q.error ? { message: q.error, tone: 'danger' } : q.saved ? { message: q.saved, tone: 'ready' } : null;
+
+  /**
+   * Run the form action, then redirect back.
+   * Success → ?saved=..., UserError → ?error=...
+   * (Post/redirect/get: refreshing the page does not resubmit the form.)
+   */
+  function handleForm(reply: FastifyReply, backTo: string, work: () => string, errorBackTo = backTo) {
+    try {
+      const message = work();
+      return reply.redirect(`${backTo}${backTo.includes('?') ? '&' : '?'}saved=${encodeURIComponent(message)}`, 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(`${errorBackTo}?error=${encodeURIComponent(err.message)}`, 303);
+    }
+  }
+
+  const isOn = (value: string | undefined) => value === 'on';
+
+  // ── Dashboard ──
+  app.get('/admin', (req, reply) => {
+    const today = businessDate();
+    send(reply, dashboardScreen({
+      today: reports.salesSummary(db, today),
+      week: reports.dailySales(db, today, 7),
+      top: reports.topProducts(db, today),
+      lowStock: stock.lowStock(db),
+      openTables: reports.openTablesCount(db),
+    }));
+  });
+
+  // ── Sales ──
+  app.get<{ Querystring: { date?: string } }>('/admin/sales', (req, reply) => {
+    const today = businessDate();
+    const asked = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') ? req.query.date! : today;
+    const date = asked > today ? today : asked;
+    const shiftDay = (delta: number) => {
+      const d = new Date(`${date}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + delta);
+      return d.toISOString().slice(0, 10);
+    };
+    send(reply, salesScreen({
+      date,
+      previousDay: shiftDay(-1),
+      nextDay: shiftDay(1),
+      isToday: date === today,
+      summary: reports.salesSummary(db, date),
+      orders: reports.ordersOnDate(db, date),
+    }));
+  });
+
+  // ── Products ──
+  app.get<FlashQuery>('/admin/products', (req, reply) => {
+    send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), flashFrom(req.query)));
+  });
+
+  app.get<FlashQuery>('/admin/products/new', (req, reply) => {
+    send(reply, productFormScreen(catalog.listCategories(db), null, flashFrom(req.query)));
+  });
+
+  app.get<IdParams & FlashQuery>('/admin/products/:id', (req, reply) => {
+    const product = catalog.getProduct(db, Number(req.params.id));
+    send(reply, productFormScreen(catalog.listCategories(db), product, flashFrom(req.query)));
+  });
+
+  const productInput = (form: Form): catalog.ProductInput => ({
+    name: form.name ?? '',
+    categoryId: Number(form.category_id),
+    price: parseAzn(form.price),
+    sku: form.sku ?? '',
+    trackStock: isOn(form.track_stock),
+    active: isOn(form.active),
+  });
+
+  app.post<{ Body: Form }>('/admin/products', (req, reply) => {
+    handleForm(reply, '/admin/products', () => {
+      catalog.saveProduct(db, null, productInput(req.body));
+      return `${req.body.name?.trim()} added`;
+    }, '/admin/products/new');
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/products/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/products', () => {
+      catalog.saveProduct(db, id, productInput(req.body));
+      return `${req.body.name?.trim()} saved`;
+    }, `/admin/products/${id}`);
+  });
+
+  app.post<{ Body: Form }>('/admin/categories', (req, reply) => {
+    handleForm(reply, '/admin/products', () => {
+      catalog.addCategory(db, req.body.name ?? '');
+      return 'Category added';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/categories/:id', (req, reply) => {
+    handleForm(reply, '/admin/products', () => {
+      catalog.renameCategory(db, Number(req.params.id), req.body.name ?? '');
+      return 'Category renamed';
+    });
+  });
+
+  // ── Stock ──
+  app.get<FlashQuery>('/admin/stock', (req, reply) => {
+    send(reply, stockScreen(stock.stockList(db), stock.stockHistory(db), flashFrom(req.query)));
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/stock/:id', (req, reply) => {
+    handleForm(reply, '/admin/stock', () => {
+      const action = req.body.action as stock.StockAction;
+      if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
+      const qty = Number(req.body.qty);
+      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '');
+      return 'Stock updated';
+    });
+  });
+
+  // ── Tables ──
+  app.get<FlashQuery>('/admin/tables', (req, reply) => {
+    send(reply, tablesAdminScreen(tablesAdmin.listAllTables(db), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/tables', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => {
+      tablesAdmin.addTable(db, req.body.name ?? '');
+      return `${req.body.name?.trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/tables/:id', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => {
+      tablesAdmin.updateTable(db, Number(req.params.id), req.body.name ?? '', isOn(req.body.active));
+      return 'Table saved';
+    });
+  });
+
+  // ── Staff use ──
+  app.get<{ Querystring: { month?: string } }>('/admin/staff', (req, reply) => {
+    const thisMonth = reports.currentMonth();
+    const asked = /^\d{4}-\d{2}$/.test(req.query.month ?? '') ? req.query.month! : thisMonth;
+    const month = asked > thisMonth ? thisMonth : asked;
+    send(reply, staffScreen({
+      ...reports.staffUsage(db, month),
+      previousMonth: reports.shiftMonth(month, -1),
+      nextMonth: reports.shiftMonth(month, 1),
+      isCurrentMonth: month === thisMonth,
+    }));
+  });
+
+  // old address → new one
+  app.get('/reports/staff', (req, reply) => reply.redirect('/admin/staff'));
+}

@@ -39,7 +39,7 @@ Qaranlıq temada seçilmiş seqment `--surface-2`.
 
 ## Product tile (kassa şəbəkəsi)
 ```html
-<button class="p-tile" aria-pressed="false" hx-post="/kassa/add/12" hx-target="#order">
+<button class="p-tile" aria-pressed="false" hx-post="/pos/add/12" hx-target="#order">
   <img class="p-tile__img" src="/static/products/flat-white.webp" alt="">
   <span class="p-tile__name">Flat White</span>
   <span class="p-tile__price num">5,50 ₼</span>

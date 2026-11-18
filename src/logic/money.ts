@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// PUL, TARİX VƏ NÖMRƏ FORMATI
-// Pul həmişə qəpiklə hesablanır, yalnız ekranda manata çevrilir.
+// MONEY, DATE AND NUMBER FORMATTING
+// Money is always calculated in qepik and only converted to manat for display.
 // ─────────────────────────────────────────────────────────────
 import type { Qepik } from './types.ts';
 
 /**
- * Qəpiki ekranda göstərilən mətnə çevirir.
+ * Formats qepik for display.
  *   1840   → "18.40 ₼"
  *   124050 → "1,240.50 ₼"
- * (public/js/kassa.js-də eyni funksiya var — ikisi eyni qalmalıdır.)
+ * (public/js/pos.js has the same function — keep the two identical.)
  */
 export function azn(amount: Qepik): string {
   const negative = amount < 0;
@@ -18,7 +18,7 @@ export function azn(amount: Qepik): string {
 }
 
 /**
- * Kassirin yazdığı məbləği qəpiyə çevirir.
+ * Parses an amount typed by the cashier into qepik.
  *   "18.40" / "18,40" → 1840,  "18" → 1800,  "abc" → null
  */
 export function parseAzn(text: string | undefined): Qepik | null {
@@ -27,17 +27,17 @@ export function parseAzn(text: string | undefined): Qepik | null {
   return Math.round(Number(clean) * 100);
 }
 
-/** Bakı vaxtı ilə bugünkü tarix: "2026-11-18" */
+/** Today in Baku time: "2026-11-18" */
 export function businessDate(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(now);
 }
 
-/** Sifariş nömrəsi: 7 → "#007" */
+/** Order number: 7 → "#007" */
 export function orderNo(dayNo: number): string {
   return `#${String(dayNo).padStart(3, '0')}`;
 }
 
-/** Nə qədər vaxt keçib: "2026-11-18 14:32:05" → "12 min" və ya "1 h 5 min" */
+/** Time elapsed: "2026-11-18 14:32:05" → "12 min" or "1 h 5 min" */
 export function since(localDateTime: string, now: Date = new Date()): string {
   const started = new Date(localDateTime.replace(' ', 'T'));
   const minutes = Math.max(0, Math.floor((now.getTime() - started.getTime()) / 60_000));

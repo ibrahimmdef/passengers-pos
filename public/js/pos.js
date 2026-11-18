@@ -1,18 +1,18 @@
 // ─────────────────────────────────────────────────────────────
-// BRAUZERDƏ İŞLƏYƏN HİSSƏ (kassa ekranı)
-//   • saat • bildirişlər (yaşıl / qırmızı) • "Cancel order" təsdiqi
-//   • ödəniş pəncərəsi: Cash/Card, numpad, qalıq hesabı
-// Brauzer TypeScript-i birbaşa işlətmədiyi üçün bu fayl JS-dir.
+// BROWSER SIDE OF THE POS
+//   • clock • toasts (green / red) • "Cancel order" confirmation
+//   • payment sheet: Cash/Card, numpad, change calculation
+// Browsers can’t run TypeScript directly, so this file is JS.
 // ─────────────────────────────────────────────────────────────
 (() => {
-  // src/logic/money.ts azn() ilə eyni: 1840 → "18.40 ₼"
+  // same as azn() in src/logic/money.ts: 1840 → "18.40 ₼"
   const azn = (q) => {
     const [int, frac] = (Math.abs(q) / 100).toFixed(2).split('.');
     return `${q < 0 ? '−' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac} ₼`;
   };
   const sheetRoot = () => document.getElementById('sheet-root');
 
-  // saat (24 saat, Bakı)
+  // clock (24h, Baku)
   const clock = document.getElementById('clock');
   const tick = () => {
     if (clock) clock.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baku' });
@@ -20,7 +20,7 @@
   tick();
   setInterval(tick, 15000);
 
-  // bildirişlər: 4 saniyəyə yox olur
+  // toasts disappear after 4 seconds
   function showToast(text, tone = 'ready') {
     const el = document.createElement('div');
     el.className = `p-toast p-toast--${tone}`;
@@ -31,8 +31,8 @@
   }
   const initial = document.getElementById('initial-toast');
   if (initial) {
-    showToast(initial.content.textContent.trim());
-    history.replaceState(null, '', location.pathname); // yeniləyəndə bildiriş təkrarlanmasın
+    showToast(initial.content.textContent.trim(), initial.dataset.tone || 'ready');
+    history.replaceState(null, '', location.pathname); // don't repeat the toast on refresh
   }
 
   const OFFLINE = 'Can’t reach the POS server. Check that it is running.';
@@ -42,7 +42,7 @@
   });
   document.body.addEventListener('htmx:sendError', () => showToast(OFFLINE, 'danger'));
 
-  // sheet: aç / bağla
+  // sheet: open / close
   const closeSheet = () => { if (sheetRoot()) sheetRoot().innerHTML = ''; };
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-confirm="void"]')) {
@@ -55,7 +55,7 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-  // ödəniş sheet-i yüklənəndə
+  // when the payment sheet loads
   document.body.addEventListener('htmx:afterSwap', (e) => {
     const form = e.detail.target.querySelector?.('.p-pay');
     if (form) initPay(form);
@@ -69,7 +69,7 @@
     const changeEl = form.querySelector('[data-change]');
     const cashBox = form.querySelector('[data-cash]');
     const submit = form.querySelector('[data-submit]');
-    let typed = ''; // kassirin yığdığı məbləğ, məs. "20" və ya "12.5"
+    let typed = ''; // amount typed by the cashier, e.g. "20" or "12.5"
 
     const receivedQ = () => {
       if (!typed) return total;

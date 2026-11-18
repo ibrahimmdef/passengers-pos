@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
-// TESTLƏR: sifariş qaydaları düz işləyirmi?     npm test
-// Hər test boş, yaddaşdakı bazada işləyir — əsl dataya toxunmur.
+// TESTS: do the order rules work?     npm test
+// Each test uses a fresh in-memory database — real data is never touched.
 // ─────────────────────────────────────────────────────────────
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import * as orders from '../src/logic/orders.ts';
 import { staffUsage, currentMonth } from '../src/logic/reports.ts';
 import { azn, parseAzn } from '../src/logic/money.ts';
 
-/** Kiçik test bazası: 1 kofe (sayılmır), 1 desert (stok 2), 3 masa. */
+/** Small test database: 1 coffee (not counted), 1 dessert (stock 2), 3 tables. */
 function setup() {
   const db = openDb(':memory:');
   const cat = run(db, "INSERT INTO categories (name) VALUES ('Test')").id;
@@ -101,7 +101,7 @@ test('monthly staff report counts staff items only', () => {
   orders.addItem(db, staff, latte);
   orders.addItem(db, staff, latte);
   orders.closeStaff(db, staff);
-  orders.addItem(db, table, cake); // adi satış — hesabata düşməməlidir
+  orders.addItem(db, table, cake); // regular sale — must not show up in the report
   orders.pay(db, table, { method: 'card', received: null });
 
   const report = staffUsage(db, currentMonth());

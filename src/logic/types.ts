@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
-// TİPLƏR: proqramdakı əsas şeylərin "forması".
-// Bazadakı hər cədvəlin sütunları burada yazılıb.
+// TYPES: the "shape" of the main things in the app.
+// Mirrors the columns of each database table.
 // ─────────────────────────────────────────────────────────────
 
-/** Pul həmişə qəpiklə tam ədəd: 4.50 ₼ = 450. Kəsr ədəd yoxdur, yuvarlaqlaşdırma səhvi olmur. */
+/** Money is always whole qepik: 4.50 ₼ = 450. No fractions, so no rounding errors. */
 export type Qepik = number;
 
-/** dine_in = zal masası, takeaway = özü ilə, staff = işçilər (ödənişsiz, yalnız stok) */
+/** dine_in = floor table, takeaway, staff = staff use (not paid, stock only) */
 export type TableKind = 'dine_in' | 'takeaway' | 'staff';
 
 export interface Table {
@@ -17,7 +17,7 @@ export interface Table {
   active: number;
 }
 
-/** Masalar ekranı üçün: masa + üstündəki açıq sifarişin qısa məlumatı (boşdursa null). */
+/** For the tables screen: a table + a summary of its open order (null if free). */
 export interface TableOverview extends Table {
   order_id: number | null;
   day_no: number | null;
@@ -39,14 +39,14 @@ export interface Product {
   sku: string | null;
   price: Qepik;
   active: number;
-  /** 1 = ədədlə sayılır (desert kimi), 0 = sayılmır */
+  /** 1 = counted by the piece (e.g. desserts), 0 = not counted */
   track_stock: number;
   stock_qty: number;
   image: string | null;
   sort: number;
 }
 
-/** open = masada açıq, paid = ödənib, staff = işçi istifadəsi, void = ləğv edilib */
+/** open = on the table, paid, staff = staff use, void = cancelled */
 export type OrderStatus = 'open' | 'paid' | 'staff' | 'void';
 export type PaymentMethod = 'cash' | 'card';
 
@@ -54,7 +54,7 @@ export interface Order {
   id: number;
   table_id: number;
   business_date: string;
-  /** Gündəlik sifariş nömrəsi: #001, #002 ... */
+  /** Daily order number: #001, #002 ... */
   day_no: number;
   status: OrderStatus;
   user_id: number | null;

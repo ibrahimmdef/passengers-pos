@@ -39,9 +39,9 @@ Bu proqram Bakıdakı **Passengers — Coffeeshop & Cosmic Station** kafesinin k
 
 Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş masada qalır.
 
-**Masalar ekranı (`/kassa`)**: əvvəl "Floor" başlığı ilə zal masaları, sonda "Takeaway & staff" başlığı ilə iki xüsusi kart. Boş masa "Free", açıq masa `--accent-soft` fon + `--accent` kontur, sifariş nömrəsi, sətir sayı, cəm, neçə dəqiqə açıq olduğu. Staff kartı həmişə `--staff-soft` fonda, açıq olanda `--staff` kontur. Ekran 30 saniyədən bir özünü yeniləyir.
+**Masalar ekranı (`/pos`)**: əvvəl "Floor" başlığı ilə zal masaları, sonda "Takeaway & staff" başlığı ilə iki xüsusi kart. Boş masa "Free", açıq masa `--accent-soft` fon + `--accent` kontur, sifariş nömrəsi, sətir sayı, cəm, neçə dəqiqə açıq olduğu. Staff kartı həmişə `--staff-soft` fonda, açıq olanda `--staff` kontur. Ekran 30 saniyədən bir özünü yeniləyir.
 
-**Masanın sifariş ekranı (`/kassa/tables/:id`)**:
+**Masanın sifariş ekranı (`/pos/tables/:id`)**:
 ```
 ┌─ ‹ Tables · Table 3 ──────────────────────── Shift open · Cashier · 14:32 ─┐
 │ Segmented: Coffee | Cold | Cocktails | Desserts                             │
@@ -59,9 +59,14 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Barkod skaner klaviatura kimi gəlir: fokus itirilməsin, ekranda görünməz input saxla.
 
 ### Admin / ERP (`/admin`)
-- Solda sidebar (240px, macOS Finder kimi qruplar: Satış · Anbar · Məhsullar · Hesabatlar · Ayarlar), sağda Large Title + məzmun.
-- Dashboard: üstdə 3–4 göstərici kartı (Sales today, Orders, Average order, Top seller), altında qrafik və cədvəl.
-- Cədvəllər inset grouped kart içində, rəqəm sütunları sağa düzlənir, monospace yox — tabular-nums.
+- Çərçivə: `src/screens/admin/layout.ts` → `adminPage({ title, section, subtitle, actions, flash, body })`. Solda 220px sidebar (qruplar: Overview · Menu & stock · Café), altda "Open POS ›". Sağda Large Title + subtitle, sağ üstdə `actions` (düymə və ya gün/ay keçidi).
+- Tema: kompüterin temasına tabedir (`data-theme` qoyulmur). Kassa isə həmişə qaranlıqdır.
+- Dashboard: üstdə 4 `statCard` (Sales today, Average order, Cash · Card, Open tables), altda 7 günlük `.p-bars` qrafiki, iki sütunda "Top sellers today" və "Low stock".
+- Formlar: `.p-form` kart, `.p-field` + `.p-input` / `.p-select`, on/off üçün `.p-check` + `.p-switch`. Cədvəl sətrində kiçik form: `.p-inline` + `.p-input--sm` + `.p-btn--sm`.
+- Formdan sonra 303 redirect və `?saved=` (yaşıl) / `?error=` (qırmızı) bildirişi; ERP-də bildiriş ekranın aşağısında çıxır.
+- Boş vəziyyət həmişə `emptyState(title, text)` — nə görünəcəyini və necə əlavə ediləcəyini deyir.
+- Cədvəllər `.p-table-wrap` kartında, rəqəm sütunları `.r` (sağa, tabular-nums). Gizli/ləğv sətir `.is-muted`.
+- Status badge-ləri: Paid `--ready`, Open `--accent`, Staff use `--staff`, Cancelled/Sold out `--danger`, Low `--wait`.
 
 ### Sifariş lövhəsi (`/lovhe`, ikinci ekran üçün)
 Həmişə qaranlıq. Sifariş nömrələri böyük (`.t-large-title` və ya 64px), iki sütun: **Preparing** / **Ready**. Hazır olan `--success`.
@@ -70,7 +75,7 @@ Həmişə qaranlıq. Sifariş nömrələri böyük (`.t-large-title` və ya 64px
 
 - Ekran dili: **İngilis dili**, sadə və qısa, sentence case ("Record staff use", "Cancel order" — "Cancel Order" yox). Düymə = fel: "Pay", "Confirm payment", "Cancel order", "Save", "Print receipt".
 - Kodda şərhlər Azərbaycan dilində qala bilər; istifadəçinin gördüyü hər mətn ingiliscədir.
-- Pul: `18.40 ₼` (nöqtə onluq ayırıcı, boşluq, manat işarəsi). Minliklər: `1,240.50 ₼`. Server və brauzerdə `azn()` funksiyası (`src/logic/money.ts`, `public/js/kassa.js`) — `Intl`-ə güvənmə.
+- Pul: `18.40 ₼` (nöqtə onluq ayırıcı, boşluq, manat işarəsi). Minliklər: `1,240.50 ₼`. Server və brauzerdə `azn()` funksiyası (`src/logic/money.ts`, `public/js/pos.js`) — `Intl`-ə güvənmə.
 - Tarix/saat: `18 Nov 2026`, `14:32` (24 saat).
 - Sifariş nömrəsi: `#047` (3 rəqəm, gündəlik sıfırlanır).
 - Xəta mesajı nə olduğunu və nə etməli olduğunu deyir: "Printer not connected. Check the cable and try again." Üzr istəmə ("Sorry"), texniki kod göstərmə.

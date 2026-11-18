@@ -1,22 +1,23 @@
 // ─────────────────────────────────────────────────────────────
-// SİFARİŞ QAYDALARI — kassanın "beyni".
+// ORDER RULES — the "brain" of the POS.
 //
-// Əsas qaydalar:
-//   • Hər masada eyni anda ən çox BİR açıq sifariş olur.
-//   • Masaya ilk məhsul əlavə olunanda sifariş avtomatik açılır.
-//   • Son məhsul silinəndə boş sifariş silinir, masa yenə "Free" olur.
-//   • Ödəniş (Pay) → status 'paid', satışa yazılır, stok azalır.
-//   • Staff masası → status 'staff', ödəniş YOXDUR, satışa yazılmır, yalnız stok azalır.
-//   • Hər yazma bir tranzaksiyadadır: ya tam yazılır, ya heç yazılmır.
+// Key rules:
+//   • A table has at most ONE open order at a time.
+//   • Adding the first product to a table opens an order automatically.
+//   • Removing the last product deletes the empty order; the table is "Free" again.
+//   • Pay → status 'paid', counts as a sale, reduces stock.
+//   • Staff table → status 'staff', NO payment, not a sale, only reduces stock.
+//   • Every write is one transaction: all or nothing.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { businessDate } from './money.ts';
+import { UserError } from './errors.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
 
-/** Kassirə göstəriləcək səhv (məs. "stokda qalmayıb"). Ekranda qırmızı bildiriş kimi çıxır. */
-export class UserError extends Error {}
 
-// ══ Oxuma ═══════════════════════════════════════════════════
+export { UserError }; // routes and tests use it as orders.UserError
+
+// ══ Reading ═════════════════════════════════════════════════
 
 export function getTable(db: Db, tableId: number): Table {
   const table = one<Table>(db, 'SELECT * FROM tables WHERE id = ? AND active = 1', tableId);
@@ -24,7 +25,7 @@ export function getTable(db: Db, tableId: number): Table {
   return table;
 }
 
-/** Masalar ekranı: hər masa + açıq sifarişinin cəmi, məhsul sayı, açılma vaxtı. */
+/** Tables screen: each table + its open order’s total, item count and opening time. */
 export function tablesOverview(db: Db): TableOverview[] {
   return all<TableOverview>(db, `
     SELECT t.*, o.id AS order_id, o.day_no, o.total, o.created_at,
@@ -44,13 +45,13 @@ export function getOrder(db: Db, orderId: number): OrderWithItems | null {
   return { ...order, items };
 }
 
-/** Masanın açıq sifarişi (yoxdursa null). */
+/** The open order on a table (null if none). */
 export function openOrder(db: Db, tableId: number): OrderWithItems | null {
   const row = one<{ id: number }>(db, "SELECT id FROM orders WHERE table_id = ? AND status = 'open'", tableId);
   return row ? getOrder(db, row.id) : null;
 }
 
-// ══ Məhsul əlavə etmək / silmək ══════════════════════════════
+// ══ Adding / removing products ══════════════════════════════
 
 export function addItem(db: Db, tableId: number, productId: number): void {
   tx(db, () => {
@@ -68,7 +69,7 @@ export function addItem(db: Db, tableId: number, productId: number): void {
       }
     }
 
-    // eyni məhsul artıq varsa miqdarı +1, yoxdursa yeni sətir
+    // same product already on the order → qty +1, otherwise a new line
     run(db, `
       INSERT INTO order_items (order_id, product_id, name, unit_price, qty) VALUES (?, ?, ?, ?, 1)
       ON CONFLICT (order_id, product_id) DO UPDATE SET qty = qty + 1`,
@@ -77,7 +78,7 @@ export function addItem(db: Db, tableId: number, productId: number): void {
   });
 }
 
-/** Sətrin miqdarını +1 / −1 edir. Masanın id-sini qaytarır. */
+/** Changes a line’s quantity by +1 / −1. Returns the table id. */
 export function changeQty(db: Db, itemId: number, delta: 1 | -1): number {
   return tx(db, () => {
     const item = one<OrderItem & { table_id: number; track_stock: number; stock_qty: number }>(db, `
@@ -102,9 +103,9 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1): number {
   });
 }
 
-// ══ Sifarişi bağlamaq ════════════════════════════════════════
+// ══ Closing an order ═════════════════════════════════════════
 
-/** Ödəniş. Nağdda qalığı (qəpik) qaytarır. */
+/** Payment. Returns the change (qepik) for cash. */
 export function pay(db: Db, tableId: number, input: { method: string; received: Qepik | null }) {
   return tx(db, () => {
     const table = getTable(db, tableId);
@@ -117,7 +118,7 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
     let received: Qepik | null = null;
     let change: Qepik = 0;
     if (input.method === 'cash') {
-      received = input.received ?? order.total; // heç nə yazılmayıbsa — dəqiq məbləğ
+      received = input.received ?? order.total; // nothing typed → exact amount
       if (received < order.total) throw new UserError('Cash received is less than the total.');
       change = received - order.total;
     }
@@ -133,7 +134,7 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
   });
 }
 
-/** Staff masası: ödənişsiz bağlanır, satışa yazılmır, yalnız stok azalır. */
+/** Staff table: closed without payment, not a sale, only reduces stock. */
 export function closeStaff(db: Db, tableId: number) {
   return tx(db, () => {
     const table = getTable(db, tableId);
@@ -149,7 +150,7 @@ export function closeStaff(db: Db, tableId: number) {
   });
 }
 
-/** Ləğv: sifariş silinmir, "void" kimi qalır ki, hesabatda görünsün. Stok dəyişmir. */
+/** Cancel: the order is kept as "void" so it shows in reports. Stock is unchanged. */
 export function voidOrder(db: Db, tableId: number): void {
   tx(db, () => {
     const order = openOrder(db, tableId);
@@ -157,7 +158,7 @@ export function voidOrder(db: Db, tableId: number): void {
   });
 }
 
-// ══ Daxili köməkçilər ════════════════════════════════════════
+// ══ Internal helpers ═════════════════════════════════════════
 
 function createOrder(db: Db, tableId: number): number {
   const date = businessDate();
@@ -179,7 +180,7 @@ function deleteIfEmpty(db: Db, orderId: number): void {
   if (count === 0) run(db, "DELETE FROM orders WHERE id = ? AND status = 'open'", orderId);
 }
 
-/** Sayılan məhsulları (desertlər) stokdan çıxır və hərəkəti qeyd edir. */
+/** Takes counted products (desserts) out of stock and records the move. */
 function takeFromStock(db: Db, orderId: number, reason: 'sale' | 'staff'): void {
   const tracked = all<{ product_id: number; qty: number }>(db, `
     SELECT oi.product_id, oi.qty FROM order_items oi

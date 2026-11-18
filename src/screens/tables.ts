@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// EKRAN: MASALAR  (ünvan: /kassa)
+// SCREEN: TABLES  (address: /pos)
 //
-// Kassa bu ekranla açılır. Yuxarıda zal masaları,
-// sonda Takeaway və Staff. Açıq masada cəm və vaxt görünür.
-// 30 saniyədən bir özünü yeniləyir.
+// The POS opens on this screen. Floor tables first,
+// then Takeaway and Staff. Open tables show their total and time.
+// Refreshes itself every 30 seconds.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
 import { page, navbar } from './layout.ts';
@@ -15,20 +15,20 @@ export function tablesScreen(tables: TableOverview[], toastMessage: string | nul
     title: 'Tables',
     theme: 'dark',
     body: html`
-<div class="kassa kassa--tables no-blur">
+<div class="pos pos--tables no-blur">
   ${navbar('Tables')}
-  <main class="kassa__scroll">${tablesGrid(tables)}</main>
+  <main class="pos__scroll">${tablesGrid(tables)}</main>
 </div>
 ${toastMessage ? html`<template id="initial-toast">${toastMessage}</template>` : ''}`,
   });
 }
 
-/** Masalar şəbəkəsi. Ayrıca da istifadə olunur: hər 30 saniyədə yalnız bu hissə yenilənir. */
+/** The table grid. Also served on its own: only this part refreshes every 30 seconds. */
 export function tablesGrid(tables: TableOverview[]): SafeHtml {
   const floor = tables.filter((t) => t.kind === 'dine_in');
   const special = tables.filter((t) => t.kind !== 'dine_in');
   return html`
-<div id="tables" class="p-tables" hx-get="/kassa/tables-grid" hx-trigger="every 30s" hx-swap="outerHTML">
+<div id="tables" class="p-tables" hx-get="/pos/tables-grid" hx-trigger="every 30s" hx-swap="outerHTML">
   <h2 class="p-section-title">Floor</h2>
   <div class="p-tables__row">${floor.map(tableCard)}</div>
   <h2 class="p-section-title">Takeaway &amp; staff</h2>
@@ -39,7 +39,7 @@ export function tablesGrid(tables: TableOverview[]): SafeHtml {
 function tableCard(t: TableOverview): SafeHtml {
   const isOpen = t.order_id != null;
   return html`
-  <a class="p-table-card p-table-card--${t.kind} ${isOpen ? 'is-open' : ''}" href="/kassa/tables/${t.id}">
+  <a class="p-table-card p-table-card--${t.kind} ${isOpen ? 'is-open' : ''}" href="/pos/tables/${t.id}">
     <span class="p-table-card__top">
       <span class="t-title3">${t.name}</span>
       ${isOpen && t.created_at ? html`<span class="t-footnote t-secondary num">${since(t.created_at)}</span>` : ''}

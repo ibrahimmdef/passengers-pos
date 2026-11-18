@@ -1,8 +1,8 @@
-/* Passengers Coffee — design tokens (Apple HIG + brend kosmik göy)
-   Layihədə: public/css/tokens.css. Font: @fontsource-variable/inter (lokal, /vendor/inter/wght.css), oflayn işləyir. */
+/* Passengers Coffee — design tokens (Apple HIG + cosmic navy brand)
+   In the project: public/css/tokens.css. Font: @fontsource-variable/inter (local, /vendor/inter/wght.css), works offline. */
 
 :root {
-  /* brend sabitləri (temadan asılı deyil) */
+  /* brand constants (theme-independent) */
   --cosmos-950: #08022a;
   --cosmos-900: #100a3a;
   --cosmos-800: #16124a;
@@ -10,24 +10,24 @@
   --cosmos-glow: #183868;
   --star: #f8f8fa;
 
-  /* işıqlı tema (admin default) */
+  /* light theme (ERP default) */
   --bg: #f2f2f7;              /* iOS grouped background */
   --surface: #ffffff;         /* grouped kart */
-  --surface-2: #f7f7fb;       /* kart içində ikinci qat, hover */
+  --surface-2: #f7f7fb;       /* second layer inside a card, hover */
   --fill: rgba(120, 120, 128, 0.12);   /* segmented/stepper fonu */
   --fill-strong: rgba(120, 120, 128, 0.2);
   --separator: rgba(60, 60, 67, 0.29);
-  --label: #0b0930;           /* əsas mətn, kosmik tünd */
-  --label-2: #6b6b80;         /* ikinci mətn, bg və surface üzərində ≥4.5:1 */
+  --label: #0b0930;           /* primary text, cosmic dark */
+  --label-2: #6b6b80;         /* secondary text, ≥4.5:1 on bg and surface */
   --label-3: rgba(60, 60, 67, 0.3); /* placeholder, deaktiv */
-  --accent: #2a5fe0;          /* ulduz mavisi: əsas düymə, link, seçilmiş */
+  --accent: #2a5fe0;          /* star blue: primary button, link, selected */
   --on-accent: #ffffff;
   --accent-soft: rgba(42, 95, 224, 0.12);
   --success: #1b7d45;
   --warning: #b25f00;
   --danger: #d7362b;
   --on-danger: #ffffff;
-  --staff: #a34e00;           /* işçi masası: ödənişsiz, yalnız stok */
+  --staff: #a34e00;           /* staff table: not paid, stock only */
   --staff-soft: rgba(163, 78, 0, 0.1);
   --on-staff: #ffffff;
   --material: rgba(249, 249, 252, 0.78);
@@ -43,16 +43,16 @@
   --touch-min: 44px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
 
-  /* şrift */
+  /* fonts */
   --font-sans: -apple-system, "SF Pro Text", "Inter Variable", system-ui, sans-serif;
   --font-display: -apple-system, "SF Pro Display", "Inter Variable", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
 
-  --ease: cubic-bezier(0.32, 0.72, 0, 1); /* iOS sheet əyrisi */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1); /* iOS sheet curve */
   color-scheme: light;
 }
 
-/* qaranlıq tema = brendin öz rəngi (kassa default) */
+/* dark theme = the brand's own colour (POS default) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #08022a;
@@ -117,7 +117,7 @@ body {
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-/* iOS tip şkalası */
+/* iOS type scale */
 .t-large-title { font: 700 34px/41px var(--font-display); letter-spacing: 0.01em; }
 .t-title1 { font: 700 28px/34px var(--font-display); }
 .t-title2 { font: 700 22px/28px var(--font-display); }

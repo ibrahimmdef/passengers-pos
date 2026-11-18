@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// BACKUP-I AÇMAQ
+// RESTORING A BACKUP
 //   npm run restore -- backups/passengers-2026-11-18_1430.db.gz.enc restored.db
 //
-// Canlı bazanın üzərinə YAZMIR — yeni fayl yaradır və yoxlayır.
-// Hər şey qaydasındadırsa: proqramı dayandırın, faylı data/passengers.db yerinə qoyun.
+// Does NOT overwrite the live database — creates a new file and checks it.
+// If all is well: stop the app and put the file in place of data/passengers.db.
 // ─────────────────────────────────────────────────────────────
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';

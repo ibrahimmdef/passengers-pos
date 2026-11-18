@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// PƏNCƏRƏ: ÖDƏNİŞ  ("Pay" basılanda aşağıdan açılır)
+// SHEET: PAYMENT  (slides up when "Pay" is tapped)
 //
-// Cash / Card seçimi, numpad, sürətli məbləğlər (Exact, 5, 10, 20, 50),
-// qalıq hesabı. Numpad-in işləməsi: public/js/kassa.js → initPay()
+// Cash / Card choice, numpad, quick amounts (Exact, 5, 10, 20, 50),
+// change calculation. Numpad logic: public/js/pos.js → initPay()
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
 import { azn, orderNo } from '../logic/money.ts';
 import type { Table, OrderWithItems } from '../logic/types.ts';
 
-const QUICK_AMOUNTS = [500, 1000, 2000, 5000]; // qəpiklə: 5, 10, 20, 50 ₼
+const QUICK_AMOUNTS = [500, 1000, 2000, 5000]; // in qepik: 5, 10, 20, 50 ₼
 const NUMPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 
 export function paymentSheet(table: Table, order: OrderWithItems): SafeHtml {
@@ -17,7 +17,7 @@ export function paymentSheet(table: Table, order: OrderWithItems): SafeHtml {
   return html`
 <div class="p-sheet-backdrop" data-close></div>
 <form class="p-sheet p-pay" role="dialog" aria-modal="true" aria-labelledby="pay-title"
-  hx-post="/kassa/tables/${table.id}/pay" data-total="${order.total}">
+  hx-post="/pos/tables/${table.id}/pay" data-total="${order.total}">
 
   <div class="p-pay__head">
     <h2 id="pay-title" class="t-title2">Payment · ${table.name}</h2>

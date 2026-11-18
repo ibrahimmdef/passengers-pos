@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
-// EKRAN: MASANIN SİFARİŞİ  (ünvan: /kassa/tables/3)
+// SCREEN: ORDER ON A TABLE  (address: /pos/tables/3)
 //
-//   Solda  → kateqoriyalar + məhsul kartları (catalog)
-//   Sağda  → sifariş paneli: məhsullar, +/−, cəm, Pay düyməsi
-//   Staff masasında Pay əvəzinə "Record staff use" (narıncı).
+//   Left   → categories + product tiles (catalog)
+//   Right  → order panel: lines, +/−, total, Pay button
+//   On the Staff table, "Record staff use" (orange) replaces Pay.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
 import { page, navbar } from './layout.ts';
@@ -23,26 +23,26 @@ export function orderScreen(data: OrderScreenData): SafeHtml {
     title: data.table.name,
     theme: 'dark',
     body: html`
-<div class="kassa no-blur">
-  ${navbar(data.table.name, { href: '/kassa', label: 'Tables' })}
-  <main class="kassa__scroll">${catalog(data)}</main>
+<div class="pos no-blur">
+  ${navbar(data.table.name, { href: '/pos', label: 'Tables' })}
+  <main class="pos__scroll">${catalog(data)}</main>
   ${orderPanel(data.table, data.order)}
 </div>`,
   });
 }
 
-// ── Sol tərəf: məhsullar ──────────────────────────────────────
+// ── Left side: products ───────────────────────────────────────
 
-/** Sifariş dəyişəndə (order-changed) özünü yeniləyir ki, kartdakı say nişanı düzgün olsun. */
+/** Refreshes on order-changed so the quantity badges on tiles stay correct. */
 export function catalog({ table, categories, categoryId, products, order }: OrderScreenData): SafeHtml {
-  const base = `/kassa/tables/${table.id}`;
+  const base = `/pos/tables/${table.id}`;
   const qtyInOrder = new Map((order?.items ?? []).map((i) => [i.product_id, i.qty]));
 
   return html`
-<section id="catalog" class="kassa__catalog-inner"
+<section id="catalog" class="pos__catalog-inner"
   hx-get="${base}/catalog?cat=${categoryId}" hx-trigger="order-changed from:body" hx-swap="outerHTML">
 
-  <div class="p-seg kassa__cats" role="tablist" aria-label="Categories">
+  <div class="p-seg pos__cats" role="tablist" aria-label="Categories">
     ${categories.map((c) => html`
       <button role="tab" aria-selected="${c.id === categoryId}"
         hx-get="${base}/catalog?cat=${c.id}" hx-target="#catalog" hx-swap="outerHTML">${c.name}</button>`)}
@@ -69,10 +69,10 @@ function productTile(base: string, p: Product, qty: number): SafeHtml {
   </button>`;
 }
 
-// ── Sağ tərəf: sifariş paneli ─────────────────────────────────
+// ── Right side: order panel ───────────────────────────────────
 
 export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml {
-  const base = `/kassa/tables/${table.id}`;
+  const base = `/pos/tables/${table.id}`;
   const items = order?.items ?? [];
   const isEmpty = items.length === 0;
   const isStaff = table.kind === 'staff';
@@ -91,7 +91,7 @@ export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml
 
   ${isStaff ? html`
   <p class="p-order__note t-footnote">Not paid and not counted as sales. Items are only taken from stock.
-    <a href="/reports/staff">Monthly staff use ›</a></p>` : ''}
+    <a href="/admin/staff">Monthly staff use ›</a></p>` : ''}
 
   ${isEmpty
     ? html`
@@ -108,9 +108,9 @@ export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml
         <span class="t-footnote t-secondary num">${azn(item.unit_price)}</span>
       </div>
       <div class="p-stepper">
-        <button aria-label="Remove one ${item.name}" hx-post="/kassa/items/${item.id}/dec" hx-target="#order" hx-swap="outerHTML">−</button>
+        <button aria-label="Remove one ${item.name}" hx-post="/pos/items/${item.id}/dec" hx-target="#order" hx-swap="outerHTML">−</button>
         <span class="num">${item.qty}</span>
-        <button aria-label="Add one ${item.name}" hx-post="/kassa/items/${item.id}/inc" hx-target="#order" hx-swap="outerHTML">+</button>
+        <button aria-label="Add one ${item.name}" hx-post="/pos/items/${item.id}/inc" hx-target="#order" hx-swap="outerHTML">+</button>
       </div>
       <span class="p-row__end num">${azn(item.line_total)}</span>
     </li>`)}
@@ -137,14 +137,14 @@ export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml
 </aside>`;
 }
 
-/** "Cancel order" basılanda açılan təsdiq pəncərəsi (kassa.js göstərir). */
+/** Confirmation sheet for "Cancel order" (shown by pos.js). */
 function cancelConfirm(table: Table, order: OrderWithItems | null): SafeHtml {
   return html`
   <template id="confirm-void">
     <div class="p-sheet-backdrop" data-close></div>
     <div class="p-sheet p-action-sheet" role="dialog" aria-modal="true" aria-label="Cancel order">
       <p class="t-footnote t-secondary">Cancel ${order ? orderNo(order.day_no) : 'this order'} on ${table.name}? This can’t be undone.</p>
-      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/kassa/tables/${table.id}/void">Cancel order</button>
+      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/pos/tables/${table.id}/void">Cancel order</button>
       <button class="p-btn p-btn--tinted p-btn--lg p-btn--block" data-close>Keep order</button>
     </div>
   </template>`;

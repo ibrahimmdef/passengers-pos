@@ -1,0 +1,114 @@
+// ─────────────────────────────────────────────────────────────
+// TESTS: ERP rules (products, stock, tables, sales report)   npm test
+// ─────────────────────────────────────────────────────────────
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb, run, one, type Db } from '../src/database/db.ts';
+import * as orders from '../src/logic/orders.ts';
+import * as catalog from '../src/logic/catalog.ts';
+import * as stock from '../src/logic/stock.ts';
+import * as tablesAdmin from '../src/logic/tables-admin.ts';
+import { salesSummary, topProducts, dailySales } from '../src/logic/reports.ts';
+import { businessDate } from '../src/logic/money.ts';
+import { UserError } from '../src/logic/errors.ts';
+
+function setup() {
+  const db = openDb(':memory:');
+  const cat = run(db, "INSERT INTO categories (name) VALUES ('Coffee')").id;
+  const latte = run(db, "INSERT INTO products (category_id, name, price) VALUES (?, 'Latte', 580)", cat).id;
+  const cake = run(db, "INSERT INTO products (category_id, name, price, track_stock, stock_qty) VALUES (?, 'Cake', 800, 1, 5)", cat).id;
+  const table = run(db, "INSERT INTO tables (name, kind) VALUES ('Table 1', 'dine_in')").id;
+  const staff = run(db, "INSERT INTO tables (name, kind) VALUES ('Staff', 'staff')").id;
+  return { db, cat, latte, cake, table, staff };
+}
+
+const stockOf = (db: Db, id: number) => one<{ stock_qty: number }>(db, 'SELECT stock_qty FROM products WHERE id = ?', id)!.stock_qty;
+
+// ── Products ──
+
+test('new product is added with price in qepik', () => {
+  const { db, cat } = setup();
+  const id = catalog.saveProduct(db, null, { name: 'Mocha', categoryId: cat, price: 650, sku: 'KF-07', trackStock: false, active: true });
+  assert.equal(catalog.getProduct(db, id).price, 650);
+});
+
+test('product without a price is refused', () => {
+  const { db, cat } = setup();
+  assert.throws(() => catalog.saveProduct(db, null, { name: 'X', categoryId: cat, price: null, sku: '', trackStock: false, active: true }), UserError);
+});
+
+test('two products cannot share a code', () => {
+  const { db, cat } = setup();
+  catalog.saveProduct(db, null, { name: 'A', categoryId: cat, price: 100, sku: 'X-1', trackStock: false, active: true });
+  assert.throws(() => catalog.saveProduct(db, null, { name: 'B', categoryId: cat, price: 100, sku: 'X-1', trackStock: false, active: true }), /already used/);
+});
+
+test('changing a price does not change old receipts', () => {
+  const { db, cat, latte, table } = setup();
+  orders.addItem(db, table, latte);
+  const r = orders.pay(db, table, { method: 'card', received: null });
+  catalog.saveProduct(db, latte, { name: 'Latte', categoryId: cat, price: 700, sku: '', trackStock: false, active: true });
+  assert.equal(orders.getOrder(db, r.orderId)!.total, 580);
+});
+
+// ── Stock ──
+
+test('receive adds, waste takes away, count sets the exact number', () => {
+  const { db, cake } = setup();
+  stock.moveStock(db, cake, 'receive', 10, 'Supplier');
+  assert.equal(stockOf(db, cake), 15);
+  stock.moveStock(db, cake, 'waste', 2, '');
+  assert.equal(stockOf(db, cake), 13);
+  stock.moveStock(db, cake, 'count', 11, '');
+  assert.equal(stockOf(db, cake), 11);
+  const reasons = stock.stockHistory(db).map((m) => `${m.reason}:${m.qty_delta}`);
+  assert.deepEqual(reasons, ['adjust:-2', 'waste:-2', 'purchase:10']);
+});
+
+test('cannot waste more than in stock', () => {
+  const { db, cake } = setup();
+  assert.throws(() => stock.moveStock(db, cake, 'waste', 9, ''), /only 5 in stock/);
+});
+
+test('stock change on an uncounted product is refused', () => {
+  const { db, latte } = setup();
+  assert.throws(() => stock.moveStock(db, latte, 'receive', 3, ''), /not counted/);
+});
+
+// ── Tables ──
+
+test('a table with an open order cannot be hidden', () => {
+  const { db, latte, table } = setup();
+  orders.addItem(db, table, latte);
+  assert.throws(() => tablesAdmin.updateTable(db, table, 'Table 1', false), /open order/);
+});
+
+test('the Staff table cannot be hidden', () => {
+  const { db, staff } = setup();
+  assert.throws(() => tablesAdmin.updateTable(db, staff, 'Staff', false), /can’t be hidden/);
+});
+
+// ── Sales reports ──
+
+test('sales summary counts paid orders only, never staff use', () => {
+  const { db, latte, cake, table, staff } = setup();
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'cash', received: 1000 });
+  orders.addItem(db, table, cake);
+  orders.pay(db, table, { method: 'card', received: null });
+  orders.addItem(db, staff, latte);
+  orders.addItem(db, staff, latte);
+  orders.closeStaff(db, staff);
+
+  const today = businessDate();
+  const s = salesSummary(db, today);
+  assert.equal(s.orders, 2);
+  assert.equal(s.revenue, 1380);
+  assert.equal(s.cash, 580);
+  assert.equal(s.card, 800);
+  assert.equal(s.average, 690);
+  assert.deepEqual(topProducts(db, today).map((p) => [p.name, p.qty]), [['Cake', 1], ['Latte', 1]]);
+  const week = dailySales(db, today, 7);
+  assert.equal(week.length, 7);
+  assert.equal(week[6]!.revenue, 1380);
+});

@@ -1,5 +1,5 @@
 {
-  // Node .ts fayllarını birbaşa işlədir (build yoxdur). tsc yalnız səhv axtarır: npm run check
+  // Node runs the .ts files directly (no build). tsc only checks for errors: npm run check
   "compilerOptions": {
     "target": "es2024",
     "module": "nodenext",
