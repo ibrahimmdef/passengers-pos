@@ -14,6 +14,7 @@
 //   GET  /pos/shift/close       summary + cash count
 //   POST /pos/shift/close       action=close → close; action=handover → pick the next person
 //   POST /pos/shift/x           print an X report of the open shift
+//   GET  /pos/reports           recent shifts: open / print any Z report later
 //   GET  /pos/shift/handover    who takes over? (+ their PIN)
 //   POST /pos/shift/handover/:id  check their PIN, close + open for them in one step
 //   GET  /pos/shift/:id         Z report of a shift
@@ -28,7 +29,8 @@ import * as shifts from '../logic/shifts.ts';
 import type { SafeHtml } from '../screens/html.ts';
 import { flashFrom } from '../screens/layout.ts';
 import { loginScreen, setupScreen, switchUserSheet } from '../screens/login.ts';
-import { openShiftScreen, closeShiftScreen, zReportScreen, handoverScreen } from '../screens/shift.ts';
+import { openShiftScreen, closeShiftScreen, zReportScreen, handoverScreen, reportsScreen } from '../screens/shift.ts';
+import { all } from '../database/db.ts';
 import { getSettings } from '../logic/settings.ts';
 import { printShiftReport } from '../logic/printing.ts';
 import { SESSION_COOKIE, readCookie, setSessionCookie, clearSessionCookie, goTo } from './guards.ts';
@@ -155,16 +157,25 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
     }
   });
 
-  app.post('/pos/shift/x', (req, reply) => {
+  app.post<{ Querystring: { back?: string } }>('/pos/shift/x', (req, reply) => {
+    const back = req.query.back === '/pos/reports' ? '/pos/reports' : '/pos/shift/close';
     try {
       const shift = shifts.currentShift(db);
       if (!shift) throw new UserError('No shift is open.');
       printShiftReport(db, 'X', shift.id);
-      return reply.redirect(`/pos/shift/close?saved=${encodeURIComponent('X report sent to the printer')}`, 303);
+      return reply.redirect(`${back}?saved=${encodeURIComponent('X report sent to the printer')}`, 303);
     } catch (err) {
       if (!(err instanceof UserError)) throw err;
-      return reply.redirect(withError('/pos/shift/close', err.message), 303);
+      return reply.redirect(withError(back, err.message), 303);
     }
+  });
+
+  app.get<{ Querystring: Flashy }>('/pos/reports', (req, reply) => {
+    const revenue = new Map(all<{ shift_id: number; revenue: number }>(db,
+      "SELECT shift_id, sum(total) AS revenue FROM orders WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id")
+      .map((r) => [r.shift_id, r.revenue]));
+    const list = shifts.listShifts(db, 20).map((s) => ({ ...s, revenue: revenue.get(s.id) ?? 0 }));
+    send(reply, reportsScreen(list, getSettings(db).printReports, flashFrom(req.query)));
   });
 
   // ── hand over ──

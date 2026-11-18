@@ -304,3 +304,5 @@
 .p-table-card__total{white-space:nowrap}
 .p-table--compact th,.p-table--compact td{padding-left:var(--s3);padding-right:var(--s3)}
 .p-table--compact td:first-child{min-width:0;white-space:nowrap}
+.p-row--link{color:var(--label);text-decoration:none}
+.p-row--link:hover{background:var(--surface-2)}

@@ -110,7 +110,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 - **Bar tickets** — sifarişdə **Send to bar** yalnız yeni məhsulları çap edir; ödənişdə göndərilməmiş qalan özü gedir; azaldılan/ləğv olunan məhsul üçün **CANCEL** çeki.
 - **Guest receipt** — ödənişdən sonra qəbz. Başlıq və alt yazı Settings-də dəyişir.
-- **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena (Close shift ekranı və ERP → Shifts).
+- **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena. Z **istənilən vaxt sonra** da çap olunur: kassada **Reports** (yuxarı zolaq və Open shift ekranı) və ERP → **Shifts** → smenanı aç → **Print Z report**.
 
 Qoşulma: **Preview** (printer yoxdursa — çeklər Settings-də ekranda görünür), **USB** (`/dev/usb/lp0`), **Network** (`192.168.1.50:9100`). 80 mm və 58 mm kağız. Çap alınmasa satış dayanmır — çek növbədə qalır, kassada qırmızı "Printer … Retry" düyməsi çıxır.
 USB printer üçün kassa kompüterində istifadəçini `lp` qrupuna əlavə edin: `sudo usermod -aG lp kassa`.

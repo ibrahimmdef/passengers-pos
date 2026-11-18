@@ -4,7 +4,8 @@
 //   Close     → shift summary, X report, count the drawer (live difference),
 //               then "Close shift" or "Hand over" to the next person
 //   Hand over → next person picks their name and types their PIN
-//   Report    → Z report of a closed shift (can be printed)
+//   Report    → Z report of a closed shift (can be printed any time later)
+//   Reports   → list of recent shifts: open any Z report, print X for the open shift
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
@@ -41,6 +42,8 @@ export function openShiftScreen(user: User, lastShift: Shift | null, flash: Flas
     <button class="p-btn p-btn--filled p-btn--lg p-btn--block">Open shift</button>
   </form>
   <div class="p-inline" style="justify-content:center">
+    ${lastShift?.closed_at ? html`<a class="p-btn p-btn--tinted" href="/pos/shift/${lastShift.id}">Z report of shift #${lastShift.id}</a>` : ''}
+    <a class="p-btn p-btn--plain" href="/pos/reports">All reports</a>
     ${user.role === 'admin' ? html`<a class="p-btn p-btn--tinted" href="/admin">Go to ERP without a shift</a>` : ''}
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain">Lock</button></form>
   </div>`);
@@ -139,7 +142,39 @@ export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: 
   </ul>
   <div class="p-inline" style="justify-content:center">
     ${canPrintReports ? html`<form method="post" action="/pos/shift/${z.shift.id}/print"><button class="p-btn p-btn--tinted p-btn--lg">Print Z report</button></form>` : ''}
+    <a class="p-btn p-btn--plain p-btn--lg" href="/pos/reports">All reports</a>
     <a class="p-btn p-btn--filled p-btn--lg" href="/pos">Continue</a>
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--tinted p-btn--lg">Lock</button></form>
   </div>`);
+}
+
+/** Reports list in the POS: every recent shift with its Z report; X for the open one. */
+export function reportsScreen(list: (Shift & { revenue: number })[], canPrintReports: boolean, flash: Flash | null): SafeHtml {
+  const open = list.find((s) => !s.closed_at);
+  return authPage('Reports', flash, html`
+  <div class="p-auth__head">
+    <h1 class="t-title1">Shift reports</h1>
+    <p class="t-subhead t-secondary">Open any closed shift to see or print its Z report.</p>
+  </div>
+  ${open && canPrintReports ? html`
+  <form method="post" action="/pos/shift/x?back=/pos/reports" style="text-align:center">
+    <button class="p-btn p-btn--tinted">Print X report · shift #${open.id} (open)</button>
+  </form>` : ''}
+  ${list.filter((s) => s.closed_at).length === 0
+    ? html`<p class="t-subhead t-secondary" style="text-align:center">No closed shifts yet.</p>`
+    : html`
+  <ul class="p-list">
+    ${list.filter((s) => s.closed_at).map((s) => html`
+    <li>
+      <a class="p-row p-row--link" href="/pos/shift/${s.id}">
+        <div class="p-row__main">
+          <span class="t-headline num">Shift #${s.id}</span>
+          <span class="t-footnote t-secondary num">${day(s.opened_at)} ${time(s.opened_at)}–${time(s.closed_at)} · ${s.opened_by_name}${s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}</span>
+        </div>
+        <span class="t-subhead num">${azn(s.revenue)}</span>
+        <span class="p-row__end t-secondary">Z report ›</span>
+      </a>
+    </li>`)}
+  </ul>`}
+  <a class="p-btn p-btn--plain" href="/pos" style="justify-self:center">‹ Back</a>`);
 }

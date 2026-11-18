@@ -8,7 +8,8 @@ import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
-import type { Shift } from '../../logic/shifts.ts';
+import type { Shift, ShiftSummary } from '../../logic/shifts.ts';
+import { statCard } from './layout.ts';
 
 export function usersScreen(users: User[], flash: Flash | null): SafeHtml {
   return adminPage({
@@ -86,42 +87,87 @@ export function userFormScreen(u: User, flash: Flash | null): SafeHtml {
 
 const when = (dt: string | null) => (dt ? `${dt.slice(8, 10)}.${dt.slice(5, 7)} ${dt.slice(11, 16)}` : '—');
 
-export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number })[], flash: Flash | null = null): SafeHtml {
+export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number })[], canPrint: boolean, flash: Flash | null = null): SafeHtml {
   return adminPage({
     title: 'Shifts',
     section: 'shifts',
-    subtitle: 'Each shift with its sales and the cash difference at closing.',
+    subtitle: 'Every shift with its sales and cash difference. Open one to see or print its Z report — any time later.',
     flash,
     body: shifts.length === 0
       ? emptyState('No shifts yet', 'Shifts are opened on the POS before selling.')
       : html`
     <div class="p-table-wrap">
-      <table class="p-table">
-        <thead><tr>
-          <th>Shift</th><th>Opened</th><th>Closed</th><th class="r">Sales</th>
-          <th class="r">Expected cash</th><th class="r">Counted</th><th class="r">Difference</th><th></th>
-        </tr></thead>
+      <table class="p-table p-table--compact">
+        <thead><tr><th>Shift</th><th>Time</th><th class="r">Sales</th><th class="r">Cash difference</th><th class="r">Report</th></tr></thead>
         <tbody>
           ${shifts.map((s) => {
             const diff = s.closed_at ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
             return html`
           <tr>
-            <td class="t-headline num">#${s.id}</td>
-            <td class="num">${when(s.opened_at)} <span class="t-secondary">${s.opened_by_name}</span></td>
-            <td class="num">${s.closed_at ? html`${when(s.closed_at)} <span class="t-secondary">${s.closed_by_name ?? ''}</span>` : html`<span class="p-badge p-badge--ready">Open now</span>`}</td>
+            <td><a class="t-headline p-link num" href="/admin/shifts/${s.id}">#${s.id}</a></td>
+            <td class="num">
+              ${when(s.opened_at)} – ${s.closed_at ? when(s.closed_at).slice(6) : html`<span class="p-badge p-badge--ready">open</span>`}
+              <div class="t-footnote t-secondary">${s.opened_by_name}${s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}</div>
+            </td>
             <td class="r">${azn(s.revenue)} <span class="t-secondary">· ${s.orders}</span></td>
-            <td class="r">${s.expected_cash !== null ? azn(s.expected_cash) : '—'}</td>
-            <td class="r">${s.counted_cash !== null ? azn(s.counted_cash) : '—'}</td>
             <td class="r">${diff === null ? '—' : diff === 0
               ? html`<span class="p-badge p-badge--ready">Exact</span>`
               : html`<span class="p-badge p-badge--danger">${diff > 0 ? '+' : ''}${azn(diff)}</span>`}</td>
-            <td class="r p-nowrap">${s.closed_at ? html`
-              <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/${s.id}">Report</a>
-              <form method="post" action="/admin/shifts/${s.id}/print" style="display:inline"><button class="p-btn p-btn--plain p-btn--sm">Print Z</button></form>` : ''}</td>
+            <td class="r p-nowrap">
+              <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/shifts/${s.id}">${s.closed_at ? 'Z report' : 'X report'}</a>
+              ${canPrint && s.closed_at ? html`<form method="post" action="/admin/shifts/${s.id}/print" style="display:inline"><button class="p-btn p-btn--plain p-btn--sm">Print Z</button></form>` : ''}
+            </td>
           </tr>`;
           })}
         </tbody>
       </table>
+    </div>`,
+  });
+}
+
+/** One shift: the full Z report (or X report while it is still open), with print buttons. */
+export function shiftDetailScreen(z: ShiftSummary, canPrint: boolean, flash: Flash | null): SafeHtml {
+  const s = z.shift;
+  const closed = Boolean(s.closed_at);
+  const diff = closed ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
+  const row = (label: string, value: string | SafeHtml) => html`<li class="p-row"><div class="p-row__main">${label}</div><span class="p-row__end num">${value}</span></li>`;
+
+  return adminPage({
+    title: `Shift #${s.id}`,
+    section: 'shifts',
+    subtitle: closed ? `Z report · ${when(s.opened_at)} – ${when(s.closed_at)}` : `X report · open since ${when(s.opened_at)}`,
+    flash,
+    actions: html`
+    <div class="p-inline">
+      <a class="p-btn p-btn--plain" href="/admin/shifts">‹ All shifts</a>
+      ${canPrint ? html`
+      <form method="post" action="/admin/shifts/${s.id}/print">
+        <button class="p-btn p-btn--filled">${closed ? 'Print Z report' : 'Print X report'}</button>
+      </form>` : ''}
+    </div>`,
+    body: html`
+    <div class="p-stats">
+      ${statCard('Sales', azn(z.revenue), `${z.orders} paid ${z.orders === 1 ? 'order' : 'orders'}`)}
+      ${statCard('Cash', azn(z.cash))}
+      ${statCard('Card', azn(z.card))}
+      ${statCard('Cash difference', diff === null ? '—' : diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`, closed ? 'counted − expected' : 'shift still open')}
+    </div>
+    <div class="p-two-col">
+      <ul class="p-list">
+        ${row('Opened by', s.opened_by_name)}
+        ${row('Closed by', s.closed_by_name ?? '—')}
+        ${row('Cash at start', azn(s.opening_cash))}
+        ${row('Cash sales', azn(z.cash))}
+        ${row('Expected cash', azn(closed ? s.expected_cash ?? 0 : z.expectedCash))}
+        ${row('Counted cash', s.counted_cash !== null ? azn(s.counted_cash) : '—')}
+        ${s.note ? row('Note', s.note) : ''}
+      </ul>
+      <ul class="p-list">
+        ${z.byCashier.map((c) => row(`${c.name} · ${c.orders} ${c.orders === 1 ? 'order' : 'orders'}`, azn(c.revenue)))}
+        ${row('Staff use (not sales)', `${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}`)}
+        ${row('Cancelled orders', `${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}`)}
+        ${row('Open tables', z.openOrders ? `${z.openOrders} · ${azn(z.openValue)}` : '0')}
+      </ul>
     </div>`,
   });
 }

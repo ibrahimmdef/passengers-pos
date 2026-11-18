@@ -64,7 +64,7 @@ export function flashFrom(query: { saved?: string; error?: string; done?: string
 
 /**
  * POS top bar: logo or "‹ Tables" on the left, then the screen name.
- * Right side: ERP (admins), Close shift, shift number, who is logged in (tap to switch user), Lock, clock.
+ * Right side: ERP (admins), Reports, Close shift, shift number, who is logged in (tap to switch user), Lock, clock.
  */
 export function navbar(title: string, ctx: PosContext, back?: { href: string; label: string }): SafeHtml {
   return html`
@@ -76,6 +76,7 @@ export function navbar(title: string, ctx: PosContext, back?: { href: string; la
     <span class="p-navbar__spacer"></span>
     ${back ? '' : html`
       ${ctx.user.role === 'admin' ? html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>` : ''}
+      <a class="p-btn p-btn--plain p-btn--sm" href="/pos/reports">Reports</a>
       <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/close">Close shift</a>`}
     ${ctx.printFailures ? html`
     <form method="post" action="/pos/print/retry">

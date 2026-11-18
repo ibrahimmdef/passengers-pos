@@ -9,6 +9,7 @@ import * as orders from '../src/logic/orders.ts';
 import * as printing from '../src/logic/printing.ts';
 import { saveSettings } from '../src/logic/settings.ts';
 import { currentShift, closeShift } from '../src/logic/shifts.ts';
+import * as shiftsModule from '../src/logic/shifts.ts';
 import { salesByHour } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { toAscii, type Line } from '../src/logic/tickets.ts';
@@ -117,4 +118,16 @@ test('busy hours count paid orders per hour', () => {
   const hours = salesByHour(db, businessDate(), 1);
   assert.equal(hours.length, 24);
   assert.equal(hours.reduce((n, h) => n + h.orders, 0), 1);
+});
+
+test('a Z report can be printed any time later, even after the next shift opened', () => {
+  const { db } = setup();
+  const first = currentShift(db)!;
+  closeShift(db, first.opened_by, 0, '');
+  const { openShift } = shiftsModule;
+  openShift(db, first.opened_by, 0);                     // the next shift is already running
+  printing.printShiftReport(db, 'Z', first.id);          // …and the old Z still prints
+  const z = jobs(db).at(-1)!;
+  assert.equal(z.kind, 'z_report');
+  assert.match(text(z.body), new RegExp(`Shift #${first.id}`));
 });

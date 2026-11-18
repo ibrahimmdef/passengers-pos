@@ -20,7 +20,8 @@
 //   GET  /admin/shifts              all shifts with cash difference
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
 //   POST /admin/settings(/test|/retry)
-//   POST /admin/shifts/:id/print    print a Z report
+//   GET  /admin/shifts/:id          one shift: full Z (or X) report
+//   POST /admin/shifts/:id/print    print it (Z if closed, X if open) — any time later
 //   GET  /admin/users(/:id)         people who can log in
 //   POST /admin/users(/:id)         add / edit a person
 //
@@ -47,7 +48,7 @@ import { stockScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
-import { usersScreen, userFormScreen, shiftsScreen } from '../screens/admin/people.ts';
+import { usersScreen, userFormScreen, shiftsScreen, shiftDetailScreen } from '../screens/admin/people.ts';
 import { settingsScreen } from '../screens/admin/settings.ts';
 import * as settingsLogic from '../logic/settings.ts';
 import * as printing from '../logic/printing.ts';
@@ -291,13 +292,22 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       SELECT shift_id, sum(total) AS revenue, count(*) AS orders FROM orders
       WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id`).map((r) => [r.shift_id, r]));
     const list = shiftsLogic.listShifts(db).map((s) => ({ ...s, revenue: totals.get(s.id)?.revenue ?? 0, orders: totals.get(s.id)?.orders ?? 0 }));
-    send(reply, shiftsScreen(list, flashFrom(req.query)));
+    send(reply, shiftsScreen(list, settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
   });
 
-  app.post<IdParams>('/admin/shifts/:id/print', (req, reply) => {
-    handleForm(reply, '/admin/shifts', () => {
-      printing.printShiftReport(db, 'Z', Number(req.params.id));
-      return 'Z report sent to the printer';
+  app.get<IdParams & FlashQuery>('/admin/shifts/:id', (req, reply) => {
+    const z = shiftsLogic.shiftSummary(db, Number(req.params.id));
+    send(reply, shiftDetailScreen(z, settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
+  });
+
+  /** Z for a closed shift, X for the open one. Back to where the button was. */
+  app.post<IdParams & { Querystring: { from?: string } }>('/admin/shifts/:id/print', (req, reply) => {
+    const id = Number(req.params.id);
+    const back = req.headers.referer?.includes(`/admin/shifts/${id}`) ? `/admin/shifts/${id}` : '/admin/shifts';
+    handleForm(reply, back, () => {
+      const kind = shiftsLogic.getShift(db, id).closed_at ? 'Z' : 'X';
+      printing.printShiftReport(db, kind, id);
+      return `${kind} report sent to the printer`;
     });
   });
 
