@@ -3,7 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb, run, one, type Db } from '../src/database/db.ts';
+import { testDb } from './helpers.ts';
+import { run, one, type Db } from '../src/database/db.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as ing from '../src/logic/ingredients.ts';
 import { staffIngredientUsage, currentMonth } from '../src/logic/reports.ts';
@@ -11,7 +12,7 @@ import { formatQty } from '../src/logic/units.ts';
 
 /** Latte = 18 g beans + 220 ml milk + 1 cup. Beans 1000 g, milk 500 ml, cups 10. */
 function setup() {
-  const db = openDb(':memory:');
+  const db = testDb();
   const cat = run(db, "INSERT INTO categories (name) VALUES ('Coffee')").id;
   const latte = run(db, "INSERT INTO products (category_id, name, price) VALUES (?, 'Latte', 580)", cat).id;
   const table = run(db, "INSERT INTO tables (name, kind) VALUES ('Table 1', 'dine_in')").id;

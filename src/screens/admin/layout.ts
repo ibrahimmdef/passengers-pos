@@ -1,17 +1,20 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
-//   Menu on the left (Dashboard, Sales, Products, Ingredients, Stock, Tables, Staff use),
+//   Menu on the left (Dashboard, Sales, Shifts, Products, Ingredients, Counted items, Tables, Staff use, Users),
 //   page content on the right. Follows the computer's light/dark theme.
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from '../html.ts';
-import { page } from '../layout.ts';
+import { page, type Flash } from '../layout.ts';
 
-export type AdminSection = 'dashboard' | 'sales' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff';
+export type { Flash };
+
+export type AdminSection = 'dashboard' | 'sales' | 'shifts' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users';
 
 const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
     { id: 'dashboard', label: 'Dashboard', href: '/admin' },
     { id: 'sales', label: 'Sales', href: '/admin/sales' },
+    { id: 'shifts', label: 'Shifts', href: '/admin/shifts' },
   ] },
   { group: 'Menu & stock', items: [
     { id: 'products', label: 'Products', href: '/admin/products' },
@@ -21,14 +24,10 @@ const MENU: { group: string; items: { id: AdminSection; label: string; href: str
   { group: 'Café', items: [
     { id: 'tables', label: 'Tables', href: '/admin/tables' },
     { id: 'staff', label: 'Staff use', href: '/admin/staff' },
+    { id: 'users', label: 'Users', href: '/admin/users' },
   ] },
 ];
 
-/** Toast after a form: "Saved" (green) or an error (red). */
-export interface Flash {
-  message: string;
-  tone: 'ready' | 'danger';
-}
 
 interface AdminPageOptions {
   title: string;
@@ -44,6 +43,7 @@ interface AdminPageOptions {
 export function adminPage({ title, section, subtitle, actions, flash, body }: AdminPageOptions): SafeHtml {
   return page({
     title,
+    flash,
     body: html`
 <div class="p-admin">
   <nav class="p-sidebar" aria-label="ERP">
@@ -53,6 +53,7 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
       ${group.items.map((item) => html`
         <a href="${item.href}" ${item.id === section ? html`aria-current="page"` : ''}>${item.label}</a>`)}`)}
     <a class="p-sidebar__pos" href="/pos">Open POS ›</a>
+    <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain p-btn--sm p-sidebar__lock">Lock</button></form>
   </nav>
 
   <main class="p-admin__main">
@@ -66,7 +67,7 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
     ${body}
   </main>
 </div>
-${flash ? html`<template id="initial-toast" data-tone="${flash.tone}">${flash.message}</template>` : ''}`,
+`,
   });
 }
 

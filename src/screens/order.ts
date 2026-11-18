@@ -6,7 +6,7 @@
 //   On the Staff table, "Record staff use" (orange) replaces Pay.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
-import { page, navbar } from './layout.ts';
+import { page, navbar, type PosContext } from './layout.ts';
 import { azn, orderNo, since } from '../logic/money.ts';
 import type { Table, Category, Product, OrderWithItems } from '../logic/types.ts';
 
@@ -18,13 +18,14 @@ interface OrderScreenData {
   order: OrderWithItems | null;
 }
 
-export function orderScreen(data: OrderScreenData): SafeHtml {
+export function orderScreen(data: OrderScreenData, ctx: PosContext): SafeHtml {
   return page({
     title: data.table.name,
     theme: 'dark',
+    idleLock: true,
     body: html`
 <div class="pos no-blur">
-  ${navbar(data.table.name, { href: '/pos', label: 'Tables' })}
+  ${navbar(data.table.name, ctx, { href: '/pos', label: 'Tables' })}
   <main class="pos__scroll">${catalog(data)}</main>
   ${orderPanel(data.table, data.order)}
 </div>`,

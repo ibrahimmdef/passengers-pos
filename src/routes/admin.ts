@@ -17,6 +17,9 @@
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
 //   GET  /admin/staff?month=...     monthly staff use
+//   GET  /admin/shifts              all shifts with cash difference
+//   GET  /admin/users(/:id)         people who can log in
+//   POST /admin/users(/:id)         add / edit a person
 //
 // Forms: after saving, redirect back to the same page and
 // show a green "Saved" or a red error toast.
@@ -41,6 +44,10 @@ import { stockScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
+import { usersScreen, userFormScreen, shiftsScreen } from '../screens/admin/people.ts';
+import * as auth from '../logic/auth.ts';
+import * as shiftsLogic from '../logic/shifts.ts';
+import { all } from '../database/db.ts';
 
 type IdParams = { Params: { id: string } };
 type FlashQuery = { Querystring: { saved?: string; error?: string } };
@@ -265,6 +272,39 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       nextMonth: reports.shiftMonth(month, 1),
       isCurrentMonth: month === thisMonth,
     }));
+  });
+
+  // ── Shifts ──
+  app.get('/admin/shifts', (req, reply) => {
+    const totals = new Map(all<{ shift_id: number; revenue: number; orders: number }>(db, `
+      SELECT shift_id, sum(total) AS revenue, count(*) AS orders FROM orders
+      WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id`).map((r) => [r.shift_id, r]));
+    const list = shiftsLogic.listShifts(db).map((s) => ({ ...s, revenue: totals.get(s.id)?.revenue ?? 0, orders: totals.get(s.id)?.orders ?? 0 }));
+    send(reply, shiftsScreen(list));
+  });
+
+  // ── Users ──
+  app.get<FlashQuery>('/admin/users', (req, reply) => {
+    send(reply, usersScreen(auth.listUsers(db), flashFrom(req.query)));
+  });
+
+  app.get<IdParams & FlashQuery>('/admin/users/:id', (req, reply) => {
+    send(reply, userFormScreen(auth.getUser(db, Number(req.params.id)), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/users', (req, reply) => {
+    handleForm(reply, '/admin/users', () => {
+      auth.saveUser(db, null, { name: req.body.name ?? '', role: req.body.role ?? '', pin: req.body.pin ?? '', active: true });
+      return `${req.body.name?.trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/users/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/users', () => {
+      auth.saveUser(db, id, { name: req.body.name ?? '', role: req.body.role ?? '', pin: req.body.pin ?? '', active: isOn(req.body.active) });
+      return `${req.body.name?.trim()} saved`;
+    }, `/admin/users/${id}`);
   });
 
   // old address → new one

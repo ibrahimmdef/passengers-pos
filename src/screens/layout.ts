@@ -1,17 +1,37 @@
 // ─────────────────────────────────────────────────────────────
 // PAGE FRAME: the parts every screen shares
-// (<head>, CSS, htmx, top bar).
+// (<head>, CSS, htmx, top bar, toasts).
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from './html.ts';
+import type { User } from '../logic/auth.ts';
+import type { Shift } from '../logic/shifts.ts';
+
+/** Toast shown when the page opens: "Saved" (green) or an error (red). */
+export interface Flash {
+  message: string;
+  tone: 'ready' | 'danger';
+}
+
+/** Who is working and in which shift — shown in the POS top bar. */
+export interface PosContext {
+  user: User;
+  shift: Shift;
+}
+
+/** Minutes without a touch before the POS locks itself */
+export const IDLE_LOCK_MINUTES = 10;
 
 interface PageOptions {
   title: string;
   /** 'dark' = always dark (POS); empty = follow the computer's theme */
   theme?: 'dark' | 'light';
   body: Content;
+  flash?: Flash | null;
+  /** Lock the screen after IDLE_LOCK_MINUTES without a touch (POS work screens) */
+  idleLock?: boolean;
 }
 
-export function page({ title, theme, body }: PageOptions): SafeHtml {
+export function page({ title, theme, body, flash, idleLock }: PageOptions): SafeHtml {
   return html`<!doctype html>
 <html lang="en" ${theme ? html`data-theme="${theme}"` : ''}>
 <head>
@@ -24,16 +44,27 @@ export function page({ title, theme, body }: PageOptions): SafeHtml {
 <script src="/vendor/htmx/htmx.min.js" defer></script>
 <script src="/js/pos.js" defer></script>
 </head>
-<body>
+<body ${idleLock ? html`data-idle-lock="${IDLE_LOCK_MINUTES * 60}"` : ''}>
 ${body}
 <div id="sheet-root"></div>
 <div id="toasts" class="p-toasts" aria-live="polite"></div>
+${flash ? html`<template id="initial-toast" data-tone="${flash.tone}">${flash.message}</template>` : ''}
 </body>
 </html>`;
 }
 
-/** Top bar: logo or "‹ Tables" on the left, screen name, shift and clock on the right. */
-export function navbar(title: string, back?: { href: string; label: string }): SafeHtml {
+/** ?saved=... / ?error=... in the URL → toast */
+export function flashFrom(query: { saved?: string; error?: string; done?: string }): Flash | null {
+  if (query.error) return { message: query.error, tone: 'danger' };
+  if (query.saved) return { message: query.saved, tone: 'ready' };
+  return null;
+}
+
+/**
+ * POS top bar: logo or "‹ Tables" on the left, then the screen name.
+ * Right side: shift number, who is logged in, Lock, Close shift, ERP (admins), clock.
+ */
+export function navbar(title: string, ctx: PosContext, back?: { href: string; label: string }): SafeHtml {
   return html`
   <header class="p-navbar">
     ${back
@@ -41,9 +72,12 @@ export function navbar(title: string, back?: { href: string; label: string }): S
       : html`<span class="p-wordmark" aria-label="Passengers">PASSENGERS</span>`}
     <span class="t-headline pos__title">${title}</span>
     <span class="p-navbar__spacer"></span>
-    ${back ? '' : html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>`}
-    <span class="p-badge p-badge--ready">Shift open</span>
-    <span class="t-subhead t-secondary">Cashier</span>
+    ${back ? '' : html`
+      ${ctx.user.role === 'admin' ? html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>` : ''}
+      <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/close">Close shift</a>`}
+    <span class="p-badge p-badge--ready num">Shift #${ctx.shift.id}</span>
+    <span class="t-subhead">${ctx.user.name}</span>
+    <form method="post" action="/pos/lock"><button class="p-btn p-btn--tinted p-btn--sm">Lock</button></form>
     <time class="t-headline num" id="clock"></time>
   </header>`;
 }

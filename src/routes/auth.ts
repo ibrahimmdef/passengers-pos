@@ -1,0 +1,131 @@
+// ─────────────────────────────────────────────────────────────
+// ROUTES: LOGIN AND SHIFTS
+//
+//   GET  /setup                 first run: create the admin
+//   POST /setup
+//   GET  /pos/login             who's working? (cards)
+//   GET  /pos/login/:id         PIN pad for one person
+//   POST /pos/login/:id         check the PIN, start a session
+//   POST /pos/lock              end the session (also GET, for the idle timer)
+//   GET  /pos/shift/open        open a shift (cash in drawer)
+//   POST /pos/shift/open
+//   GET  /pos/shift/close       summary + cash count
+//   POST /pos/shift/close
+//   GET  /pos/shift/:id         Z report of a shift
+// ─────────────────────────────────────────────────────────────
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { Db } from '../database/db.ts';
+import { UserError } from '../logic/errors.ts';
+import { parseAzn } from '../logic/money.ts';
+import * as auth from '../logic/auth.ts';
+import * as shifts from '../logic/shifts.ts';
+import type { SafeHtml } from '../screens/html.ts';
+import { flashFrom } from '../screens/layout.ts';
+import { loginScreen, pinScreen, setupScreen } from '../screens/login.ts';
+import { openShiftScreen, closeShiftScreen, zReportScreen } from '../screens/shift.ts';
+import { SESSION_COOKIE, readCookie, setSessionCookie, clearSessionCookie, goTo } from './guards.ts';
+
+type Flashy = { saved?: string; error?: string; next?: string };
+type Form = Record<string, string | undefined>;
+
+/** Only allow going back to our own pages after login. */
+function safeNext(next: string | undefined): string {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/pos';
+}
+
+const withError = (url: string, message: string) => `${url}${url.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`;
+
+export default async function authRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  const send = (reply: FastifyReply, content: SafeHtml) => reply.type('text/html; charset=utf-8').send(content.toString());
+
+  // ── first run ──
+  app.get<{ Querystring: Flashy }>('/setup', (req, reply) => {
+    if (!auth.needsSetup(db)) return reply.redirect('/pos/login', 303);
+    send(reply, setupScreen(flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/setup', (req, reply) => {
+    try {
+      if (req.body.pin !== req.body.pin2) throw new UserError('The two PINs are different.');
+      const adminId = auth.setupFirstAdmin(db, req.body.name ?? '', req.body.pin ?? '');
+      setSessionCookie(reply, auth.login(db, adminId, req.body.pin ?? ''));
+      return reply.redirect('/pos', 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(withError('/setup', err.message), 303);
+    }
+  });
+
+  // ── login ──
+  app.get<{ Querystring: Flashy }>('/pos/login', (req, reply) => {
+    if (auth.needsSetup(db)) return reply.redirect('/setup', 303);
+    send(reply, loginScreen(auth.loginUsers(db), safeNext(req.query.next), flashFrom(req.query)));
+  });
+
+  app.get<{ Params: { id: string }; Querystring: Flashy }>('/pos/login/:id', (req, reply) => {
+    const user = auth.getUser(db, Number(req.params.id));
+    send(reply, pinScreen(user, safeNext(req.query.next), flashFrom(req.query)));
+  });
+
+  app.post<{ Params: { id: string }; Body: Form }>('/pos/login/:id', (req, reply) => {
+    const next = safeNext(req.body.next);
+    try {
+      const token = auth.login(db, Number(req.params.id), req.body.pin ?? '');
+      setSessionCookie(reply, token);
+      return reply.redirect(next, 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(withError(`/pos/login/${req.params.id}?next=${encodeURIComponent(next)}`, err.message), 303);
+    }
+  });
+
+  const lock = (req: Parameters<typeof readCookie>[0], reply: FastifyReply) => {
+    auth.logout(db, readCookie(req, SESSION_COOKIE));
+    clearSessionCookie(reply);
+    return goTo(req, reply, '/pos/login');
+  };
+  app.post('/pos/lock', lock);
+  app.get('/pos/lock', lock);
+
+  // ── shifts ──
+  app.get<{ Querystring: Flashy }>('/pos/shift/open', (req, reply) => {
+    if (shifts.currentShift(db)) return reply.redirect('/pos', 303);
+    send(reply, openShiftScreen(req.user!, shifts.listShifts(db, 1)[0] ?? null, flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/pos/shift/open', (req, reply) => {
+    try {
+      const cash = parseAzn(req.body.cash);
+      if (cash === null) throw new UserError('Enter the cash in the drawer, for example 50.00.');
+      shifts.openShift(db, req.user!.id, cash);
+      return reply.redirect(`/pos?saved=${encodeURIComponent('Shift opened')}`, 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(withError('/pos/shift/open', err.message), 303);
+    }
+  });
+
+  app.get<{ Querystring: Flashy }>('/pos/shift/close', (req, reply) => {
+    const shift = shifts.currentShift(db);
+    if (!shift) return reply.redirect('/pos/shift/open', 303);
+    send(reply, closeShiftScreen(shifts.shiftSummary(db, shift.id), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/pos/shift/close', (req, reply) => {
+    try {
+      const counted = parseAzn(req.body.counted);
+      if (counted === null) throw new UserError('Enter the cash you counted, for example 245.50.');
+      const closed = shifts.closeShift(db, req.user!.id, counted, req.body.note ?? '');
+      return reply.redirect(`/pos/shift/${closed.id}`, 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(withError('/pos/shift/close', err.message), 303);
+    }
+  });
+
+  app.get<{ Params: { id: string }; Querystring: Flashy }>('/pos/shift/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) return reply.code(404).send('Not found');
+    send(reply, zReportScreen(shifts.shiftSummary(db, id), flashFrom(req.query)));
+  });
+}

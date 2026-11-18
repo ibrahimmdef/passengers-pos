@@ -3,7 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb, run, one, type Db } from '../src/database/db.ts';
+import { testDb } from './helpers.ts';
+import { run, one, type Db } from '../src/database/db.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as catalog from '../src/logic/catalog.ts';
 import * as stock from '../src/logic/stock.ts';
@@ -13,7 +14,7 @@ import { businessDate } from '../src/logic/money.ts';
 import { UserError } from '../src/logic/errors.ts';
 
 function setup() {
-  const db = openDb(':memory:');
+  const db = testDb();
   const cat = run(db, "INSERT INTO categories (name) VALUES ('Coffee')").id;
   const latte = run(db, "INSERT INTO products (category_id, name, price) VALUES (?, 'Latte', 580)", cat).id;
   const cake = run(db, "INSERT INTO products (category_id, name, price, track_stock, stock_qty) VALUES (?, 'Cake', 800, 1, 5)", cat).id;

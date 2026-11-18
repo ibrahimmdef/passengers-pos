@@ -7,6 +7,7 @@
 //   • Removing the last product deletes the empty order; the table is "Free" again.
 //   • Pay → status 'paid', counts as a sale, reduces stock (pieces + recipe ingredients).
 //   • Staff table → status 'staff', NO payment, not a sale, only reduces stock.
+//   • Selling needs an open shift; each order records its shift, who opened and who closed it.
 //   • Every write is one transaction: all or nothing.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
@@ -14,6 +15,7 @@ import { businessDate } from './money.ts';
 import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
 import { freezeOrderCosts } from './costs.ts';
+import { currentShift } from './shifts.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
 
 
@@ -55,13 +57,13 @@ export function openOrder(db: Db, tableId: number): OrderWithItems | null {
 
 // ══ Adding / removing products ══════════════════════════════
 
-export function addItem(db: Db, tableId: number, productId: number): void {
+export function addItem(db: Db, tableId: number, productId: number, userId: number | null = null): void {
   tx(db, () => {
     getTable(db, tableId);
     const product = one<Product>(db, 'SELECT * FROM products WHERE id = ? AND active = 1', productId);
     if (!product) throw new UserError('Product not found or not on sale.');
 
-    const orderId = openOrder(db, tableId)?.id ?? createOrder(db, tableId);
+    const orderId = openOrder(db, tableId)?.id ?? createOrder(db, tableId, userId);
 
     if (product.track_stock) {
       const inOrder = one<{ qty: number }>(db,
@@ -108,7 +110,7 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1): number {
 // ══ Closing an order ═════════════════════════════════════════
 
 /** Payment. Returns the change (qepik) for cash. */
-export function pay(db: Db, tableId: number, input: { method: string; received: Qepik | null }) {
+export function pay(db: Db, tableId: number, input: { method: string; received: Qepik | null }, userId: number | null = null) {
   return tx(db, () => {
     const table = getTable(db, tableId);
     if (table.kind === 'staff') throw new UserError('Staff orders are not paid. Use "Record staff use".');
@@ -127,9 +129,9 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
 
     run(db, `
       UPDATE orders SET status = 'paid', paid_at = datetime('now','localtime'),
-        payment_method = ?, cash_received = ?, change_given = ?
+        payment_method = ?, cash_received = ?, change_given = ?, closed_by = ?
       WHERE id = ?`,
-      input.method, received, input.method === 'cash' ? change : null, order.id);
+      input.method, received, input.method === 'cash' ? change : null, userId, order.id);
     takeFromStock(db, order.id, 'sale');
 
     return { orderId: order.id, dayNo: order.day_no, total: order.total, change, method: input.method };
@@ -137,7 +139,7 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
 }
 
 /** Staff table: closed without payment, not a sale, only reduces stock. */
-export function closeStaff(db: Db, tableId: number) {
+export function closeStaff(db: Db, tableId: number, userId: number | null = null) {
   return tx(db, () => {
     const table = getTable(db, tableId);
     if (table.kind !== 'staff') throw new UserError('Only the Staff table can record staff use.');
@@ -145,7 +147,7 @@ export function closeStaff(db: Db, tableId: number) {
     const order = openOrder(db, tableId);
     if (!order || order.items.length === 0) throw new UserError('Nothing to record: the order is empty.');
 
-    run(db, "UPDATE orders SET status = 'staff', paid_at = datetime('now','localtime') WHERE id = ?", order.id);
+    run(db, "UPDATE orders SET status = 'staff', paid_at = datetime('now','localtime'), closed_by = ? WHERE id = ?", userId, order.id);
     takeFromStock(db, order.id, 'staff');
 
     return { orderId: order.id, dayNo: order.day_no };
@@ -153,20 +155,23 @@ export function closeStaff(db: Db, tableId: number) {
 }
 
 /** Cancel: the order is kept as "void" so it shows in reports. Stock is unchanged. */
-export function voidOrder(db: Db, tableId: number): void {
+export function voidOrder(db: Db, tableId: number, userId: number | null = null): void {
   tx(db, () => {
     const order = openOrder(db, tableId);
-    if (order) run(db, "UPDATE orders SET status = 'void' WHERE id = ?", order.id);
+    if (order) run(db, "UPDATE orders SET status = 'void', closed_by = ? WHERE id = ?", userId, order.id);
   });
 }
 
 // ══ Internal helpers ═════════════════════════════════════════
 
-function createOrder(db: Db, tableId: number): number {
+function createOrder(db: Db, tableId: number, userId: number | null): number {
+  const shift = currentShift(db);
+  if (!shift) throw new UserError('Open a shift before selling.');
   const date = businessDate();
   const next = one<{ n: number }>(db,
     'SELECT coalesce(max(day_no), 0) + 1 AS n FROM orders WHERE business_date = ?', date)!.n;
-  return run(db, 'INSERT INTO orders (table_id, business_date, day_no) VALUES (?, ?, ?)', tableId, date, next).id;
+  return run(db, 'INSERT INTO orders (table_id, business_date, day_no, shift_id, user_id) VALUES (?, ?, ?, ?, ?)',
+    tableId, date, next, shift.id, userId).id;
 }
 
 function recalculateTotals(db: Db, orderId: number): void {

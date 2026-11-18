@@ -55,6 +55,70 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
+  // ── PIN pad (login) ──
+  const pinForm = document.querySelector('[data-pin]');
+  if (pinForm) initPinPad(pinForm);
+
+  function initPinPad(form) {
+    const input = form.elements.pin;
+    const dots = [...form.querySelectorAll('.p-pin__dots span')];
+    const ok = form.querySelector('[data-pin-ok]');
+    function update() {
+      input.value = input.value.replace(/\D/g, '').slice(0, 6);
+      const n = input.value.length;
+      // show 4 dots, more only once they are typed
+      dots.forEach((d, i) => {
+        d.classList.toggle('is-on', i < n);
+        d.classList.toggle('is-extra', i >= 4 && i >= n);
+      });
+      ok.disabled = n < 4;
+    }
+    form.addEventListener('click', (e) => {
+      const key = e.target.closest('[data-pin-key]')?.dataset.pinKey;
+      if (!key) return;
+      if (key === 'clear') input.value = '';
+      else if (key === '⌫') input.value = input.value.slice(0, -1);
+      else input.value += key;
+      update();
+    });
+    // a keyboard or barcode-style keypad also works
+    document.addEventListener('keydown', (e) => {
+      if (/^\d$/.test(e.key)) { input.value += e.key; update(); e.preventDefault(); }
+      else if (e.key === 'Backspace') { input.value = input.value.slice(0, -1); update(); e.preventDefault(); }
+      else if (e.key === 'Enter' && !ok.disabled) form.requestSubmit();
+    });
+    update();
+  }
+
+  // ── cash count on the close-shift screen: live difference ──
+  const countForm = document.querySelector('[data-cash-count]');
+  if (countForm) {
+    const expected = Number(countForm.dataset.expected);
+    const field = countForm.elements.counted;
+    const out = countForm.querySelector('[data-difference]');
+    const show = () => {
+      const typed = field.value.trim().replace(',', '.');
+      if (!/^\d+(\.\d{0,2})?$/.test(typed)) { out.textContent = '—'; out.className = 't-title2 num'; return; }
+      const diff = Math.round(Number(typed) * 100) - expected;
+      out.textContent = diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`;
+      out.className = `t-title2 num ${diff === 0 ? 'p-delta--plus' : 'p-delta--minus'}`;
+    };
+    field.addEventListener('input', show);
+    show();
+  }
+
+  // ── lock the POS after some minutes without a touch ──
+  const idleSeconds = Number(document.body.dataset.idleLock || 0);
+  if (idleSeconds > 0) {
+    let timer;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { location.href = '/pos/lock'; }, idleSeconds * 1000);
+    };
+    ['pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, reset, { passive: true }));
+    reset();
+  }
+
   // when the payment sheet loads
   document.body.addEventListener('htmx:afterSwap', (e) => {
     const form = e.detail.target.querySelector?.('.p-pay');

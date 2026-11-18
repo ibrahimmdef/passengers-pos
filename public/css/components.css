@@ -230,3 +230,28 @@
 .p-table td:first-child{min-width:170px}
 /* narrow screens: hide the optional note field in stock rows so the table fits */
 @media (max-width: 1200px){ .p-table td .p-input[name="note"]{display:none} }
+
+/* ── Login, PIN, shift screens ── */
+.p-auth{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s5);padding:var(--s8) var(--s5);max-width:640px;margin:0 auto}
+.p-auth--wide{max-width:760px;justify-content:flex-start}
+.p-auth > *{width:100%}
+.p-auth__head{display:grid;justify-items:center;gap:var(--s2);text-align:center}
+.p-auth__head h1,.p-auth__head p{margin:0}
+.p-auth__brand{margin-bottom:var(--s3)}
+.p-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,170px));justify-content:center;gap:var(--s3)}
+.p-person{display:grid;justify-items:center;gap:var(--s1);padding:var(--s5) var(--s3);border-radius:var(--r-card);background:var(--surface);color:var(--label);text-decoration:none;text-align:center;transition:transform .12s var(--ease)}
+.p-person:active{transform:scale(.97)}
+.p-person__avatar{display:grid;place-items:center;width:56px;height:56px;margin-bottom:var(--s2);border-radius:50%;background:var(--accent-soft);color:var(--accent);font:700 20px/1 var(--font-display)}
+.p-person__avatar--lg{width:72px;height:72px;font-size:26px}
+.p-pin{display:grid;gap:var(--s4);width:100%;max-width:340px;margin:0 auto}
+.p-pin__input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.p-pin__dots{display:flex;justify-content:center;gap:var(--s3);height:20px}
+.p-pin__dots span{width:14px;height:14px;border-radius:50%;border:2px solid var(--label-2)}
+.p-pin__dots span.is-on{background:var(--label);border-color:var(--label)}
+.p-pin__dots span.is-extra{display:none}
+.p-key--fn{font:600 15px/1 var(--font-sans)}
+.p-input--xl{height:var(--touch);font:600 26px/1 var(--font-display);text-align:right}
+.p-cash-row{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3)}
+.p-sidebar__lock{width:100%;justify-content:flex-start;padding:0 var(--s3);color:var(--label-2)}
+.p-navbar form{display:contents}
+.p-auth > form:last-child:not(.p-form):not(.p-pin){text-align:center}

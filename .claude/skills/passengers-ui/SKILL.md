@@ -58,6 +58,11 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Ödəniş: sheet açılır → Cash / Card segmented → numpad → "Change" böyük rəqəm → "Confirm payment" → masalar ekranına qayıdır, bildiriş göstərir.
 - Barkod skaner klaviatura kimi gəlir: fokus itirilməsin, ekranda görünməz input saxla.
 
+### Giriş və smena (`/pos/login`, `/pos/shift/*`, `/setup`)
+- Qaranlıq, mərkəzdə, `.p-auth` konteyner. Giriş: `.p-people` kartları (initsial dairə + ad + rol) → PIN: `.p-pin__dots` + `.p-numpad` + "Log in". Fiziki klaviatura da işləyir.
+- Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
+- POS yuxarı zolağı: `ERP` (yalnız admin) · `Close shift` · `Shift #N` badge · ad · `Lock` · saat.
+
 ### Admin / ERP (`/admin`)
 - Çərçivə: `src/screens/admin/layout.ts` → `adminPage({ title, section, subtitle, actions, flash, body })`. Solda 220px sidebar (qruplar: Overview · Menu & stock · Café), altda "Open POS ›". Sağda Large Title + subtitle, sağ üstdə `actions` (düymə və ya gün/ay keçidi).
 - Tema: kompüterin temasına tabedir (`data-theme` qoyulmur). Kassa isə həmişə qaranlıqdır.

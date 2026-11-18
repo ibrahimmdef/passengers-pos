@@ -4,7 +4,7 @@
 // "npm run dev" or "npm start" runs this file:
 //   1. opens the database
 //   2. serves CSS/JS/font files
-//   3. mounts the POS (/pos) and ERP (/admin) routes
+//   3. checks who is logged in, mounts login/shift, POS (/pos) and ERP (/admin) routes
 //   4. listens on http://localhost:8000
 // ─────────────────────────────────────────────────────────────
 import Fastify from 'fastify';
@@ -13,6 +13,8 @@ import formbody from '@fastify/formbody';
 import { resolve } from 'node:path';
 import { openDb } from './database/db.ts';
 import { UserError } from './logic/errors.ts';
+import { installGuards } from './routes/guards.ts';
+import authRoutes from './routes/auth.ts';
 import posRoutes from './routes/pos.ts';
 import adminRoutes from './routes/admin.ts';
 
@@ -39,9 +41,13 @@ app.setErrorHandler((err, req, reply) => {
   reply.code(500).type('text/plain; charset=utf-8').send('Something went wrong. Try again.');
 });
 
+// ── who may open what (login, admin-only ERP) ──
+installGuards(app, db);
+
 // ── routes ──
 app.get('/', (req, reply) => reply.redirect('/pos'));
 app.get('/kassa', (req, reply) => reply.redirect('/pos')); // old address
+await app.register(authRoutes, { db });
 await app.register(posRoutes, { db });
 await app.register(adminRoutes, { db });
 

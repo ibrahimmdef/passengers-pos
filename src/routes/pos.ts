@@ -10,8 +10,11 @@
 //   POST /pos/tables/:id/pay          confirm payment
 //   POST /pos/tables/:id/staff        close as staff use
 //   POST /pos/tables/:id/void         cancel the order
+//
+// Every page here needs a logged-in person (see guards.ts).
+// The tables and order screens also need an open shift, otherwise → /pos/shift/open.
 // ─────────────────────────────────────────────────────────────
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { type Db, all } from '../database/db.ts';
 import * as orders from '../logic/orders.ts';
 import { azn, orderNo, parseAzn } from '../logic/money.ts';
@@ -20,6 +23,8 @@ import type { SafeHtml } from '../screens/html.ts';
 import { tablesScreen, tablesGrid } from '../screens/tables.ts';
 import { orderScreen, catalog, orderPanel } from '../screens/order.ts';
 import { paymentSheet } from '../screens/payment.ts';
+import { flashFrom, type PosContext } from '../screens/layout.ts';
+import { currentShift } from '../logic/shifts.ts';
 
 type IdParams = { Params: { id: string } };
 
@@ -38,6 +43,13 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   const backToTables = (reply: FastifyReply, orderId: number | string = '') =>
     reply.header('HX-Redirect', `/pos?done=${orderId}`).send('');
 
+  /** Who is working + the open shift; null means "open a shift first". */
+  const posContext = (req: FastifyRequest): PosContext | null => {
+    const shift = currentShift(db);
+    return shift && req.user ? { user: req.user, shift } : null;
+  };
+  const userId = (req: FastifyRequest) => req.user?.id ?? null;
+
   const categories = () => all<Category>(db, 'SELECT * FROM categories ORDER BY sort, name');
   const productsIn = (categoryId: number) =>
     all<Product>(db, 'SELECT * FROM products WHERE category_id = ? AND active = 1 ORDER BY sort, name', categoryId);
@@ -55,9 +67,17 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   }
 
   // ── tables ──
-  app.get<{ Querystring: { done?: string } }>('/pos', (req, reply) => {
+  app.get<{ Querystring: { done?: string; saved?: string; error?: string } }>('/pos', (req, reply) => {
+    const ctx = posContext(req);
+    if (!ctx) {
+      // keep a message (e.g. "Only an admin can open the ERP.") on the way to the shift screen
+      const keep = req.query.error ? `?error=${encodeURIComponent(req.query.error)}` : '';
+      return reply.redirect(`/pos/shift/open${keep}`, 303);
+    }
     const finished = req.query.done ? orders.getOrder(db, Number(req.query.done)) : null;
-    send(reply, tablesScreen(orders.tablesOverview(db), finishedMessage(finished)));
+    const message = finishedMessage(finished);
+    const flash = message ? { message, tone: 'ready' as const } : flashFrom(req.query);
+    send(reply, tablesScreen(orders.tablesOverview(db), ctx, flash));
   });
 
   app.get('/pos/tables-grid', (req, reply) => {
@@ -66,7 +86,9 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
 
   // ── order on a table ──
   app.get<IdParams>('/pos/tables/:id', (req, reply) => {
-    send(reply, orderScreen(catalogData(Number(req.params.id))));
+    const ctx = posContext(req);
+    if (!ctx) return reply.redirect('/pos/shift/open', 303);
+    send(reply, orderScreen(catalogData(Number(req.params.id)), ctx));
   });
 
   app.get<IdParams & { Querystring: { cat?: string } }>('/pos/tables/:id/catalog', (req, reply) => {
@@ -75,7 +97,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
 
   app.post<IdParams & { Body: { product_id: string } }>('/pos/tables/:id/items', (req, reply) => {
     const tableId = Number(req.params.id);
-    orders.addItem(db, tableId, Number(req.body.product_id));
+    orders.addItem(db, tableId, Number(req.body.product_id), userId(req));
     sendPanel(reply, tableId);
   });
 
@@ -89,7 +111,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.post<IdParams>('/pos/tables/:id/void', (req, reply) => {
     const tableId = Number(req.params.id);
     const order = orders.openOrder(db, tableId);
-    orders.voidOrder(db, tableId);
+    orders.voidOrder(db, tableId, userId(req));
     backToTables(reply, order?.id);
   });
 
@@ -104,12 +126,12 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.post<IdParams & { Body: { method: string; received?: string } }>('/pos/tables/:id/pay', (req, reply) => {
     const received = req.body.received ? parseAzn(req.body.received) : null;
     if (req.body.received && received === null) throw new orders.UserError('Cash received is not a valid amount.');
-    const result = orders.pay(db, Number(req.params.id), { method: req.body.method, received });
+    const result = orders.pay(db, Number(req.params.id), { method: req.body.method, received }, userId(req));
     backToTables(reply, result.orderId);
   });
 
   app.post<IdParams>('/pos/tables/:id/staff', (req, reply) => {
-    const result = orders.closeStaff(db, Number(req.params.id));
+    const result = orders.closeStaff(db, Number(req.params.id), userId(req));
     backToTables(reply, result.orderId);
   });
 }

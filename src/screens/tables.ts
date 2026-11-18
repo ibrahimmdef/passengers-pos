@@ -6,20 +6,21 @@
 // Refreshes itself every 30 seconds.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
-import { page, navbar } from './layout.ts';
+import { page, navbar, type PosContext, type Flash } from './layout.ts';
 import { azn, orderNo, since } from '../logic/money.ts';
 import type { TableOverview } from '../logic/types.ts';
 
-export function tablesScreen(tables: TableOverview[], toastMessage: string | null): SafeHtml {
+export function tablesScreen(tables: TableOverview[], ctx: PosContext, flash: Flash | null): SafeHtml {
   return page({
     title: 'Tables',
     theme: 'dark',
+    flash,
+    idleLock: true,
     body: html`
 <div class="pos pos--tables no-blur">
-  ${navbar('Tables')}
+  ${navbar('Tables', ctx)}
   <main class="pos__scroll">${tablesGrid(tables)}</main>
-</div>
-${toastMessage ? html`<template id="initial-toast">${toastMessage}</template>` : ''}`,
+</div>`,
   });
 }
 

@@ -39,12 +39,16 @@ src/
 │   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
 │   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
+│   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
+│   ├── shifts.ts        Smena: açmaq, bağlamaq, kassa sayımı, Z-hesabat
 │   ├── money.ts         Pul formatı (18.40 ₼), tarix, sifariş nömrəsi
 │   └── errors.ts        İstifadəçiyə göstərilən səhv (qırmızı bildiriş)
 │
 ├── screens/             EKRANLAR — istifadəçinin gördüyü HTML
 │   ├── layout.ts        Hər səhifənin ortaq çərçivəsi və yuxarı zolaq
 │   ├── html.ts          HTML yazmaq üçün köməkçi
+│   ├── login.ts         Giriş: kim işləyir? → PIN, ilk quraşdırma
+│   ├── shift.ts         Smena aç / bağla / Z-hesabat
 │   ├── tables.ts        KASSA: masalar ekranı
 │   ├── order.ts         KASSA: masanın sifariş ekranı (məhsullar + sifariş paneli)
 │   ├── payment.ts       KASSA: ödəniş pəncərəsi (Cash / Card, numpad)
@@ -56,7 +60,8 @@ src/
 │       ├── ingredients.ts Xammal, qalıqlar və tarixçə
 │       ├── stock.ts     Ədədlə sayılan məhsullar (Counted items)
 │       ├── tables.ts    Masalar
-│       └── staff.ts     Aylıq staff istifadəsi
+│       ├── staff.ts     Aylıq staff istifadəsi
+│       └── people.ts    Users (işçilər, PIN) və Shifts (smenalar)
 │
 └── routes/              ÜNVANLAR — hansı linkə nə cavab verilir
     ├── kassa.ts         /pos/...  (kassa)
@@ -85,6 +90,13 @@ Məsələn kassir **Table 3**-də **Latte**-yə toxunur:
 
 Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
+## Gündəlik iş
+
+1. **İlk dəfə**: proqram admin üçün ad və PIN soruşur (`/setup`). Sonra ERP → Users-dən kassirləri əlavə edin.
+2. **Səhər**: kassir adına toxunur, PIN yazır → **Open shift**: kassada olan pulu yazır.
+3. **Gün ərzində**: satış. Kassir dəyişəndə **Lock** → yeni kassir öz PIN-i ilə girir; smena eyni qalır. 10 dəqiqə toxunulmasa ekran özü kilidlənir.
+4. **Axşam**: bütün masalar bağlanır → **Close shift**: kassadakı pulu sayıb yazır, fərqi görür → Z-hesabat.
+
 ## Vacib qaydalar
 
 - **Pul qəpiklə saxlanılır**: 4.50 ₼ bazada `450` kimi yazılır. Səhv yuvarlaqlaşdırma olmur.
@@ -98,6 +110,8 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**
+- **PIN heç vaxt açıq saxlanmır** (yalnız şifrələnmiş "hash"). 5 yanlış PIN → 1 dəqiqə kilid. ERP-ni yalnız admin açır.
+- **Smena olmadan satış olmur**; açıq masa varsa smena bağlanmır. Hər çekdə smena və kimin bağladığı yazılır.
 
 ## Kassa kompüterinə quraşdırma
 
