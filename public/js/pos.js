@@ -63,6 +63,19 @@
     if (e.detail.target === sheetRoot()) sheetRoot().querySelector('[autofocus]')?.focus();
   });
 
+  // ERP "Larger text" / "Normal text": remembered in this browser only, so a big
+  // monitor can use large text while a notebook keeps the normal size
+  const sizeBtn = document.querySelector('[data-erp-size]');
+  const sizeLabel = () => {
+    if (sizeBtn) sizeBtn.textContent = document.documentElement.classList.contains('is-large') ? 'Normal text' : 'Larger text';
+  };
+  sizeLabel();
+  sizeBtn?.addEventListener('click', () => {
+    const large = document.documentElement.classList.toggle('is-large');
+    try { localStorage.setItem('erp-size', large ? 'large' : 'normal'); } catch { /* private window: works until reload */ }
+    sizeLabel();
+  });
+
   // forms with data-ask="Are you sure …?" ask before sending (e.g. remove a cash out or an expense)
   document.addEventListener('submit', (e) => {
     const ask = e.target.closest('form[data-ask]');

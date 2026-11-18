@@ -2,6 +2,7 @@
 // ERP PANEL FRAME
 //   Menu on the left (Dashboard, Monthly report, Sales, Shifts, Expenses, Suppliers, Products, Ingredients, Counted items, Tables, Staff use, Users),
 //   page content on the right. Follows the computer's light/dark theme.
+//   "Larger text" at the bottom of the menu makes the ERP bigger on this computer only (for a big monitor).
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from '../html.ts';
 import { page, type Flash } from '../layout.ts';
@@ -59,6 +60,7 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
       ${group.items.map((item) => html`
         <a href="${item.href}" ${item.id === section ? html`aria-current="page"` : ''}>${item.label}</a>`)}`)}
     <a class="p-sidebar__pos" href="/pos">Open POS ›</a>
+    <button type="button" class="p-btn p-btn--plain p-btn--sm p-sidebar__lock" data-erp-size>Larger text</button>
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain p-btn--sm p-sidebar__lock">Lock</button></form>
   </nav>
 

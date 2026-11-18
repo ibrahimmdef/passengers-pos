@@ -43,6 +43,7 @@ export function page({ title, theme, body, flash, idleLock }: PageOptions): Safe
 <link rel="stylesheet" href="/vendor/inter/wght.css">
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/components.css">
+<script>/* ERP "Larger text" is remembered per computer (see pos.js) */try{if(localStorage.getItem('erp-size')==='large')document.documentElement.classList.add('is-large')}catch(e){}</script>
 <script src="/vendor/htmx/htmx.min.js" defer></script>
 <script src="/js/pos.js" defer></script>
 </head>

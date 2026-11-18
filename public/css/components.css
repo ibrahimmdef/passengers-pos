@@ -320,13 +320,8 @@
 .p-pl .p-pl__sum td{font-weight:600}
 .p-pl .p-pl__net td{font:700 17px/22px var(--font-display)}
 
-/* ── Big (24") monitors: same layout, everything a bit larger ──
-   The ERP is scaled up as a whole so it fills the wide screen.
-   Smaller and square monitors keep the normal size.
-   The sidebar height is divided by the same factor so it still fits the screen. */
-@media (min-width: 1600px){ .p-admin{--z:1.3} }
-@media (min-width: 2200px){ .p-admin{--z:1.45} }
-@media (min-width: 1600px){
-  .p-admin__main,.p-sidebar{zoom:var(--z)}
-  .p-sidebar{height:calc(100vh / var(--z))}
-}
+/* ── "Larger text" (ERP menu, remembered per computer) ──
+   Same layout, everything 30% larger — for a big monitor. Notebooks keep the
+   normal size. The sidebar height is divided by the same factor so it still fits. */
+.is-large .p-admin__main,.is-large .p-sidebar{zoom:1.3}
+.is-large .p-sidebar{height:calc(100vh / 1.3)}
