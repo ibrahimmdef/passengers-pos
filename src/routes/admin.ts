@@ -28,6 +28,8 @@ import { businessDate, parseAzn } from '../logic/money.ts';
 import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
 import * as ing from '../logic/ingredients.ts';
+import { allProductCosts, productCost } from '../logic/costs.ts';
+import { costFromInput } from '../logic/units.ts';
 import * as tablesAdmin from '../logic/tables-admin.ts';
 import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
@@ -105,7 +107,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   // ── Products ──
   app.get<FlashQuery>('/admin/products', (req, reply) => {
-    send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), ing.recipeCounts(db), flashFrom(req.query)));
+    send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), ing.recipeCounts(db), allProductCosts(db), flashFrom(req.query)));
   });
 
   app.get<FlashQuery>('/admin/products/new', (req, reply) => {
@@ -117,8 +119,16 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const lines = ing.getRecipe(db, product.id);
     const inRecipe = new Set(lines.map((l) => l.ingredient_id));
     const available = ing.listIngredients(db).filter((i) => i.active && !inRecipe.has(i.id));
-    send(reply, productFormScreen(catalog.listCategories(db), product, { lines, available }, flashFrom(req.query)));
+    send(reply, productFormScreen(catalog.listCategories(db), product, { lines, available, cost: productCost(db, product.id) }, flashFrom(req.query)));
   });
+
+  /** Optional money field: empty → null, "2.50" → 250, nonsense → error */
+  function optionalMoney(value: string | undefined, label: string): number | null {
+    if (!value?.trim()) return null;
+    const qepik = parseAzn(value);
+    if (qepik === null) throw new UserError(`${label} is not a valid amount, for example 2.50.`);
+    return qepik;
+  }
 
   const productInput = (form: Form): catalog.ProductInput => ({
     name: form.name ?? '',
@@ -127,6 +137,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     sku: form.sku ?? '',
     trackStock: isOn(form.track_stock),
     active: isOn(form.active),
+    unitCost: optionalMoney(form.unit_cost, 'Cost per piece'),
   });
 
   app.post<{ Body: Form }>('/admin/products', (req, reply) => {
@@ -190,8 +201,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<IdParams & { Body: Form }>('/admin/ingredients/:id', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, '/admin/ingredients', () => {
+      const cost = optionalMoney(req.body.cost, 'Purchase cost');
       ing.saveIngredient(db, id, {
         name: req.body.name ?? '', unit: '', lowLevel: lowLevelFrom(req.body.low_level), active: isOn(req.body.active),
+        costPer1000: cost === null ? null : costFromInput(cost, ing.getIngredient(db, id).unit),
       });
       return `${req.body.name?.trim()} saved`;
     }, `/admin/ingredients/${id}`);
@@ -201,7 +214,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     handleForm(reply, '/admin/ingredients', () => {
       const action = req.body.action as ing.IngredientAction;
       if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
-      ing.moveIngredient(db, Number(req.params.id), action, Number(req.body.qty), req.body.note ?? '');
+      ing.moveIngredient(db, Number(req.params.id), action, Number(req.body.qty), req.body.note ?? '', optionalMoney(req.body.paid, 'Paid'));
       return 'Ingredient stock updated';
     });
   });
@@ -216,7 +229,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       const action = req.body.action as stock.StockAction;
       if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
       const qty = Number(req.body.qty);
-      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '');
+      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '', optionalMoney(req.body.paid, 'Paid'));
       return 'Stock updated';
     });
   });

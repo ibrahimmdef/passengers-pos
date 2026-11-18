@@ -9,7 +9,7 @@
 // Prices are in qepik: 300 = 3.00 ₼. Ingredient amounts are in g / ml / pcs.
 // ─────────────────────────────────────────────────────────────
 import { openDb, tx, one, run } from '../src/database/db.ts';
-import type { Unit } from '../src/logic/units.ts';
+import { costFromInput, type Unit } from '../src/logic/units.ts';
 
 const MENU: Record<string, [name: string, sku: string, price: number][]> = {
   Coffee: [
@@ -32,18 +32,21 @@ const MENU: Record<string, [name: string, sku: string, price: number][]> = {
 const FLOOR_TABLES = 10;
 const DESSERT_START_STOCK = 12; // desserts are counted by the piece
 
-// name, unit, starting stock, "low" level
-const INGREDIENTS: [name: string, unit: Unit, stock: number, low: number][] = [
-  ['Coffee beans', 'g', 5000, 1000],
-  ['Milk', 'ml', 20000, 4000],
-  ['Oat milk', 'ml', 4000, 1000],
-  ['Chocolate sauce', 'ml', 2000, 300],
-  ['Matcha powder', 'g', 500, 100],
-  ['Tonic water', 'ml', 6000, 1000],
-  ['Ice', 'g', 10000, 2000],
-  ['Hot cup 250 ml', 'pcs', 500, 100],
-  ['Cold cup 400 ml', 'pcs', 300, 60],
+// name, unit, starting stock, "low" level, purchase cost in qepik per kg / L / piece
+const INGREDIENTS: [name: string, unit: Unit, stock: number, low: number, cost: number][] = [
+  ['Coffee beans', 'g', 5000, 1000, 3200],
+  ['Milk', 'ml', 20000, 4000, 250],
+  ['Oat milk', 'ml', 4000, 1000, 650],
+  ['Chocolate sauce', 'ml', 2000, 300, 1800],
+  ['Matcha powder', 'g', 500, 100, 9000],
+  ['Tonic water', 'ml', 6000, 1000, 400],
+  ['Ice', 'g', 10000, 2000, 50],
+  ['Hot cup 250 ml', 'pcs', 500, 100, 15],
+  ['Cold cup 400 ml', 'pcs', 300, 60, 20],
 ];
+
+// purchase cost of one dessert, qepik
+const DESSERT_COSTS: Record<string, number> = { 'DS-01': 320, 'DS-02': 220, 'DS-03': 160, 'DS-04': 350, 'DS-05': 90 };
 
 // product code → [ingredient, amount per portion]
 const RECIPES: Record<string, [ingredient: string, qty: number][]> = {
@@ -74,8 +77,8 @@ if (count('products') > 0) {
       items.forEach(([name, sku, price], productOrder) => {
         const tracked = category === 'Desserts' ? 1 : 0;
         run(db,
-          'INSERT INTO products (category_id, name, sku, price, track_stock, stock_qty, sort) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, productOrder);
+          'INSERT INTO products (category_id, name, sku, price, track_stock, stock_qty, unit_cost, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, DESSERT_COSTS[sku] ?? 0, productOrder);
       });
     });
     run(db, "INSERT INTO users (name, role) VALUES ('Admin', 'admin'), ('Cashier', 'cashier')");
@@ -94,8 +97,9 @@ if (count('ingredients') > 0) {
   let recipes = 0;
   tx(db, () => {
     const ids = new Map<string, number>();
-    for (const [name, unit, stock, low] of INGREDIENTS) {
-      const id = run(db, 'INSERT INTO ingredients (name, unit, stock_qty, low_level) VALUES (?, ?, ?, ?)', name, unit, stock, low).id;
+    for (const [name, unit, stock, low, cost] of INGREDIENTS) {
+      const id = run(db, 'INSERT INTO ingredients (name, unit, stock_qty, low_level, cost_per_1000) VALUES (?, ?, ?, ?, ?)',
+        name, unit, stock, low, costFromInput(cost, unit)).id;
       run(db, "INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note) VALUES (?, ?, 'purchase', 'Starting stock')", id, stock);
       ids.set(name, id);
     }

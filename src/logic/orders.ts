@@ -13,6 +13,7 @@ import { type Db, tx, one, all, run } from '../database/db.ts';
 import { businessDate } from './money.ts';
 import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
+import { freezeOrderCosts } from './costs.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
 
 
@@ -185,8 +186,11 @@ function deleteIfEmpty(db: Db, orderId: number): void {
  * Takes everything the order used out of stock and records the moves:
  *   • counted products (desserts) by the piece
  *   • ingredients by recipe (beans, milk, cups ...)
+ * and freezes each line's cost on the order (for profit reports).
  */
 function takeFromStock(db: Db, orderId: number, reason: 'sale' | 'staff'): void {
+  freezeOrderCosts(db, orderId);
+
   const tracked = all<{ product_id: number; qty: number }>(db, `
     SELECT oi.product_id, oi.qty FROM order_items oi
     JOIN products p ON p.id = oi.product_id

@@ -32,3 +32,20 @@ export function formatQty(qty: number, unit: Unit): string {
 function trim(value: number): string {
   return value.toFixed(2).replace(/\.?0+$/, '');
 }
+
+// ── Ingredient cost: stored per 1000 base units, shown per kg / L / piece ──
+
+/** "per kg", "per L", "per piece" */
+export function costUnitLabel(unit: Unit): string {
+  return unit === 'g' ? 'per kg' : unit === 'ml' ? 'per L' : 'per piece';
+}
+
+/** Stored cost (qepik per 1000 units) → qepik per kg / L / piece, as shown to people */
+export function costForDisplay(costPer1000: number, unit: Unit): number {
+  return unit === 'pcs' ? Math.round(costPer1000 / 1000) : costPer1000;
+}
+
+/** What people type (qepik per kg / L / piece) → stored cost (qepik per 1000 units) */
+export function costFromInput(qepik: number, unit: Unit): number {
+  return unit === 'pcs' ? qepik * 1000 : qepik;
+}

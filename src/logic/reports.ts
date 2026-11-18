@@ -34,7 +34,7 @@ export interface StaffUsageRow {
 export interface StaffUsage {
   month: string;
   products: StaffUsageRow[];
-  totals: { orders: number; qty: number; menu_value: Qepik; days: number };
+  totals: { orders: number; qty: number; menu_value: Qepik; days: number; cost: Qepik };
 }
 
 /** Products used by staff during the month. */
@@ -54,6 +54,7 @@ export function staffUsage(db: Db, month: string): StaffUsage {
     SELECT count(DISTINCT o.id) AS orders,
       coalesce(sum(oi.qty), 0) AS qty,
       coalesce(sum(oi.qty * oi.unit_price), 0) AS menu_value,
+      coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost,
       count(DISTINCT substr(o.paid_at, 1, 10)) AS days
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
     WHERE o.status = 'staff' AND substr(o.paid_at, 1, 7) = ?`, month)!;
@@ -84,31 +85,50 @@ export interface SalesSummary {
   average: Qepik;
   cash: Qepik;
   card: Qepik;
+  /** Cost of what was sold (frozen on each line when paid) */
+  cost: Qepik;
+  /** revenue − cost */
+  profit: Qepik;
+  /** Sold portions whose cost was 0 (no purchase price set yet) — profit is too high for these */
+  itemsWithoutCost: number;
 }
 
-/** Sales for one day: order count, revenue, average order, cash/card split. */
+/** Sales for one day: order count, revenue, average order, cash/card split, cost and gross profit. */
 export function salesSummary(db: Db, date: string): SalesSummary {
-  const row = one<Omit<SalesSummary, 'average'>>(db, `
+  const row = one<Omit<SalesSummary, 'average' | 'cost' | 'profit' | 'itemsWithoutCost'>>(db, `
     SELECT count(*) AS orders,
       coalesce(sum(total), 0) AS revenue,
       coalesce(sum(CASE WHEN payment_method = 'cash' THEN total END), 0) AS cash,
       coalesce(sum(CASE WHEN payment_method = 'card' THEN total END), 0) AS card
     FROM orders WHERE status = 'paid' AND business_date = ?`, date)!;
-  return { ...row, average: row.orders ? Math.round(row.revenue / row.orders) : 0 };
+  const costs = one<{ cost: number; missing: number }>(db, `
+    SELECT coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost,
+      coalesce(sum(CASE WHEN coalesce(oi.unit_cost, 0) = 0 THEN oi.qty END), 0) AS missing
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.status = 'paid' AND o.business_date = ?`, date)!;
+  return {
+    ...row,
+    average: row.orders ? Math.round(row.revenue / row.orders) : 0,
+    cost: costs.cost,
+    profit: row.revenue - costs.cost,
+    itemsWithoutCost: costs.missing,
+  };
 }
 
 export interface DaySales {
   date: string;
   revenue: Qepik;
   orders: number;
+  profit: Qepik;
 }
 
 /** Sales for the last N days, oldest first. Days without sales show 0. */
 export function dailySales(db: Db, endDate: string, days = 7): DaySales[] {
   const rows = all<DaySales>(db, `
-    SELECT business_date AS date, sum(total) AS revenue, count(*) AS orders
-    FROM orders WHERE status = 'paid' AND business_date > date(?, ?) AND business_date <= ?
-    GROUP BY business_date`, endDate, `-${days} days`, endDate);
+    SELECT o.business_date AS date, sum(o.total) AS revenue, count(*) AS orders,
+      sum(o.total) - coalesce(sum((SELECT sum(qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS profit
+    FROM orders o WHERE o.status = 'paid' AND o.business_date > date(?, ?) AND o.business_date <= ?
+    GROUP BY o.business_date`, endDate, `-${days} days`, endDate);
   const byDate = new Map(rows.map((r) => [r.date, r]));
 
   const result: DaySales[] = [];
@@ -116,7 +136,7 @@ export function dailySales(db: Db, endDate: string, days = 7): DaySales[] {
     const d = new Date(`${endDate}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() - i);
     const date = d.toISOString().slice(0, 10);
-    result.push(byDate.get(date) ?? { date, revenue: 0, orders: 0 });
+    result.push(byDate.get(date) ?? { date, revenue: 0, orders: 0, profit: 0 });
   }
   return result;
 }
@@ -125,12 +145,14 @@ export interface TopProduct {
   name: string;
   qty: number;
   revenue: Qepik;
+  profit: Qepik;
 }
 
 /** Best-selling products of the day. */
 export function topProducts(db: Db, date: string, limit = 5): TopProduct[] {
   return all<TopProduct>(db, `
-    SELECT oi.name, sum(oi.qty) AS qty, sum(oi.qty * oi.unit_price) AS revenue
+    SELECT oi.name, sum(oi.qty) AS qty, sum(oi.qty * oi.unit_price) AS revenue,
+      sum(oi.qty * (oi.unit_price - coalesce(oi.unit_cost, 0))) AS profit
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
     WHERE o.status = 'paid' AND o.business_date = ?
     GROUP BY oi.product_id ORDER BY qty DESC, revenue DESC LIMIT ?`, date, limit);

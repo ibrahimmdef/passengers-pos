@@ -29,11 +29,11 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
   return adminPage({
     title: 'Dashboard',
     section: 'dashboard',
-    subtitle: 'Paid orders only. Staff use is not included.',
+    subtitle: 'Paid orders only. Staff use is not included in sales or profit.',
     body: html`
     <div class="p-stats">
-      ${statCard('Sales today', azn(today.revenue), `${today.orders} ${today.orders === 1 ? 'order' : 'orders'}`)}
-      ${statCard('Average order', azn(today.average))}
+      ${statCard('Sales today', azn(today.revenue), `${today.orders} ${today.orders === 1 ? 'order' : 'orders'} · avg ${azn(today.average)}`)}
+      ${statCard('Gross profit', azn(today.profit), profitNote(today))}
       ${statCard('Cash · Card', `${azn(today.cash)}`, `Card ${azn(today.card)}`)}
       ${statCard('Open tables', String(openTables), openTables ? 'Not paid yet' : 'All tables free')}
     </div>
@@ -52,8 +52,10 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
         <ul class="p-list">
           ${top.map((p) => html`
           <li class="p-row">
-            <div class="p-row__main"><span class="t-headline">${p.name}</span></div>
-            <span class="t-subhead t-secondary num">${p.qty} sold</span>
+            <div class="p-row__main">
+              <span class="t-headline">${p.name}</span>
+              <span class="t-footnote t-secondary num">${p.qty} sold · profit ${azn(p.profit)}</span>
+            </div>
             <span class="p-row__end num">${azn(p.revenue)}</span>
           </li>`)}
         </ul>`}
@@ -83,6 +85,14 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
       </section>
     </div>`,
   });
+}
+
+/** "84% margin · cost 7.80 ₼" — or a warning when some sold items had no cost set. */
+export function profitNote(s: SalesSummary): string {
+  if (!s.revenue) return 'Sales minus cost of goods';
+  const margin = Math.round((s.profit / s.revenue) * 100);
+  const warn = s.itemsWithoutCost ? ` · ${s.itemsWithoutCost} ${s.itemsWithoutCost === 1 ? 'item' : 'items'} without cost` : '';
+  return `${margin}% margin · cost ${azn(s.cost)}${warn}`;
 }
 
 /** Simple 7-column chart: one column per day, today last. */

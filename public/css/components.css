@@ -226,3 +226,7 @@
 .p-alert{margin:0;padding:var(--s3) var(--s4);border-radius:var(--r-card);background:var(--fill);color:var(--danger);font:500 15px/20px var(--font-sans)}
 .p-nowrap{white-space:nowrap}
 .p-table td .p-input[name="note"]{max-width:150px}
+.p-recipe-total{display:flex;justify-content:space-between;gap:var(--s3);padding-top:var(--s3);border-top:.5px solid var(--separator)}
+.p-table td:first-child{min-width:170px}
+/* narrow screens: hide the optional note field in stock rows so the table fits */
+@media (max-width: 1200px){ .p-table td .p-input[name="note"]{display:none} }

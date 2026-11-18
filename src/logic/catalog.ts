@@ -37,6 +37,8 @@ export interface ProductInput {
   sku: string;
   trackStock: boolean;
   active: boolean;
+  /** Cost of one piece for counted items. null = leave as it is */
+  unitCost?: Qepik | null;
 }
 
 /** Creates a product (id = null) or updates an existing one. Returns the product id. */
@@ -65,6 +67,7 @@ export function saveProduct(db: Db, id: number | null, input: ProductInput): num
       UPDATE products SET category_id = ?, name = ?, sku = ?, price = ?, track_stock = ?, active = ?
       WHERE id = ?`,
       input.categoryId, name, sku, input.price, input.trackStock ? 1 : 0, input.active ? 1 : 0, id);
+    if (input.unitCost != null) run(db, 'UPDATE products SET unit_cost = ? WHERE id = ?', input.unitCost, id);
     return id;
   });
 }

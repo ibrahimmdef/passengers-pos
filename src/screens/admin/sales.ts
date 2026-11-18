@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
+import { profitNote } from './dashboard.ts';
 import { azn, orderNo } from '../../logic/money.ts';
 import type { SalesSummary, SaleRow } from '../../logic/reports.ts';
 
@@ -47,8 +48,8 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
     </nav>`,
     body: html`
     <div class="p-stats">
-      ${statCard('Sales', azn(summary.revenue), `${summary.orders} paid ${summary.orders === 1 ? 'order' : 'orders'}`)}
-      ${statCard('Average order', azn(summary.average))}
+      ${statCard('Sales', azn(summary.revenue), `${summary.orders} paid ${summary.orders === 1 ? 'order' : 'orders'} · avg ${azn(summary.average)}`)}
+      ${statCard('Gross profit', azn(summary.profit), profitNote(summary))}
       ${statCard('Cash', azn(summary.cash))}
       ${statCard('Card', azn(summary.card))}
     </div>

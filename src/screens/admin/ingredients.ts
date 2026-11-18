@@ -7,7 +7,8 @@
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, type Flash } from './layout.ts';
 import { orderNo } from '../../logic/money.ts';
-import { formatQty, UNITS } from '../../logic/units.ts';
+import { formatQty, UNITS, costUnitLabel, costForDisplay } from '../../logic/units.ts';
+import { azn } from '../../logic/money.ts';
 import type { Ingredient, IngredientWithUse, IngredientMove } from '../../logic/ingredients.ts';
 
 const REASON_LABEL: Record<IngredientMove['reason'], string> = {
@@ -22,10 +23,16 @@ export function stockBadge(i: Ingredient): SafeHtml {
   return html`${text}`;
 }
 
-/** "In 11 recipes · low at 1 kg" */
+/** "31.40 ₼ per kg" or "No cost yet" */
+export function costText(i: Ingredient): string {
+  return i.cost_per_1000 ? `${azn(costForDisplay(i.cost_per_1000, i.unit))} ${costUnitLabel(i.unit)}` : 'No cost yet';
+}
+
+/** "In 11 recipes · low at 1 kg · 31.40 ₼ per kg" */
 function usageNote(i: IngredientWithUse): string {
   const used = i.used_in ? `In ${i.used_in} ${i.used_in === 1 ? 'recipe' : 'recipes'}` : 'Not in any recipe';
-  return i.low_level ? `${used} · low at ${formatQty(i.low_level, i.unit)}` : used;
+  const low = i.low_level ? ` · low at ${formatQty(i.low_level, i.unit)}` : '';
+  return `${used}${low} · ${costText(i)}`;
 }
 
 export function ingredientsScreen(items: IngredientWithUse[], history: IngredientMove[], flash: Flash | null): SafeHtml {
@@ -62,6 +69,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
                   <option value="count">Counted</option>
                 </select>
                 <input class="p-input p-input--sm num p-qty" name="qty" inputmode="numeric" placeholder="${i.unit}" aria-label="Quantity in ${i.unit}" required>
+                <input class="p-input p-input--sm num p-qty" name="paid" inputmode="decimal" placeholder="Paid ₼" aria-label="Amount paid (only for received)">
                 <input class="p-input p-input--sm" name="note" placeholder="Note" aria-label="Note">
                 <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
               </form>
@@ -70,7 +78,8 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
         </tbody>
       </table>
     </div>
-    <p class="t-footnote t-secondary">Quantities are in the ingredient’s unit: grams, millilitres or pieces. 1 kg = 1000 g, 1 L = 1000 ml.</p>`}
+    <p class="t-footnote t-secondary">Quantities are in the ingredient’s unit: grams, millilitres or pieces (1 kg = 1000 g, 1 L = 1000 ml).
+      When goods arrive, enter the total you paid in “Paid ₼” — the average cost updates by itself.</p>`}
 
     <section class="p-section">
       <h2>New ingredient</h2>
@@ -91,7 +100,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
         : html`
       <div class="p-table-wrap">
         <table class="p-table">
-          <thead><tr><th>When</th><th>Ingredient</th><th>Reason</th><th class="r">Change</th><th>Note</th></tr></thead>
+          <thead><tr><th>When</th><th>Ingredient</th><th>Reason</th><th class="r">Change</th><th>Paid · note</th></tr></thead>
           <tbody>
             ${history.map((m) => html`
             <tr>
@@ -99,7 +108,7 @@ export function ingredientsScreen(items: IngredientWithUse[], history: Ingredien
               <td>${m.ingredient}</td>
               <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
               <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? '+' : ''}${formatQty(m.qty_delta, m.unit)}</td>
-              <td class="t-secondary">${m.note ?? ''}</td>
+              <td class="t-secondary">${[m.cost ? `Paid ${azn(m.cost)}` : '', m.note ?? ''].filter(Boolean).join(' · ')}</td>
             </tr>`)}
           </tbody>
         </table>
@@ -113,7 +122,7 @@ export function ingredientFormScreen(i: Ingredient, flash: Flash | null): SafeHt
   return adminPage({
     title: i.name,
     section: 'ingredients',
-    subtitle: `In stock: ${formatQty(i.stock_qty, i.unit)}. Unit: ${i.unit} (can’t be changed).`,
+    subtitle: `In stock: ${formatQty(i.stock_qty, i.unit)} · ${costText(i)}. Unit: ${i.unit} (can’t be changed).`,
     actions: html`<a class="p-btn p-btn--plain" href="/admin/ingredients">‹ All ingredients</a>`,
     flash,
     body: html`
@@ -121,6 +130,11 @@ export function ingredientFormScreen(i: Ingredient, flash: Flash | null): SafeHt
       <div class="p-field">
         <label for="name">Name</label>
         <input class="p-input" id="name" name="name" value="${i.name}" required>
+      </div>
+      <div class="p-field">
+        <label for="cost">Purchase cost (₼ ${costUnitLabel(i.unit)})</label>
+        <input class="p-input num" id="cost" name="cost" value="${i.cost_per_1000 ? (costForDisplay(i.cost_per_1000, i.unit) / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="e.g. 32.00">
+        <span class="p-field__hint">Updates by itself when you enter “Paid ₼” on received goods. Change it here only to correct it.</span>
       </div>
       <div class="p-field">
         <label for="low_level">Show “Low” at (${i.unit})</label>

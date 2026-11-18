@@ -41,6 +41,7 @@ export function staffScreen(data: StaffData): SafeHtml {
       ${statCard('Items used', String(totals.qty), perDay)}
       ${statCard('Staff orders', String(totals.orders), `on ${totals.days} ${totals.days === 1 ? 'day' : 'days'}`)}
       ${statCard('Menu value', azn(totals.menu_value), 'At menu prices, for reference only')}
+      ${statCard('Cost to us', azn(totals.cost), 'At purchase prices · not in profit')}
     </div>
 
     ${products.length === 0

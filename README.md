@@ -35,6 +35,7 @@ src/
 │   ├── catalog.ts       ERP: məhsullar və kateqoriyalar
 │   ├── ingredients.ts   ERP: xammal (dən, süd, stəkan) və reseptlər
 │   ├── units.ts         Xammal vahidləri: g, ml, pcs (2400 g → "2.4 kg")
+│   ├── costs.ts         Maya dəyəri: bir porsiya neçəyə başa gəlir, orta alış qiyməti
 │   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
 │   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
@@ -93,6 +94,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **İki növ stok var**:
   - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.
   - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
+- **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın xərci ayrıca göstərilir, mənfəətə daxil deyil.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**

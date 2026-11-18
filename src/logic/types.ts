@@ -42,6 +42,8 @@ export interface Product {
   /** 1 = counted by the piece (e.g. desserts), 0 = not counted */
   track_stock: number;
   stock_qty: number;
+  /** Average purchase cost of one piece (counted items only), qepik */
+  unit_cost: Qepik;
   image: string | null;
   sort: number;
 }
@@ -76,6 +78,8 @@ export interface OrderItem {
   unit_price: Qepik;
   qty: number;
   line_total: Qepik;
+  /** Cost of one unit, frozen when the order closed (null while open) */
+  unit_cost: Qepik | null;
 }
 
 export interface OrderWithItems extends Order {

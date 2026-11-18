@@ -12,6 +12,8 @@
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { isUnit, type Unit } from './units.ts';
+import { averageCost } from './costs.ts';
+import type { Qepik } from './types.ts';
 
 export interface Ingredient {
   id: number;
@@ -20,6 +22,8 @@ export interface Ingredient {
   stock_qty: number;
   low_level: number;
   active: number;
+  /** Average purchase cost, qepik per 1000 g / ml / pcs */
+  cost_per_1000: number;
 }
 
 export interface IngredientWithUse extends Ingredient {
@@ -42,6 +46,8 @@ export interface IngredientMove {
   qty_delta: number;
   reason: 'sale' | 'staff' | 'purchase' | 'waste' | 'adjust';
   note: string | null;
+  /** Amount paid for a "Received" move, qepik */
+  cost: Qepik | null;
   order_day_no: number | null;
 }
 
@@ -66,7 +72,7 @@ export function lowIngredients(db: Db): Ingredient[] {
 
 export function ingredientHistory(db: Db, limit = 50): IngredientMove[] {
   return all<IngredientMove>(db, `
-    SELECT m.id, m.created_at, i.name AS ingredient, i.unit, m.qty_delta, m.reason, m.note, o.day_no AS order_day_no
+    SELECT m.id, m.created_at, i.name AS ingredient, i.unit, m.qty_delta, m.reason, m.note, m.cost, o.day_no AS order_day_no
     FROM ingredient_moves m
     JOIN ingredients i ON i.id = m.ingredient_id
     LEFT JOIN orders o ON o.id = m.order_id
@@ -93,6 +99,8 @@ export interface IngredientInput {
   unit: string;
   lowLevel: number;
   active: boolean;
+  /** Purchase cost per 1000 units (per kg / L / 1000 pcs). null = leave as it is */
+  costPer1000?: Qepik | null;
 }
 
 /** Creates (id = null) or updates an ingredient. The unit can only be set when creating. */
@@ -109,6 +117,10 @@ export function saveIngredient(db: Db, id: number | null, input: IngredientInput
   }
   getIngredient(db, id);
   run(db, 'UPDATE ingredients SET name = ?, low_level = ?, active = ? WHERE id = ?', name, input.lowLevel, input.active ? 1 : 0, id);
+  if (input.costPer1000 != null) {
+    if (input.costPer1000 < 0) throw new UserError('Cost can’t be negative.');
+    run(db, 'UPDATE ingredients SET cost_per_1000 = ? WHERE id = ?', input.costPer1000, id);
+  }
   return id;
 }
 
@@ -131,11 +143,14 @@ export type IngredientAction = 'receive' | 'waste' | 'count';
 
 /**
  * Manual ingredient move:
- *   receive 1000 → +1000 (goods received)
+ *   receive 1000 → +1000 (goods received); with `paid`, updates the average cost
  *   waste 200    → −200  (spoiled)
  *   count 4500   → counted 4500, adjust by the difference
  */
-export function moveIngredient(db: Db, id: number, action: IngredientAction, qty: number, note: string): void {
+export function moveIngredient(
+  db: Db, id: number, action: IngredientAction, qty: number, note: string, paid: Qepik | null = null,
+): void {
+  if (paid !== null && (paid < 0 || action !== 'receive')) throw new UserError('The amount paid is only for received goods.');
   if (!Number.isInteger(qty) || qty < 0) throw new UserError('Enter a whole number, for example 1000.');
   if (action !== 'count' && qty === 0) throw new UserError('Quantity must be more than 0.');
 
@@ -154,9 +169,13 @@ export function moveIngredient(db: Db, id: number, action: IngredientAction, qty
       reason = 'adjust';
       if (delta === 0) return; // count matches, nothing to record
     }
+    if (paid !== null) {
+      const newCost = averageCost(ingredient.stock_qty, ingredient.cost_per_1000, qty, paid, 1000);
+      run(db, 'UPDATE ingredients SET cost_per_1000 = ? WHERE id = ?', newCost, id);
+    }
     run(db, 'UPDATE ingredients SET stock_qty = stock_qty + ? WHERE id = ?', delta, id);
-    run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note) VALUES (?, ?, ?, ?)',
-      id, delta, reason, note.trim() || null);
+    run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note, cost) VALUES (?, ?, ?, ?, ?)',
+      id, delta, reason, note.trim() || null, paid);
   });
 }
 

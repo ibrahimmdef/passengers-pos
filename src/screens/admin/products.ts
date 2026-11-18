@@ -11,9 +11,11 @@ import type { ProductRow } from '../../logic/catalog.ts';
 import type { Category, Product } from '../../logic/types.ts';
 import type { Ingredient, RecipeLine } from '../../logic/ingredients.ts';
 import { formatQty } from '../../logic/units.ts';
+import { marginPercent, type ProductCost } from '../../logic/costs.ts';
 
 export function productsScreen(
-  categories: Category[], products: ProductRow[], recipeCounts: Map<number, number>, flash: Flash | null,
+  categories: Category[], products: ProductRow[], recipeCounts: Map<number, number>,
+  costs: Map<number, ProductCost>, flash: Flash | null,
 ): SafeHtml {
   return adminPage({
     title: 'Products',
@@ -30,13 +32,14 @@ export function productsScreen(
       ${items.length === 0 ? emptyState('No products', `Add one with “New product” and choose ${c.name}.`) : html`
       <div class="p-table-wrap">
         <table class="p-table">
-          <thead><tr><th>Name</th><th>Code</th><th class="r">Price</th><th>Stock / recipe</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Code</th><th class="r">Price</th><th class="r">Cost · margin</th><th>Stock / recipe</th><th>Status</th><th></th></tr></thead>
           <tbody>
             ${items.map((p) => html`
             <tr class="${p.active ? '' : 'is-muted'}">
               <td class="t-headline">${p.name}</td>
               <td class="t-secondary num">${p.sku ?? '—'}</td>
               <td class="r">${azn(p.price)}</td>
+              <td class="r p-nowrap">${costCell(p, costs.get(p.id))}</td>
               <td class="num">${stockCell(p, recipeCounts.get(p.id) ?? 0)}</td>
               <td>${p.active ? html`<span class="p-badge p-badge--ready">On menu</span>` : html`<span class="p-badge">Hidden</span>`}</td>
               <td class="r"><a class="p-btn p-btn--plain p-btn--sm" href="/admin/products/${p.id}">Edit</a></td>
@@ -71,10 +74,19 @@ function stockCell(p: ProductRow, recipeLines: number): SafeHtml {
   return html`<span class="p-badge p-badge--wait">No recipe</span>`;
 }
 
+/** "0.92 ₼ · 84%" — orange when some ingredient has no cost yet. */
+function costCell(p: Product, cost: ProductCost | undefined): SafeHtml {
+  if (!cost || cost.total === 0) return html`<span class="t-secondary">—</span>`;
+  const margin = marginPercent(p.price, cost.total);
+  const text = `${azn(cost.total)} · ${margin ?? '—'}%`;
+  return cost.incomplete ? html`<span class="p-badge p-badge--wait" title="Some ingredients have no cost yet">${text}</span>` : html`${text}`;
+}
+
 interface RecipeData {
   lines: RecipeLine[];
   /** Ingredients that can still be added (active, not yet in the recipe) */
   available: Ingredient[];
+  cost: ProductCost;
 }
 
 /** New product or edit form. On edit, the recipe is shown below the form. */
@@ -123,6 +135,13 @@ export function productFormScreen(
         <input class="p-switch" type="checkbox" name="track_stock" ${product?.track_stock ? 'checked' : ''}>
       </label>
 
+      ${product?.track_stock ? html`
+      <div class="p-field">
+        <label for="unit_cost">Cost per piece (₼)</label>
+        <input class="p-input num" id="unit_cost" name="unit_cost" value="${product.unit_cost ? (product.unit_cost / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="e.g. 2.50">
+        <span class="p-field__hint">Updates by itself when you enter “Paid ₼” on received goods (Counted items page).</span>
+      </div>` : ''}
+
       <label class="p-check">
         <span>
           <span class="t-body">On the menu</span><br>
@@ -143,7 +162,9 @@ export function productFormScreen(
 }
 
 /** Recipe: what one portion uses. Taken from ingredient stock on every sale and staff use. */
-function recipeSection(product: Product, { lines, available }: RecipeData): SafeHtml {
+function recipeSection(product: Product, { lines, available, cost }: RecipeData): SafeHtml {
+  const lineCost = new Map(cost.lines.map((l) => [l.name, l.cost]));
+  const margin = marginPercent(product.price, cost.total);
   return html`
   <section class="p-section">
     <h2>Recipe</h2>
@@ -158,6 +179,7 @@ function recipeSection(product: Product, { lines, available }: RecipeData): Safe
           <span class="t-headline" style="flex:1">${l.name}</span>
           <input class="p-input p-input--sm num p-qty" name="qty" value="${l.qty}" inputmode="numeric" aria-label="${l.name} in ${l.unit}">
           <span class="t-subhead t-secondary" style="width:32px">${l.unit}</span>
+          <span class="t-subhead t-secondary num" style="width:72px;text-align:right">${lineCost.get(l.name) ? azn(lineCost.get(l.name)!) : 'no cost'}</span>
           <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
         </form>
         <form method="post" action="/admin/products/${product.id}/recipe">
@@ -166,6 +188,13 @@ function recipeSection(product: Product, { lines, available }: RecipeData): Safe
           <button class="p-btn p-btn--plain p-btn--danger-text p-btn--sm" aria-label="Remove ${l.name}">Remove</button>
         </form>
       </div>`)}
+
+      ${lines.length ? html`
+      <div class="p-recipe-total">
+        <span class="t-headline">Cost per portion</span>
+        <span class="t-headline num">${azn(cost.total)}${margin !== null ? html` <span class="t-secondary">· margin ${margin}%</span>` : ''}</span>
+      </div>
+      ${cost.incomplete ? html`<p class="t-footnote" style="margin:0;color:var(--warning)">Some ingredients have no cost yet, so the real cost is higher. Add costs on the <a class="p-link" href="/admin/ingredients">Ingredients</a> page.</p>` : ''}` : ''}
 
       ${available.length === 0
         ? html`<p class="t-footnote t-secondary" style="margin:0">All ingredients are in the recipe. <a class="p-link" href="/admin/ingredients">Add a new ingredient</a>.</p>`
