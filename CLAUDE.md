@@ -1,0 +1,17 @@
+# Passengers POS
+
+Passengers Coffee (Bakı) üçün kassa + ERP. Köhnə PC-də (i5 2-ci nəsil, 4–8 GB, HDD), Linux + Chromium kiosk rejimində, internetsiz işləyir.
+
+- Stack: Node 24 + **TypeScript** (Node `.ts` fayllarını birbaşa işlədir, build yoxdur), Fastify, `node:sqlite`, server-rendered HTML (`src/screens/html.ts`) + htmx 2.
+- TS qaydası: yalnız silinə bilən sintaksis (`enum`, `namespace`, constructor parameter properties YOX), importlar `.ts` uzantısı ilə. Dəyişiklikdən sonra `npm run check` və `npm test` keçməlidir.
+- Quruluş: `routes/` (ünvan) → `logic/` (qayda, HTML-siz) → `screens/` (HTML). Qovluq xəritəsi README.md-dədir. Hər faylın başında sadə Azərbaycan dilində nə etdiyi yazılır — istifadəçi proqramçı deyil, kodu oxuyub anlamaq istəyir.
+- UI: hər ekran üçün `passengers-ui` skill-ini (`.claude/skills/passengers-ui/`) izlə. `public/css/tokens.css` skill-dəki `tokens.css` ilə eyni qalmalıdır.
+- Pul həmişə qəpiklə INTEGER (`src/logic/money.ts`, tip `Qepik`). Float yoxdur.
+- Hər yazma `tx()` içində (`src/database/db.ts`), sorğular `one/all/run` köməkçiləri ilə. Sxem dəyişikliyi yalnız yeni `src/database/migrations/NNN_*.sql` faylı ilə.
+- Ekranlardakı bütün mətnlər ingiliscədir (kod şərhləri Azərbaycan dilində qala bilər).
+- Satış masa üzərindən gedir: hər masada ən çox bir açıq sifariş (`src/logic/orders.ts`). Xüsusi masalar: Takeaway, Staff (ödənişsiz, anbardan düşür, gəlirə yazılmır).
+- **Staff qaydası**: gəlir, satış, mənfəət, orta çek və s. YALNIZ `orders.status = 'paid'` üzrə hesablanır. `status = 'staff'` heç bir maliyyə göstəricisinə daxil edilmir; yalnız stoku azaldır (`stock_moves.reason = 'staff'`) və `/reports/staff` aylıq hesabatında görünür (`src/logic/reports.ts`).
+- Front-end: HTML `src/screens/*.ts`-də (hər ekran ayrı fayl), CSS `public/css/`, brauzer JS `public/js/kassa.js` (build olmadığı üçün JS qalır).
+- Xarici şəbəkə sorğusu yoxdur (CDN, font) — hər şey `public/` və ya `node_modules`-dan `/vendor/`.
+
+Əmrlər: `npm run dev` · `npm test` · `npm run check` · `npm run seed` · `npm run backup` · `npm run restore -- <fayl> <çıxış.db>`

@@ -1,0 +1,17 @@
+{
+  // Node .ts fayllarını birbaşa işlədir (build yoxdur). tsc yalnız səhv axtarır: npm run check
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "scripts", "tests"]
+}

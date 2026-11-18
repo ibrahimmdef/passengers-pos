@@ -1,0 +1,89 @@
+---
+name: passengers-ui
+description: Passengers Coffee (Coffeeshop & Cosmic Station, Bakı) kassa və ERP proqramının UI qaydaları — brend rəngləri, Apple (iOS/macOS HIG) üslubunda komponentlər, kassa ekranı düzəni, Azərbaycan dilində mətn. Passengers kassa/POS, ERP, admin panel, dashboard, çek və ya hər hansı ekran, HTML/CSS/htmx şablonu yazılanda, UI dəyişdiriləndə və ya dizayn yoxlananda istifadə et.
+---
+
+# Passengers Coffee — UI qaydaları
+
+Bu proqram Bakıdakı **Passengers — Coffeeshop & Cosmic Station** kafesinin kassa + ERP sistemidir. Köhnə PC-də (i5 2-ci nəsil, 4–8 GB RAM, HDD, Linux, Chromium app/kiosk rejimi), **internetsiz** işləyir. Hər ekran Apple-ın UI dilində (iOS/macOS HIG) qurulur, rənglər isə brendin kosmik göy-bənövşəyisidir.
+
+## Həmişə
+
+1. Rəngləri, radiusları, şriftləri yalnız `tokens.css`-dəki dəyişənlərdən götür (bu skill-in yanındakı fayl). Layihədə bu fayl `public/css/tokens.css`-dir; ikisini eyni saxla. Kodda xam hex yazma.
+2. Hər iki tema işləməlidir: `prefers-color-scheme` + `[data-theme]`. Kassa default olaraq **qaranlıq** temada açılır (brend qaranlıqdır), admin sistem temasına tabedir.
+3. Komponent qaydaları üçün `components.md`-ni oxu, yeni komponent yazmazdan əvvəl orada varmı yoxla.
+4. Heç bir xarici CDN, Google Fonts və ya şəkil linki yoxdur. PC oflayndır: şrift və ikonlar layihənin `public/` qovluğunda və ya `node_modules`-dan `/vendor/` ilə saxlanılır.
+5. Stack: Node 24 + TypeScript + Fastify + `node:sqlite`. Hər ekran `src/screens/` içində ayrı `.ts` faylıdır, HTML `src/screens/html.ts`-dəki `html` tagged template ilə yazılır (avtomatik escape). Ekran faylına SQL və ya iş qaydası yazma — data `src/logic/`-dən gəlir. htmx 2 + az vanilla JS. Ağır JS framework yox. Animasiya yalnız `transform`/`opacity` ilə, `prefers-reduced-motion`-a hörmət et.
+
+## Brend
+
+- **Loqo**: ağ "PASSENGERS" yazısı və üstündə S/sonsuzluq formalı işarə, tünd kosmik dairə fonunda. Loqonu **heç vaxt yenidən çəkmə və ya SVG ilə təqlid etmə**. Fayl `public/img/logo.svg` (və ya `.png`) olaraq sahibindən götürülür. Fayl yoxdursa, yerinə "PASSENGERS" sözünü `--font-display`, 700, `letter-spacing: .04em`, böyük hərflə yaz və istifadəçiyə loqo faylının lazım olduğunu de.
+- **Rəng xarakteri**: gecə səması. Əsas fon `--cosmos-950` (#08022A), qatlar ondan yuxarı açılır. Vurğu bir dənədir: `--accent` (ulduz mavisi). Başqa parlaq rəng yalnız status üçündür.
+- **Mövzu**: "Cosmic Station" — sərnişin, stansiya, uçuş. Bunu dekorasiya ilə yox, kiçik detallarla ver: sifariş nömrəsi "Uçuş #047" deyil, sadəcə **#047** böyük rəqəmlə; hazır sifariş ekranı vağzal lövhəsi kimi. Ulduz fonu, planet şəkli, emoji, qradiyent — **yox**.
+
+## Apple üslubu (HIG) — necə tətbiq olunur
+
+- **Şrift**: `--font-sans` (SF Pro → Inter fallback). Linux-da SF yoxdur, ona görə Inter lokal paketdən (`@fontsource-variable/inter`, `/vendor/inter/wght.css`) yüklənir. Rəqəmlər `font-variant-numeric: tabular-nums`.
+- **Tip şkalası** (iOS adları ilə): Large Title 34/41 bold, Title 1 28/34, Title 2 22/28, Title 3 20/25 semibold, Headline 17/22 semibold, Body 17/22, Callout 16/21, Subhead 15/20, Footnote 13/18, Caption 12/16. Siniflər `tokens.css`-də: `.t-large-title`, `.t-title1` ... `.t-caption`.
+- **Səthlər**: grouped background (`--bg`) → grouped kartlar (`--surface`) → yüksəldilmiş (`--surface-2`). Kölgə yox, qat rəngi ilə ayır. Yalnız sheet/popover-də `--shadow-pop`.
+- **Materiallar**: yuxarı nav bar və alt toolbar `backdrop-filter: blur(20px) saturate(180%)` + `--material`. Köhnə PC-də ağır ola bilər: `.no-blur` sinfi ilə söndürülə bilməlidir (kassa kiosk rejimində söndür).
+- **Radius**: kart 12px (`--r-card`), düymə 10px (`--r-control`), sheet 16px (`--r-sheet`), pill 999px. Apple "continuous corner" — CSS-də adi `border-radius` kifayətdir.
+- **Ayırıcılar**: siyahı sətirləri arasında 0.5px hairline (`--separator`), sol tərəfdən 16px girintili (iOS inset grouped list).
+- **Toxunma**: minimum 44px, kassada əsas düymələr 56px (`--touch`).
+- **Kontrollar**: iOS segmented control, switch, stepper, inset grouped list, sheet (alt-dan açılan panel), action sheet (dağıdıcı əməliyyat təsdiqi), sidebar (iPadOS/macOS üslubunda admin naviqasiyası). Hamısı `components.md`-də.
+- **İkonlar**: SF Symbols lisenziyası veb üçün icazə vermir. Onun əvəzinə **Lucide** (SVG, `stroke-width: 1.75`, 20px) — fayllar `public/icons/`-da, inline SVG kimi. Emoji ikon kimi istifadə olunmur.
+
+## Ekran düzəni
+
+### Kassa — 1366×768 və ya 1920×1080, toxunma
+
+Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş masada qalır.
+
+**Masalar ekranı (`/kassa`)**: əvvəl "Floor" başlığı ilə zal masaları, sonda "Takeaway & staff" başlığı ilə iki xüsusi kart. Boş masa "Free", açıq masa `--accent-soft` fon + `--accent` kontur, sifariş nömrəsi, sətir sayı, cəm, neçə dəqiqə açıq olduğu. Staff kartı həmişə `--staff-soft` fonda, açıq olanda `--staff` kontur. Ekran 30 saniyədən bir özünü yeniləyir.
+
+**Masanın sifariş ekranı (`/kassa/tables/:id`)**:
+```
+┌─ ‹ Tables · Table 3 ──────────────────────── Shift open · Cashier · 14:32 ─┐
+│ Segmented: Coffee | Cold | Cocktails | Desserts                             │
+├──────────────────────────────────────────────┬──────────────────────────────┤
+│ Məhsul şəbəkəsi (auto-fill, min 160px kart)  │ Table 3        Cancel order  │
+│                                              │ Order #047 · opened 12 min   │
+│                                              │ sətirlər + stepper           │
+│                                              │ Total            18.40 ₼     │
+│                                              │ [          Pay           ]   │
+└──────────────────────────────────────────────┴──────────────────────────────┘
+```
+- Sağ panel 340–400px, həmişə görünür. Əsas düymə `--accent`, 56px, panelin altında.
+- **Staff masası**: ödəniş yoxdur. Düymə "Record staff use", "Total" əvəzinə "Menu value", üstdə `--staff` rəngli qeyd. Bağlananda status `staff`, anbardan `reason='staff'` ilə düşür; gəlirə, satışa, mənfəətə heç vaxt daxil edilmir. Rəngi `--staff` (narıncı): kart fonu `--staff-soft`, düymə `.p-btn--staff`. Aylıq hesabat: `/reports/staff`.
+- Ödəniş: sheet açılır → Cash / Card segmented → numpad → "Change" böyük rəqəm → "Confirm payment" → masalar ekranına qayıdır, bildiriş göstərir.
+- Barkod skaner klaviatura kimi gəlir: fokus itirilməsin, ekranda görünməz input saxla.
+
+### Admin / ERP (`/admin`)
+- Solda sidebar (240px, macOS Finder kimi qruplar: Satış · Anbar · Məhsullar · Hesabatlar · Ayarlar), sağda Large Title + məzmun.
+- Dashboard: üstdə 3–4 göstərici kartı (Sales today, Orders, Average order, Top seller), altında qrafik və cədvəl.
+- Cədvəllər inset grouped kart içində, rəqəm sütunları sağa düzlənir, monospace yox — tabular-nums.
+
+### Sifariş lövhəsi (`/lovhe`, ikinci ekran üçün)
+Həmişə qaranlıq. Sifariş nömrələri böyük (`.t-large-title` və ya 64px), iki sütun: **Preparing** / **Ready**. Hazır olan `--success`.
+
+## Mətn (copy)
+
+- Ekran dili: **İngilis dili**, sadə və qısa, sentence case ("Record staff use", "Cancel order" — "Cancel Order" yox). Düymə = fel: "Pay", "Confirm payment", "Cancel order", "Save", "Print receipt".
+- Kodda şərhlər Azərbaycan dilində qala bilər; istifadəçinin gördüyü hər mətn ingiliscədir.
+- Pul: `18.40 ₼` (nöqtə onluq ayırıcı, boşluq, manat işarəsi). Minliklər: `1,240.50 ₼`. Server və brauzerdə `azn()` funksiyası (`src/logic/money.ts`, `public/js/kassa.js`) — `Intl`-ə güvənmə.
+- Tarix/saat: `18 Nov 2026`, `14:32` (24 saat).
+- Sifariş nömrəsi: `#047` (3 rəqəm, gündəlik sıfırlanır).
+- Xəta mesajı nə olduğunu və nə etməli olduğunu deyir: "Printer not connected. Check the cable and try again." Üzr istəmə ("Sorry"), texniki kod göstərmə.
+- Status sözləri: Free · Open · Paid · Staff use · Cancelled · Low stock · Sold out.
+
+## Etmə
+
+- Bənövşəyi-mavi qradiyent, neon parıltı, ulduzlu fon şəkli, emoji.
+- Ağ mətn `--accent` üzərində kiçik ölçüdə — `--on-accent` istifadə et.
+- Rəngi tək məna daşıyıcısı kimi: status həmişə söz + rəng (+ nöqtə/ikon).
+- Hər elementə kölgə və radius: kart yalnız qruplaşdırmaq lazım olanda.
+- Xarici şəbəkə sorğusu (font, CDN, analitika).
+
+## Yoxlama
+
+Ekran hazır olanda: hər iki temada aç, 1366×768-də yoxla, yalnız klaviatura ilə (Tab) bütün düymələrə çatılırmı bax, mətn kontrastı 4.5:1 (tokenlər bunu ödəyir — öz rəngini əlavə etsən yoxla).

@@ -1,0 +1,8 @@
+[Unit]
+Description=Passengers backup
+
+[Service]
+Type=oneshot
+User=kassa
+WorkingDirectory=/opt/passengers-pos
+ExecStart=/usr/bin/node --env-file-if-exists=.env scripts/backup.ts

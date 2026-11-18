@@ -1,0 +1,32 @@
+{
+  "name": "passengers-pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Passengers Coffee — kassa + ERP",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/server.ts",
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/",
+    "seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "backup": "node --env-file-if-exists=.env scripts/backup.ts",
+    "restore": "node --env-file-if-exists=.env scripts/restore.ts"
+  },
+  "dependencies": {
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/static": "^10.1.11",
+    "@fontsource-variable/inter": "^5.3.0",
+    "fastify": "^5.12.8",
+    "htmx.org": "^2.0.11",
+    "nodemailer": "^10.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^7.0.2"
+  }
+}

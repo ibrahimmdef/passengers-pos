@@ -1,0 +1,14 @@
+# /etc/systemd/system/passengers.service — kompüter açılanda kassa serveri işə düşür
+[Unit]
+Description=Passengers kassa serveri
+After=network.target
+
+[Service]
+User=kassa
+WorkingDirectory=/opt/passengers-pos
+ExecStart=/usr/bin/node --env-file-if-exists=.env src/server.ts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
