@@ -58,6 +58,17 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
+  // a sheet that arrives with an [autofocus] field (e.g. Cash out amount): put the cursor there
+  document.body.addEventListener('htmx:afterSwap', (e) => {
+    if (e.detail.target === sheetRoot()) sheetRoot().querySelector('[autofocus]')?.focus();
+  });
+
+  // forms with data-ask="Are you sure …?" ask before sending (e.g. remove a cash out or an expense)
+  document.addEventListener('submit', (e) => {
+    const ask = e.target.closest('form[data-ask]');
+    if (ask && !window.confirm(ask.dataset.ask)) e.preventDefault();
+  });
+
   // ── PIN pad: login screen and the "Switch user" sheet ──
   // Works for pads that arrive later (the sheet), so everything looks up the current pad.
   const currentPad = () => document.querySelector('[data-pin]');

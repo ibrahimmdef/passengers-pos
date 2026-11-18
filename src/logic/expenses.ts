@@ -1,0 +1,178 @@
+// ─────────────────────────────────────────────────────────────
+// EXPENSES: money that left the café
+//
+//   • POS "Cash out": a cashier takes cash from the drawer (e.g. milk ran out).
+//     It is linked to the open shift and lowers the expected cash at closing.
+//   • ERP → Expenses: rent, bills, salaries, repairs … written down when paid.
+//     Paid from the drawer (needs an open shift) or from elsewhere (bank, card, owner).
+//   • Supplier payments are expenses too (see suppliers.ts).
+//   • The month (1st to the last day) shows money in (paid sales) and money out
+//     (these expenses). Daily profit / loss does NOT include them.
+// ─────────────────────────────────────────────────────────────
+import { type Db, tx, one, all, run } from '../database/db.ts';
+import { UserError } from './errors.ts';
+import { businessDate } from './money.ts';
+import { currentShift } from './shifts.ts';
+import type { Qepik } from './types.ts';
+
+export type ExpenseCategory = 'rent' | 'utilities' | 'salaries' | 'suppliers' | 'supplies' | 'repairs' | 'other';
+
+export const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
+  { id: 'rent', label: 'Rent' },
+  { id: 'utilities', label: 'Utilities' },
+  { id: 'salaries', label: 'Salaries' },
+  { id: 'suppliers', label: 'Suppliers' },
+  { id: 'supplies', label: 'Shopping' },
+  { id: 'repairs', label: 'Repairs' },
+  { id: 'other', label: 'Other' },
+];
+
+/** What a cashier can choose on the POS */
+export const POS_CATEGORIES: ExpenseCategory[] = ['supplies', 'repairs', 'other'];
+
+export const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
+
+export interface Expense {
+  id: number;
+  date: string;
+  amount: Qepik;
+  category: ExpenseCategory;
+  note: string;
+  paid_from: 'drawer' | 'other';
+  shift_id: number | null;
+  supplier_id: number | null;
+  supplier_name: string | null;
+  person_id: number | null;
+  person_name: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+export interface ExpenseInput {
+  date: string;
+  amount: Qepik | null;
+  category: string;
+  note: string;
+  paidFrom: string;
+  supplierId?: number | null;
+  personId?: number | null;
+}
+
+const SELECT = `
+  SELECT e.*, s.name AS supplier_name, p.name AS person_name, c.name AS created_by_name
+  FROM expenses e
+  LEFT JOIN suppliers s ON s.id = e.supplier_id
+  LEFT JOIN users p ON p.id = e.person_id
+  LEFT JOIN users c ON c.id = e.created_by`;
+
+/** Writes down an expense after checking it. Returns its id. */
+export function addExpense(db: Db, input: ExpenseInput, userId: number | null): number {
+  const amount = input.amount;
+  if (amount === null || !Number.isInteger(amount) || amount <= 0) throw new UserError('Enter the amount, for example 8.50.');
+  if (!CATEGORIES.some((c) => c.id === input.category)) throw new UserError('Choose what the money was for.');
+  if (input.paidFrom !== 'drawer' && input.paidFrom !== 'other') throw new UserError('Choose where the money came from.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new UserError('Choose a date.');
+  if (input.date > businessDate()) throw new UserError('The date can’t be in the future.');
+  const note = input.note.trim();
+  if (input.category === 'other' && !note) throw new UserError('Write a short note: what was it for?');
+
+  return tx(db, () => {
+    let shiftId: number | null = null;
+    if (input.paidFrom === 'drawer') {
+      const shift = currentShift(db);
+      if (!shift) throw new UserError('No shift is open, so nothing can be taken from the drawer. Choose “Other”.');
+      if (input.date !== businessDate()) throw new UserError('Cash from the drawer is taken today. Change the date or choose “Other”.');
+      shiftId = shift.id;
+    }
+    return run(db, `
+      INSERT INTO expenses (date, amount, category, note, paid_from, shift_id, supplier_id, person_id, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      input.date, amount, input.category, note, input.paidFrom, shiftId, input.supplierId ?? null, input.personId ?? null, userId).id;
+  });
+}
+
+/** POS "Cash out": cash taken from the drawer in the open shift. */
+export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string): number {
+  if (!POS_CATEGORIES.includes(category as ExpenseCategory)) throw new UserError('Choose what the money was for.');
+  if (!note.trim()) throw new UserError('Write what you bought, for example “Milk 5 L”.');
+  return addExpense(db, { date: businessDate(), amount, category, note, paidFrom: 'drawer' }, userId);
+}
+
+export function getExpense(db: Db, id: number): Expense {
+  const e = one<Expense>(db, `${SELECT} WHERE e.id = ?`, id);
+  if (!e) throw new UserError('Expense not found.');
+  return e;
+}
+
+/**
+ * Deletes a mistaken expense. Drawer cash of a closed shift stays:
+ * it is already part of that shift's Z report.
+ * onlyShiftId: from the POS, only cash outs of the open shift can be removed.
+ */
+export function removeExpense(db: Db, id: number, onlyShiftId?: number): void {
+  tx(db, () => {
+    const e = getExpense(db, id);
+    if (onlyShiftId !== undefined && e.shift_id !== onlyShiftId) throw new UserError('Only cash outs of this shift can be removed here.');
+    if (e.shift_id !== null && currentShift(db)?.id !== e.shift_id) throw new UserError('This cash was taken in a closed shift and is part of its Z report. It can’t be removed.');
+    run(db, 'DELETE FROM expenses WHERE id = ?', id);
+  });
+}
+
+/** Cash taken from the drawer in a shift */
+export function shiftCashOuts(db: Db, shiftId: number): Expense[] {
+  return all<Expense>(db, `${SELECT} WHERE e.shift_id = ? ORDER BY e.id`, shiftId);
+}
+
+export function expensesInMonth(db: Db, month: string): Expense[] {
+  return all<Expense>(db, `${SELECT} WHERE substr(e.date, 1, 7) = ? ORDER BY e.date DESC, e.id DESC`, month);
+}
+
+export interface MonthMoney {
+  month: string;
+  /** Paid sales of the month (staff use is never money in) */
+  moneyIn: Qepik;
+  cashIn: Qepik;
+  cardIn: Qepik;
+  orders: number;
+  /** All expenses dated in the month */
+  moneyOut: Qepik;
+  /** moneyIn − moneyOut */
+  left: Qepik;
+  byCategory: { category: ExpenseCategory; label: string; total: Qepik; count: number }[];
+  /** Goods taken from suppliers and not paid yet (all time, not only this month) */
+  owedToSuppliers: Qepik;
+}
+
+/** Money in vs money out for a month, 1st to the last day. */
+export function monthMoney(db: Db, month: string): MonthMoney {
+  const sales = one<{ total: number; cash: number; card: number; orders: number }>(db, `
+    SELECT coalesce(sum(total), 0) AS total, count(*) AS orders,
+      coalesce(sum(CASE WHEN payment_method = 'cash' THEN total END), 0) AS cash,
+      coalesce(sum(CASE WHEN payment_method = 'card' THEN total END), 0) AS card
+    FROM orders WHERE status = 'paid' AND substr(business_date, 1, 7) = ?`, month)!;
+  const rows = all<{ category: ExpenseCategory; total: number; count: number }>(db, `
+    SELECT category, sum(amount) AS total, count(*) AS count FROM expenses
+    WHERE substr(date, 1, 7) = ? GROUP BY category ORDER BY total DESC`, month);
+  const moneyOut = rows.reduce((sum, r) => sum + r.total, 0);
+  return {
+    month,
+    moneyIn: sales.total,
+    cashIn: sales.cash,
+    cardIn: sales.card,
+    orders: sales.orders,
+    moneyOut,
+    left: sales.total - moneyOut,
+    byCategory: rows.map((r) => ({ ...r, label: categoryLabel(r.category) })),
+    owedToSuppliers: totalOwed(db),
+  };
+}
+
+/** What we still owe all suppliers together (only positive balances count). */
+export function totalOwed(db: Db): Qepik {
+  return one<{ owed: number }>(db, `
+    SELECT coalesce(sum(CASE WHEN owed > 0 THEN owed END), 0) AS owed FROM (
+      SELECT s.id,
+        (SELECT coalesce(sum(amount), 0) FROM supplier_bills WHERE supplier_id = s.id)
+        - (SELECT coalesce(sum(amount), 0) FROM expenses WHERE supplier_id = s.id) AS owed
+      FROM suppliers s)`)!.owed;
+}

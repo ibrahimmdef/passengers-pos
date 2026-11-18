@@ -63,6 +63,7 @@ function summaryBlock(z: ShiftSummary): SafeHtml {
     ${z.byCashier.map((c) => html`
     <li class="p-row"><div class="p-row__main">${c.name}</div><span class="t-subhead t-secondary num">${c.orders} ${c.orders === 1 ? 'order' : 'orders'}</span><span class="p-row__end num">${azn(c.revenue)}</span></li>`)}
     <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}</span></li>
+    ${z.cashOut ? html`<li class="p-row"><div class="p-row__main">Cash out <span class="t-footnote t-secondary">taken from the drawer</span></div><span class="t-subhead t-secondary num">${z.cashOutCount}</span><span class="p-row__end num p-delta--minus">−${azn(z.cashOut)}</span></li>` : ''}
     <li class="p-row"><div class="p-row__main">Cancelled orders</div><span class="p-row__end num">${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}</span></li>
     ${z.openOrders ? html`<li class="p-row"><div class="p-row__main">Open tables <span class="t-footnote t-secondary">move to the next shift</span></div><span class="p-row__end num">${z.openOrders} · ${azn(z.openValue)}</span></li>` : ''}
   </ul>`;
@@ -84,7 +85,7 @@ export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flas
   <p class="p-note">${z.openOrders} open ${z.openOrders === 1 ? 'table' : 'tables'} (${azn(z.openValue)}) will move to the next shift. Nothing is lost.</p>` : ''}
   <form class="p-form" method="post" action="/pos/shift/close" data-cash-count data-expected="${z.expectedCash}" style="width:100%;max-width:none">
     <div class="p-cash-row"><span class="t-headline">Expected in the drawer</span><span class="t-title2 num">${azn(z.expectedCash)}</span></div>
-    <span class="p-field__hint">Cash at start ${azn(z.shift.opening_cash)} + cash sales ${azn(z.cash)}</span>
+    <span class="p-field__hint">Cash at start ${azn(z.shift.opening_cash)} + cash sales ${azn(z.cash)}${z.cashOut ? ` − cash out ${azn(z.cashOut)}` : ''}</span>
     <div class="p-field">
       <label for="counted">Cash you counted (₼)</label>
       <input class="p-input num p-input--xl" id="counted" name="counted" inputmode="decimal" placeholder="0.00" required autofocus>
@@ -92,7 +93,7 @@ export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flas
     <div class="p-cash-row"><span class="t-headline">Difference</span><span class="t-title2 num" data-difference>—</span></div>
     <div class="p-field">
       <label for="note">Note (optional)</label>
-      <input class="p-input" id="note" name="note" placeholder="e.g. 5 ₼ taken for milk">
+      <input class="p-input" id="note" name="note" placeholder="e.g. 1 ₼ short, coins">
     </div>
     <div class="p-form__actions">
       <a class="p-btn p-btn--plain" href="/pos">Cancel</a>

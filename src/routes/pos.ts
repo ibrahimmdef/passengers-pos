@@ -12,6 +12,9 @@
 //   POST /pos/tables/:id/void         cancel the order
 //   POST /pos/tables/:id/send         send new items to the bar (prints a bar ticket)
 //   POST /pos/print/retry             print failed tickets again
+//   GET  /pos/cash-out                "Cash out" sheet (cash taken from the drawer)
+//   POST /pos/cash-out                write it down
+//   POST /pos/cash-out/:id/remove     remove a mistaken one (open shift only)
 //
 // Every page here needs a logged-in person (see guards.ts).
 // The tables and order screens also need an open shift, otherwise → /pos/shift/open.
@@ -29,6 +32,9 @@ import { flashFrom, type PosContext } from '../screens/layout.ts';
 import { currentShift } from '../logic/shifts.ts';
 import { getSettings } from '../logic/settings.ts';
 import { failedCount, retry } from '../logic/printing.ts';
+import * as expenses from '../logic/expenses.ts';
+import { cashOutSheet } from '../screens/cash-out.ts';
+import { UserError } from '../logic/errors.ts';
 
 type IdParams = { Params: { id: string } };
 
@@ -130,6 +136,40 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.post('/pos/print/retry', (req, reply) => {
     retry(db);
     return reply.redirect(`/pos?saved=${encodeURIComponent('Printing again…')}`, 303);
+  });
+
+  // ── cash out: money taken from the drawer ──
+  /** Back to the tables with a green or red toast */
+  const toTables = (reply: FastifyReply, work: () => string) => {
+    try {
+      return reply.redirect(`/pos?saved=${encodeURIComponent(work())}`, 303);
+    } catch (err) {
+      if (!(err instanceof UserError)) throw err;
+      return reply.redirect(`/pos?error=${encodeURIComponent(err.message)}`, 303);
+    }
+  };
+
+  app.get('/pos/cash-out', (req, reply) => {
+    const shift = currentShift(db);
+    if (!shift) throw new UserError('Open a shift first.');
+    send(reply, cashOutSheet(expenses.shiftCashOuts(db, shift.id)));
+  });
+
+  app.post<{ Body: { amount?: string; category?: string; note?: string } }>('/pos/cash-out', (req, reply) => {
+    toTables(reply, () => {
+      const amount = parseAzn(req.body.amount);
+      expenses.cashOut(db, userId(req), amount, req.body.category ?? '', req.body.note ?? '');
+      return `Cash out ${azn(amount ?? 0)} written down`;
+    });
+  });
+
+  app.post<IdParams>('/pos/cash-out/:id/remove', (req, reply) => {
+    toTables(reply, () => {
+      const shift = currentShift(db);
+      if (!shift) throw new UserError('No shift is open.');
+      expenses.removeExpense(db, Number(req.params.id), shift.id);
+      return 'Cash out removed';
+    });
   });
 
   // ── closing: payment or staff use ──

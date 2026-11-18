@@ -63,7 +63,7 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Kassada user dəyişmək: yuxarı zolaqda ad düyməsi (`.p-user-btn`) → `switchUserSheet()` (eyni `pinPad`, `htmx`), uğurlu olanda `HX-Refresh`. Sinif adı `.p-switch-user` — `.p-switch` toggle üçündür, toqquşmasın.
 - Digər qaranlıq ekranlar (`/setup`, smena) `.p-auth` konteynerdədir. Fiziki klaviatura PIN-də işləyir.
 - Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
-- POS yuxarı zolağı: `ERP` (yalnız admin) · `Close shift` · (çap xətası varsa qırmızı `Printer: N not printed · Retry`) · `Shift #N` badge · ad (toxunanda user dəyişmək) · `Lock` · saat.
+- POS yuxarı zolağı: `ERP` (yalnız admin) · `Cash out` (sheet, `screens/cash-out.ts`) · `Reports` · `Close shift` · (çap xətası varsa qırmızı `Printer: N not printed · Retry`) · `Shift #N` badge · ad (toxunanda user dəyişmək) · `Lock` · saat.
 - Sifariş paneli: bara göndərilməmiş sətirdə `--warning` rəngli "N new"; Pay-in üstündə tinted "Send to bar · N new". Açıq masa kartında sahibinin adı.
 - Close shift: yuxarıda "Print X report", açıq masalar üçün `.p-note` ("will move to the next shift"), altda iki düymə: `Close shift` (tinted) və `Hand over ›` (filled). Hand over ekranı: solda adlar, sağda `pinPad`.
 - Çek preview (ERP → Settings): `.p-paper` — ağ kağız görünüşü, monospace, hər iki temada eyni (qəsdən).
@@ -74,6 +74,9 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Dashboard: üstdə 4 `statCard` (Sales today, Average order, Cash · Card, Open tables), altda 7 günlük `.p-bars` qrafiki, iki sütunda "Top sellers today" və "Low stock".
 - `<select>` həmişə `.p-select` (tam rəngli fon — yarımşəffaf fonda Chromium açılan siyahını ağ göstərir).
 - Formlar: `.p-form` kart, `.p-field` + `.p-input` / `.p-select`, on/off üçün `.p-check` + `.p-switch`. Cədvəl sətrində kiçik form: `.p-inline` + `.p-input--sm` + `.p-btn--sm`.
+- Seçim çipləri (radio): `.p-choices` > `label.p-choice` > `input[type=radio]` + `span` — az seçimli yerlərdə (Cash out "What for") select əvəzinə.
+- Silmə kimi geri dönməyən forma: `<form data-ask="Delete …?">` — `pos.js` təsdiq soruşur. Düymə `.p-btn--plain .p-btn--danger-text`.
+- Pul: gələn = yaşıl (`.p-delta--plus`), gedən / borc = qırmızı (`.p-delta--minus`). Ay üzrə ekranlarda `monthSwitcher()` (`screens/admin/month.ts`).
 - Formdan sonra 303 redirect və `?saved=` (yaşıl) / `?error=` (qırmızı) bildirişi; ERP-də bildiriş ekranın aşağısında çıxır.
 - Boş vəziyyət həmişə `emptyState(title, text)` — nə görünəcəyini və necə əlavə ediləcəyini deyir.
 - Cədvəllər `.p-table-wrap` kartında, rəqəm sütunları `.r` (sağa, tabular-nums). Gizli/ləğv sətir `.is-muted`.

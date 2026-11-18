@@ -4,7 +4,8 @@
 //   • Selling needs an open shift. Only one shift is open at a time.
 //   • Opening: the cash already in the drawer (the float) is written down.
 //   • Cashiers may change during a shift; each order records who closed it.
-//   • Closing: expected cash = opening cash + cash sales of the shift.
+//   • Closing: expected cash = opening cash + cash sales − cash taken out
+//     (POS "Cash out", e.g. milk bought with drawer cash; see expenses.ts).
 //     The cashier counts the drawer; the difference is saved.
 //   • Open tables are never lost: when the next shift opens they move into it.
 //   • Hand over = close this shift and open the next one for another person
@@ -69,7 +70,10 @@ export interface ShiftSummary {
   revenue: Qepik;
   cash: Qepik;
   card: Qepik;
-  /** opening cash + cash sales */
+  /** Cash taken from the drawer for expenses (POS "Cash out") */
+  cashOut: Qepik;
+  cashOutCount: number;
+  /** opening cash + cash sales − cash out */
   expectedCash: Qepik;
   staffOrders: number;
   staffItems: number;
@@ -99,6 +103,8 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
     "SELECT count(*) AS orders, coalesce(sum(total), 0) AS value FROM orders WHERE shift_id = ? AND status = 'void'", shiftId)!;
   const open = one<{ n: number; value: number }>(db,
     "SELECT count(*) AS n, coalesce(sum(total), 0) AS value FROM orders WHERE status = 'open' AND (shift_id = ? OR shift_id IS NULL)", shiftId)!;
+  const out = one<{ total: number; n: number }>(db,
+    "SELECT coalesce(sum(amount), 0) AS total, count(*) AS n FROM expenses WHERE shift_id = ? AND paid_from = 'drawer'", shiftId)!;
   const byCashier = all<{ name: string; orders: number; revenue: number }>(db, `
     SELECT coalesce(u.name, '—') AS name, count(*) AS orders, sum(o.total) AS revenue
     FROM orders o LEFT JOIN users u ON u.id = o.closed_by
@@ -108,7 +114,9 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
   return {
     shift,
     ...paid,
-    expectedCash: shift.opening_cash + paid.cash,
+    cashOut: out.total,
+    cashOutCount: out.n,
+    expectedCash: shift.opening_cash + paid.cash - out.total,
     staffOrders: staff.orders,
     staffItems: staff.items,
     voidOrders: voided.orders,

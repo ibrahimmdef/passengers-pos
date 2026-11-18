@@ -41,6 +41,8 @@ src/
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
+│   ├── expenses.ts      Xərclər: kassadan "Cash out", ERP xərcləri, ayın gəliri / xərci
+│   ├── suppliers.ts     Tədarikçilər: borc (mal götürdük), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
 │   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz, X/Z hesabat
 │   ├── printing.ts      Çap növbəsi + ESC/POS (USB / şəbəkə printer)
@@ -55,9 +57,13 @@ src/
 │   ├── tables.ts        KASSA: masalar ekranı
 │   ├── order.ts         KASSA: masanın sifariş ekranı (məhsullar + sifariş paneli)
 │   ├── payment.ts       KASSA: ödəniş pəncərəsi (Cash / Card, numpad)
+│   ├── cash-out.ts      KASSA: "Cash out" pəncərəsi (kassadan pul götürüb xərc)
 │   └── admin/           ERP PANELİ
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
-│       ├── dashboard.ts Bugünkü satış, 7 gün, ən çox satılanlar, az qalan stok
+│       ├── dashboard.ts Bugünkü satış (nağd / kart ayrı), bu ay gələn / gedən pul, 7 gün, mənfəət/zərər, az qalan stok
+│       ├── expenses.ts  Xərclər: ayın siyahısı, "New expense"
+│       ├── suppliers.ts Tədarikçilər və onlara borc
+│       ├── month.ts     Ay adı və ‹ ay › keçidi
 │       ├── sales.ts     Günün çekləri
 │       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
 │       ├── ingredients.ts Xammal, qalıqlar və tarixçə
@@ -68,7 +74,9 @@ src/
 │       └── settings.ts  Printer və qəbz ayarları, son çaplar (preview)
 │
 └── routes/              ÜNVANLAR — hansı linkə nə cavab verilir
-    ├── kassa.ts         /pos/...  (kassa)
+    ├── guards.ts        Hər sorğuda: giriş edilib? admin-dir?
+    ├── auth.ts          Giriş, PIN, smena aç/bağla, hesabatlar
+    ├── pos.ts           /pos/...  (kassa, Cash out)
     └── admin.ts         /admin/...  (ERP)
 
 public/                  Brauzerə gedən fayllar
@@ -104,6 +112,14 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
    - **Hand over ›** — növbəti kassir adını seçib PIN yazır; sayılan pul onun smenasının başlanğıcı olur, açıq masalar ona keçir;
    - **Close shift** — smena bağlanır, Z-hesabat görünür (**Print Z report** ilə çap; avtomatik çap olunmur). Açıq masalar növbəti smena açılanda ona keçir.
    Açıq masalar heç vaxt itmir.
+5. **Kassadan pul götürəndə** (süd bitdi, gedib aldıq) → yuxarıda **Cash out**: məbləğ, nə üçün (Shopping / Repairs / Other), qısa qeyd ("Milk 5 L"). Bu pul smenanın gözlənilən nağdından çıxılır, Z-hesabatda "Cash out" sətri olur və ERP → Expenses-ə düşür. Səhv yazılıbsa, smena açıq olduqca həmin pəncərədə **Remove**.
+
+## Xərclər və tədarikçilər
+
+- **ERP → Expenses**: ayın bütün xərcləri (ayın 1-dən sonuna). **New expense**: məbləğ, tarix, nə üçün (Rent, Utilities, Salaries, Shopping, Repairs, Other), haradan ödənildi (*Bank / card / other* və ya smena açıqdırsa *POS cash drawer*), maaşdırsa işçi, qeyd. Kirayə, kommunal, maaş — ödəyəndə bura yazırsınız.
+- Yuxarıda: **Money in** (ayın ödənilmiş satışları, nağd və kart), **Money out** (ayın xərcləri), **Left this month** (fərq), **Owed to suppliers**. Eyni kartlar Dashboard-da "This month" bölməsində də var.
+- **ERP → Suppliers**: tədarikçini əlavə edin. Mal götürüb pulunu verməyəndə **Goods taken** (məs. 150 ₼) — borc artır. Ödəyəndə **Payment** (məs. 100 ₼) — borc 50 ₼ qalır, ödəniş avtomatik xərc olur (Suppliers).
+- Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 
 ## Printer
 
@@ -132,7 +148,7 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**
 - **PIN heç vaxt açıq saxlanmır** (yalnız şifrələnmiş "hash"). 5 yanlış PIN → 1 dəqiqə kilid. ERP-ni yalnız admin açır.
-- **Smena olmadan satış olmur**; açıq masa varsa smena bağlanmır. Hər çekdə smena və kimin bağladığı yazılır.
+- **Smena olmadan satış olmur**; açıq masalar növbəti smenaya keçir. Hər çekdə smena və kimin bağladığı yazılır.
 
 ## Kassa kompüterinə quraşdırma
 

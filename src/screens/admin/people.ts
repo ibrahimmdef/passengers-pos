@@ -10,6 +10,7 @@ import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
 import type { Shift, ShiftSummary } from '../../logic/shifts.ts';
 import { statCard } from './layout.ts';
+import { categoryLabel, type Expense } from '../../logic/expenses.ts';
 
 export function usersScreen(users: User[], flash: Flash | null): SafeHtml {
   return adminPage({
@@ -126,7 +127,7 @@ export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number 
 }
 
 /** One shift: the full Z report (or X report while it is still open), with print buttons. */
-export function shiftDetailScreen(z: ShiftSummary, canPrint: boolean, flash: Flash | null): SafeHtml {
+export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], canPrint: boolean, flash: Flash | null): SafeHtml {
   const s = z.shift;
   const closed = Boolean(s.closed_at);
   const diff = closed ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
@@ -158,6 +159,7 @@ export function shiftDetailScreen(z: ShiftSummary, canPrint: boolean, flash: Fla
         ${row('Closed by', s.closed_by_name ?? '—')}
         ${row('Cash at start', azn(s.opening_cash))}
         ${row('Cash sales', azn(z.cash))}
+        ${z.cashOut ? row(`Cash out · ${z.cashOutCount}`, `−${azn(z.cashOut)}`) : ''}
         ${row('Expected cash', azn(closed ? s.expected_cash ?? 0 : z.expectedCash))}
         ${row('Counted cash', s.counted_cash !== null ? azn(s.counted_cash) : '—')}
         ${s.note ? row('Note', s.note) : ''}
@@ -168,6 +170,13 @@ export function shiftDetailScreen(z: ShiftSummary, canPrint: boolean, flash: Fla
         ${row('Cancelled orders', `${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}`)}
         ${row('Open tables', z.openOrders ? `${z.openOrders} · ${azn(z.openValue)}` : '0')}
       </ul>
-    </div>`,
+    </div>
+    ${cashOuts.length ? html`
+    <section class="p-section">
+      <h2>Cash out · <span class="num">${azn(z.cashOut)}</span></h2>
+      <ul class="p-list">
+        ${cashOuts.map((e) => row(`${e.created_at.slice(11, 16)} · ${e.note || categoryLabel(e.category)} · ${e.created_by_name ?? '—'}`, azn(e.amount)))}
+      </ul>
+    </section>` : ''}`,
   });
 }

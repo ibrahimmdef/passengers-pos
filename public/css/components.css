@@ -148,7 +148,7 @@
 .p-month [aria-disabled="true"]{opacity:.35}
 .p-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--s3)}
 .p-stat{display:grid;gap:var(--s1);padding:var(--s4);background:var(--surface);border-radius:var(--r-card)}
-.p-stat__value{font:700 28px/34px var(--font-display)}
+.p-stat__value{font:700 28px/34px var(--font-display);font-size:clamp(20px,2.3vw,28px);white-space:nowrap}
 .p-empty{display:grid;justify-items:center;gap:var(--s1);padding:var(--s8) var(--s4);background:var(--surface);border-radius:var(--r-card);text-align:center}
 .p-empty p{margin:0}
 .p-table-wrap{background:var(--surface);border-radius:var(--r-card);overflow-x:auto}
@@ -306,3 +306,11 @@
 .p-table--compact td:first-child{min-width:0;white-space:nowrap}
 .p-row--link{color:var(--label);text-decoration:none}
 .p-row--link:hover{background:var(--surface-2)}
+
+/* choice chips (radio buttons): Cash out "What for", expense category */
+.p-choices{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.p-choice{position:relative;cursor:pointer}
+.p-choice input{position:absolute;opacity:0;pointer-events:none}
+.p-choice span{display:inline-flex;align-items:center;min-height:var(--touch-min);padding:0 var(--s4);border-radius:var(--r-control);background:var(--fill);color:var(--label);font:500 15px/1 var(--font-sans)}
+.p-choice input:checked + span{background:var(--accent);color:var(--on-accent);font-weight:600}
+.p-choice input:focus-visible + span{outline:2px solid var(--focus);outline-offset:2px}

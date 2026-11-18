@@ -9,14 +9,8 @@ import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { StaffUsage, StaffIngredientRow } from '../../logic/reports.ts';
 import { formatQty } from '../../logic/units.ts';
+import { monthName, monthSwitcher } from './month.ts';
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'];
-
-/** "2026-11" → "November 2026" */
-function monthName(month: string): string {
-  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
-}
 
 interface StaffData extends StaffUsage {
   /** Ingredients used by staff (from recipes) */
@@ -35,7 +29,7 @@ export function staffScreen(data: StaffData): SafeHtml {
     title: 'Staff use',
     section: 'staff',
     subtitle: `${monthName(month)} · From the Staff table. Taken from stock only — not counted as sales or profit.`,
-    actions: monthSwitcher(data),
+    actions: monthSwitcher('/admin/staff', data),
     body: html`
     <div class="p-stats">
       ${statCard('Items used', String(totals.qty), perDay)}
@@ -80,13 +74,3 @@ export function staffScreen(data: StaffData): SafeHtml {
   });
 }
 
-function monthSwitcher({ month, previousMonth, nextMonth, isCurrentMonth }: StaffData): SafeHtml {
-  return html`
-  <nav class="p-month" aria-label="Month">
-    <a class="p-btn p-btn--tinted" href="/admin/staff?month=${previousMonth}" aria-label="Previous month">‹</a>
-    <span class="t-headline">${monthName(month)}</span>
-    ${isCurrentMonth
-      ? html`<span class="p-btn p-btn--tinted" aria-disabled="true">›</span>`
-      : html`<a class="p-btn p-btn--tinted" href="/admin/staff?month=${nextMonth}" aria-label="Next month">›</a>`}
-  </nav>`;
-}

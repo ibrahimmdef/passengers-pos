@@ -140,6 +140,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
       { rule: true },
       row('Cash at start', money(s.opening_cash)),
       row('Cash sales', money(z.cash)),
+      ...(z.cashOut ? [row(`Cash out (${z.cashOutCount})`, `-${money(z.cashOut)}`)] : []),
       row('EXPECTED CASH', money(z.expectedCash), true),
       ...(kind === 'Z' && s.counted_cash !== null ? [
         row('Counted cash', money(s.counted_cash)),

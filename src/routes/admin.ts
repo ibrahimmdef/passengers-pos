@@ -22,6 +22,14 @@
 //   POST /admin/settings(/test|/retry)
 //   GET  /admin/shifts/:id          one shift: full Z (or X) report
 //   POST /admin/shifts/:id/print    print it (Z if closed, X if open) — any time later
+//   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
+//   POST /admin/expenses            add an expense
+//   POST /admin/expenses/:id/remove delete a mistaken expense
+//   GET  /admin/suppliers(/:id)     suppliers, what we owe, history
+//   POST /admin/suppliers(/:id)     add / edit a supplier
+//   POST /admin/suppliers/:id/goods goods taken, not paid yet (we owe more)
+//   POST /admin/suppliers/:id/pay   payment to a supplier (an expense)
+//   POST /admin/suppliers/goods/:id/remove  delete a mistaken "goods taken" line
 //   GET  /admin/users(/:id)         people who can log in
 //   POST /admin/users(/:id)         add / edit a person
 //
@@ -31,7 +39,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../database/db.ts';
 import { UserError } from '../logic/errors.ts';
-import { businessDate, parseAzn } from '../logic/money.ts';
+import { azn, businessDate, parseAzn } from '../logic/money.ts';
 import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
 import * as ing from '../logic/ingredients.ts';
@@ -55,6 +63,10 @@ import * as printing from '../logic/printing.ts';
 import * as auth from '../logic/auth.ts';
 import * as shiftsLogic from '../logic/shifts.ts';
 import { all } from '../database/db.ts';
+import * as expenses from '../logic/expenses.ts';
+import * as suppliers from '../logic/suppliers.ts';
+import { expensesScreen } from '../screens/admin/expenses.ts';
+import { suppliersScreen, supplierScreen } from '../screens/admin/suppliers.ts';
 
 type IdParams = { Params: { id: string } };
 type FlashQuery = { Querystring: { saved?: string; error?: string } };
@@ -101,6 +113,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       results: reports.dailyResults(db, today, 7),
       hours: reports.salesByHour(db, today, hoursPeriod),
       hoursPeriod,
+      month: expenses.monthMoney(db, reports.currentMonth()),
     }));
   });
 
@@ -297,7 +310,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.get<IdParams & FlashQuery>('/admin/shifts/:id', (req, reply) => {
     const z = shiftsLogic.shiftSummary(db, Number(req.params.id));
-    send(reply, shiftDetailScreen(z, settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
+    send(reply, shiftDetailScreen(z, expenses.shiftCashOuts(db, z.shift.id), settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
   });
 
   /** Z for a closed shift, X for the open one. Back to where the button was. */
@@ -308,6 +321,101 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       const kind = shiftsLogic.getShift(db, id).closed_at ? 'Z' : 'X';
       printing.printShiftReport(db, kind, id);
       return `${kind} report sent to the printer`;
+    });
+  });
+
+  // ── Expenses ──
+  /** "?month=2026-11", never after this month */
+  const monthFrom = (value: string | undefined) => {
+    const thisMonth = reports.currentMonth();
+    const asked = /^\d{4}-\d{2}$/.test(value ?? '') ? value! : thisMonth;
+    return asked > thisMonth ? thisMonth : asked;
+  };
+  const optionalId = (value: string | undefined) => (value && Number(value) > 0 ? Number(value) : null);
+
+  app.get<{ Querystring: { month?: string; saved?: string; error?: string } }>('/admin/expenses', (req, reply) => {
+    const month = monthFrom(req.query.month);
+    send(reply, expensesScreen({
+      money: expenses.monthMoney(db, month),
+      list: expenses.expensesInMonth(db, month),
+      people: auth.listUsers(db).filter((u) => u.active),
+      suppliers: suppliers.listSuppliers(db).filter((s) => s.active),
+      openShift: shiftsLogic.currentShift(db),
+      today: businessDate(),
+      previousMonth: reports.shiftMonth(month, -1),
+      nextMonth: reports.shiftMonth(month, 1),
+      isCurrentMonth: month === reports.currentMonth(),
+    }, flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/expenses', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      const amount = parseAzn(req.body.amount);
+      expenses.addExpense(db, {
+        date: req.body.date ?? '', amount, category: req.body.category ?? '', note: req.body.note ?? '',
+        paidFrom: req.body.paid_from ?? '', personId: optionalId(req.body.person_id),
+      }, req.user?.id ?? null);
+      return `Expense ${azn(amount ?? 0)} added`;
+    });
+  });
+
+  /** Delete from the Expenses list or from a supplier's history — back to that page. */
+  app.post<IdParams>('/admin/expenses/:id/remove', (req, reply) => {
+    const back = req.headers.referer?.match(/\/admin\/suppliers\/\d+/)?.[0] ?? '/admin/expenses';
+    handleForm(reply, back, () => {
+      expenses.removeExpense(db, Number(req.params.id));
+      return 'Deleted';
+    });
+  });
+
+  // ── Suppliers ──
+  app.get<FlashQuery>('/admin/suppliers', (req, reply) => {
+    send(reply, suppliersScreen(suppliers.listSuppliers(db), flashFrom(req.query)));
+  });
+
+  app.get<IdParams & FlashQuery>('/admin/suppliers/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    send(reply, supplierScreen(suppliers.getSupplier(db, id), suppliers.supplierHistory(db, id), shiftsLogic.currentShift(db), businessDate(), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/suppliers', (req, reply) => {
+    handleForm(reply, '/admin/suppliers', () => {
+      suppliers.saveSupplier(db, null, { name: req.body.name ?? '', phone: req.body.phone ?? '', note: req.body.note ?? '', active: true });
+      return `${req.body.name?.trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/suppliers/${id}`, () => {
+      suppliers.saveSupplier(db, id, { name: req.body.name ?? '', phone: req.body.phone ?? '', note: req.body.note ?? '', active: isOn(req.body.active) });
+      return 'Supplier saved';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/goods', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/suppliers/${id}`, () => {
+      const amount = parseAzn(req.body.amount);
+      suppliers.addGoods(db, id, amount, req.body.note ?? '', req.body.date ?? '', req.user?.id ?? null);
+      return `We owe ${azn(amount ?? 0)} more`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/pay', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/suppliers/${id}`, () => {
+      const amount = parseAzn(req.body.amount);
+      suppliers.paySupplier(db, id, amount, req.body.paid_from ?? '', req.body.note ?? '', req.body.date ?? '', req.user?.id ?? null);
+      return `Payment ${azn(amount ?? 0)} recorded`;
+    });
+  });
+
+  app.post<IdParams>('/admin/suppliers/goods/:id/remove', (req, reply) => {
+    const back = req.headers.referer?.match(/\/admin\/suppliers\/\d+/)?.[0] ?? '/admin/suppliers';
+    handleForm(reply, back, () => {
+      suppliers.removeGoods(db, Number(req.params.id));
+      return 'Deleted';
     });
   });
 

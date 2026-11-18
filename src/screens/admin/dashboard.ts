@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: DASHBOARD  (address: /admin)
-//   Today's sales, order count, average order, cash/card,
-//   a 7-day chart, top sellers, low stock.
+//   Today's sales, order count, average order, cash and card,
+//   this month's money in / money out (expenses), a 7-day chart,
+//   busy hours, daily profit / loss, top sellers, low stock.
 //   Staff use is NOT here — it is not a sale.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -11,6 +12,9 @@ import type { SalesSummary, DaySales, TopProduct, DayByType, DayResult, HourSale
 import type { StockItem } from '../../logic/stock.ts';
 import type { Ingredient } from '../../logic/ingredients.ts';
 import { stockBadge } from './ingredients.ts';
+import { monthCards } from './expenses.ts';
+import { monthName } from './month.ts';
+import type { MonthMoney } from '../../logic/expenses.ts';
 
 interface DashboardData {
   today: SalesSummary;
@@ -24,11 +28,13 @@ interface DashboardData {
   hours: HourSales[];
   /** Period of the busy-hours chart, in days: 1 = today */
   hoursPeriod: 1 | 7 | 30;
+  /** This month (1st → today): money in vs money out */
+  month: MonthMoney;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod }: DashboardData): SafeHtml {
+export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod, month }: DashboardData): SafeHtml {
   const weekTotal = week.reduce((sum, d) => sum + d.revenue, 0);
 
   return adminPage({
@@ -39,9 +45,19 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     <div class="p-stats">
       ${statCard('Sales today', azn(today.revenue), `${today.orders} ${today.orders === 1 ? 'order' : 'orders'} · avg ${azn(today.average)}`)}
       ${statCard('Gross profit', azn(today.profit), profitNote(today))}
-      ${statCard('Cash · Card', `${azn(today.cash)}`, `Card ${azn(today.card)}`)}
+      ${statCard('Cash today', azn(today.cash), today.revenue ? `${Math.round((today.cash / today.revenue) * 100)}% of sales` : 'Paid in cash')}
+      ${statCard('Card today', azn(today.card), today.revenue ? `${Math.round((today.card / today.revenue) * 100)}% of sales` : 'Paid by card')}
       ${statCard('Open tables', String(openTables), openTables ? 'Not paid yet' : 'All tables free')}
     </div>
+
+    <section class="p-section">
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>This month · ${monthName(month.month)}</h2>
+        <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/expenses">Expenses ›</a>
+      </div>
+      ${monthCards(month)}
+      <p class="t-footnote t-secondary" style="margin:0">From the 1st of the month. Money in = paid sales. Money out = every expense written down: POS cash out, rent, bills, salaries, supplier payments.</p>
+    </section>
 
     <section class="p-section">
       <h2>Today by type</h2>
