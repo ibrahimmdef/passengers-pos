@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // REPORTS: staff use, daily sales, dashboard numbers
 //
-// KEY RULE: revenue, sales and profit come ONLY from orders with status = 'paid'.
-// status = 'staff' never counts towards any money figure —
-// it only reduces stock and shows up in the "Staff use" report below.
+// KEY RULE: revenue, sales and gross profit come ONLY from orders with status = 'paid'.
+// status = 'staff' is never a sale. It reduces stock, shows up in the "Staff use"
+// report, and (only in the monthly report) its cost is counted as a loss in net profit.
 // ─────────────────────────────────────────────────────────────
 import { type Db, one, all } from '../database/db.ts';
 import { businessDate } from './money.ts';
@@ -227,12 +227,12 @@ export interface DayResult {
   cost: Qepik;
   /** revenue − cost */
   grossProfit: Qepik;
-  /** Value of spoiled / thrown away goods that day */
+  /** Value of spoiled / thrown away goods that day (counted only in the monthly report) */
   waste: Qepik;
-  /** grossProfit − waste. Below 0 = a loss for the day */
-  result: Qepik;
-  /** Staff use at cost — shown for reference, NOT in the result */
+  /** Staff use at cost (what staff drank / ate) — never a sale, but it lowers the profit */
   staffCost: Qepik;
+  /** Profit of the day: grossProfit − staffCost. Below 0 = a loss */
+  result: Qepik;
 }
 
 /** Profit or loss per day for the last N days, newest first. */
@@ -263,7 +263,7 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
     const revenue = s?.revenue ?? 0;
     const cost = s?.cost ?? 0;
     const w = waste.get(date) ?? 0;
-    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, result: revenue - cost - w, staffCost: staff.get(date) ?? 0 });
+    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, result: revenue - cost - (staff.get(date) ?? 0), staffCost: staff.get(date) ?? 0 });
   }
   return out;
 }
@@ -308,9 +308,18 @@ export interface MonthReport {
   totals: { revenue: Qepik; cost: Qepik; grossProfit: Qepik; waste: Qepik; result: Qepik; staffCost: Qepik };
   orders: number;
   average: Qepik;
-  /** Stock counts: value counted less than the system had (lost) and more (extra). Shown for reference, not in the result. */
+  /** Stock counts: value counted less than the system had (lost) and more (extra). */
   countLost: Qepik;
   countExtra: Qepik;
+  /** Goods that left without a sale: staff use at cost + waste + count difference (lost − extra) */
+  losses: { waste: Qepik; count: Qepik; staff: Qepik; total: Qepik };
+  /** grossProfit − losses.total */
+  goodsProfit: Qepik;
+  /** Expenses of the month except supplier payments (goods are already in cost of goods). */
+  runningCosts: { category: string; total: Qepik }[];
+  runningTotal: Qepik;
+  /** goodsProfit − runningTotal: what the café really earned this month */
+  netProfit: Qepik;
   top: TopProduct[];
 }
 
@@ -333,11 +342,28 @@ export function monthReport(db: Db, month: string): MonthReport {
       UNION ALL
       SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
     ) WHERE substr(created_at, 1, 10) BETWEEN ? AND ?`, from, to)!;
+  // Supplier payments are left out: what we bought becomes cost only when it is sold, wasted or lost.
+  const runningCosts = all<{ category: string; total: number }>(db, `
+    SELECT category, sum(amount) AS total FROM expenses
+    WHERE category <> 'suppliers' AND date BETWEEN ? AND ? GROUP BY category ORDER BY total DESC`, from, lastDay);
+  const runningTotal = runningCosts.reduce((sum, c) => sum + c.total, 0);
+  const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, total: 0 };
+  losses.total = losses.waste + losses.count + losses.staff;
+  const goodsProfit = totals.grossProfit - losses.total;
   return {
     month, from, to, days, totals, orders,
     average: orders ? Math.round(totals.revenue / orders) : 0,
     countLost: counts.lost,
     countExtra: counts.extra,
+    losses, goodsProfit, runningCosts, runningTotal,
+    netProfit: goodsProfit - runningTotal,
     top: topProductsBetween(db, from, to),
   };
+}
+
+/** What the goods in stock are worth now (at average cost). Below-zero stock counts as 0. */
+export function stockValue(db: Db): Qepik {
+  const ing = one<{ v: number }>(db, 'SELECT coalesce(sum(max(stock_qty, 0) * cost_per_1000), 0) AS v FROM ingredients')!.v;
+  const prod = one<{ v: number }>(db, 'SELECT coalesce(sum(max(stock_qty, 0) * unit_cost), 0) AS v FROM products WHERE track_stock = 1')!.v;
+  return Math.round(ing / 1000) + prod;
 }

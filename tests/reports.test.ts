@@ -8,7 +8,7 @@ import { run } from '../src/database/db.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as ing from '../src/logic/ingredients.ts';
 import * as stock from '../src/logic/stock.ts';
-import { salesByType, dailyResults } from '../src/logic/reports.ts';
+import { salesByType, dailyResults, monthReport, currentMonth } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 
 /** Latte 5.80 costs 1.00 (100 g "mix" at 10.00/kg). Cake 8.00 costs 2.50. */
@@ -43,7 +43,7 @@ test('sales are split into floor and takeaway; staff is counted apart', () => {
   assert.deepEqual(t.staff, { orders: 1, items: 1, menuValue: 580, cost: 100 });
 });
 
-test('waste is valued at the current cost and lowers the day result', () => {
+test('waste is valued at the current cost and lowers the month, not the day', () => {
   const { db, latte, cake, floor, mix } = setup();
   orders.addItem(db, floor, latte);
   orders.pay(db, floor, { method: 'cash', received: null }); // +5.80, cost 1.00
@@ -55,23 +55,30 @@ test('waste is valued at the current cost and lowers the day result', () => {
   assert.equal(today.cost, 100);
   assert.equal(today.grossProfit, 480);
   assert.equal(today.waste, 450);
-  assert.equal(today.result, 30);
+  assert.equal(today.result, 480);
+  const month = monthReport(db, currentMonth());
+  assert.equal(month.losses.waste, 450);
+  assert.equal(month.goodsProfit, 30);
 });
 
-test('a day with more waste than profit is a loss', () => {
+test('a month with more waste than profit is a loss', () => {
   const { db, cake } = setup();
   stock.moveStock(db, cake, 'waste', 4, 'Expired'); // 10.00 lost, no sales
-  const today = dailyResults(db, businessDate(), 7)[0]!;
-  assert.equal(today.result, -1000);
+  assert.equal(monthReport(db, currentMonth()).netProfit, -1000);
 });
 
-test('staff cost is listed but never changes the result', () => {
+test('staff use is never a sale, but its cost lowers the profit', () => {
   const { db, latte, staff } = setup();
   orders.addItem(db, staff, latte);
   orders.closeStaff(db, staff);
   const today = dailyResults(db, businessDate(), 7)[0]!;
+  assert.equal(today.revenue, 0);
   assert.equal(today.staffCost, 100);
-  assert.equal(today.result, 0);
+  assert.equal(today.result, -100);
+  const month = monthReport(db, currentMonth());
+  assert.equal(month.totals.revenue, 0);
+  assert.equal(month.losses.staff, 100);
+  assert.equal(month.netProfit, -100);
 });
 
 test('seven days are returned, newest first, with empty days as zero', () => {

@@ -3,7 +3,7 @@
 //   Today's sales, order count, average order, cash and card,
 //   this month's money in / money out (expenses), a 7-day chart,
 //   busy hours, daily profit / loss, top sellers, low stock.
-//   Staff use is NOT here — it is not a sale.
+//   Staff use is never a sale; its cost lowers the daily profit.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
@@ -40,7 +40,7 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
   return adminPage({
     title: 'Dashboard',
     section: 'dashboard',
-    subtitle: 'Paid orders only. Staff use is not included in sales or profit.',
+    subtitle: 'Sales are paid orders only. Staff use is not a sale, but its cost lowers the profit.',
     body: html`
     <div class="p-stats">
       ${statCard('Sales today', azn(today.revenue), `${today.orders} ${today.orders === 1 ? 'order' : 'orders'} · avg ${azn(today.average)}`)}
@@ -71,6 +71,7 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
       </div>
     </section>
 
+    <div class="p-cols">
     <section class="p-section">
       <h2>Last 7 days · <span class="num">${azn(weekTotal)}</span></h2>
       ${weekChart(week)}
@@ -86,11 +87,12 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
       </div>
       ${hoursChart(hours, hoursPeriod)}
     </section>
+    </div>
 
     <section class="p-section">
-      <h2>Profit &amp; loss</h2>
+      <h2>Profit by day</h2>
       ${resultsTable(results)}
-      <p class="t-footnote t-secondary" style="margin:0">Profit / loss = sales − cost of goods − waste. Green is profit, red is a loss. Staff use is shown at cost for reference and is not part of it.</p>
+      <p class="t-footnote t-secondary" style="margin:0">Profit = sales − cost of goods − what staff used (at cost). Waste, stock counts and expenses are in the <a class="p-link" href="/admin/month">Monthly report</a>.</p>
     </section>
 
     <div class="p-two-col">
@@ -155,13 +157,13 @@ function staffCard(staff: DayByType['staff']): SafeHtml {
   </div>`;
 }
 
-/** Profit / loss per day: green when positive, red (loss) when below zero. Also used by the monthly report. */
+/** Profit per day: sales − cost of goods − staff use. Green is profit, red a loss. Also used by the monthly report. */
 export function resultsTable(days: DayResult[], totalLabel = '7 days', today = days[0]?.date): SafeHtml {
   const money = (q: number) => (q ? azn(q) : '—');
+  const minus = (q: number) => (q ? html`<span class="p-delta--minus">−${azn(q)}</span>` : html`<span class="t-secondary">—</span>`);
   const total = days.reduce((t, d) => ({
-    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit,
-    waste: t.waste + d.waste, result: t.result + d.result, staffCost: t.staffCost + d.staffCost,
-  }), { revenue: 0, cost: 0, grossProfit: 0, waste: 0, result: 0, staffCost: 0 });
+    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, staffCost: t.staffCost + d.staffCost, result: t.result + d.result,
+  }), { revenue: 0, cost: 0, staffCost: 0, result: 0 });
   const resultCell = (q: number, hasActivity: boolean) => !hasActivity
     ? html`<span class="t-secondary">—</span>`
     : q < 0
@@ -172,31 +174,26 @@ export function resultsTable(days: DayResult[], totalLabel = '7 days', today = d
   <div class="p-table-wrap">
     <table class="p-table p-table--compact">
       <thead><tr>
-        <th>Day</th><th class="r">Sales</th><th class="r">Cost</th><th class="r">Gross profit</th>
-        <th class="r">Waste</th><th class="r">Profit / loss</th><th class="r">Staff</th>
+        <th>Day</th><th class="r">Sales</th><th class="r">Cost of goods</th><th class="r">Staff use</th><th class="r">Profit</th>
       </tr></thead>
       <tbody>
         ${days.map((d) => {
-          const active = d.revenue !== 0 || d.waste !== 0;
+          const active = d.revenue !== 0 || d.staffCost !== 0;
           return html`
         <tr class="${active ? '' : 'is-muted'}">
           <td class="t-headline">${d.date === today ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></td>
           <td class="r">${money(d.revenue)}</td>
           <td class="r t-secondary">${money(d.cost)}</td>
-          <td class="r">${money(d.grossProfit)}</td>
-          <td class="r ${d.waste ? 'p-delta--minus' : 't-secondary'}">${d.waste ? `−${azn(d.waste)}` : '—'}</td>
+          <td class="r">${minus(d.staffCost)}</td>
           <td class="r">${resultCell(d.result, active)}</td>
-          <td class="r t-secondary">${money(d.staffCost)}</td>
         </tr>`;
         })}
         <tr class="p-table__total">
           <td class="t-headline">${totalLabel}</td>
           <td class="r t-headline">${azn(total.revenue)}</td>
           <td class="r">${azn(total.cost)}</td>
-          <td class="r t-headline">${azn(total.grossProfit)}</td>
-          <td class="r ${total.waste ? 'p-delta--minus' : ''}">${total.waste ? `−${azn(total.waste)}` : '—'}</td>
-          <td class="r">${resultCell(total.result, total.revenue !== 0 || total.waste !== 0)}</td>
-          <td class="r">${azn(total.staffCost)}</td>
+          <td class="r">${minus(total.staffCost)}</td>
+          <td class="r">${resultCell(total.result, total.revenue !== 0 || total.staffCost !== 0)}</td>
         </tr>
       </tbody>
     </table>

@@ -388,6 +388,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const month = monthFrom(req.query.month);
     send(reply, monthReportScreen({
       report: reports.monthReport(db, month),
+      stockValue: reports.stockValue(db),
       money: expenses.monthMoney(db, month),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),

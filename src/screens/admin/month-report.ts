@@ -1,16 +1,22 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: MONTHLY REPORT  (address: /admin/month?month=2026-11)
 //
-//   • Money: in (paid sales) / out (expenses) / left / owed to suppliers
-//   • Profit / loss of the month: sales − cost of goods − waste
-//   • Every day of the month in a table, best sellers, expenses by category
+//   • Top: sales, gross profit, losses, running costs and NET PROFIT
+//   • Losses in one row: staff use, waste, stock counts (at cost)
+//   • Profit & loss step by step:
+//       sales − cost of goods = gross profit
+//       − staff use − waste − count difference = profit from goods
+//       − running costs (rent, salaries, bills … not supplier payments) = net profit
+//   • Money: cash that came in and went out (supplier payments are here,
+//     not in profit — bought goods become cost only when sold, wasted or lost)
+//   • Every day of the month (profit only) and best sellers
 // Use ‹ › to see earlier months.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { MonthReport } from '../../logic/reports.ts';
-import type { MonthMoney } from '../../logic/expenses.ts';
+import { categoryLabel, type MonthMoney } from '../../logic/expenses.ts';
 import { monthName, monthSwitcher } from './month.ts';
 import { monthCards } from './expenses.ts';
 import { resultsTable } from './dashboard.ts';
@@ -18,73 +24,119 @@ import { resultsTable } from './dashboard.ts';
 interface MonthReportData {
   report: MonthReport;
   money: MonthMoney;
+  /** What the goods in stock are worth now */
+  stockValue: number;
   previousMonth: string;
   nextMonth: string;
   isCurrentMonth: boolean;
   today: string;
 }
 
+/** A take-away amount: "−12.50 ₼", a gain "+3.00 ₼", nothing "—" */
+const less = (q: number) => (q > 0 ? `−${azn(q)}` : q < 0 ? `+${azn(-q)}` : '—');
+/** Profit in green, loss in red: "120.00 ₼" / "−40.00 ₼" */
+const signed = (q: number) => html`<span class="${q < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${q < 0 ? '−' : ''}${azn(Math.abs(q))}</span>`;
+const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
+
 export function monthReportScreen(d: MonthReportData): SafeHtml {
   const { report: r, money } = d;
   const t = r.totals;
-  const margin = t.revenue ? `${Math.round((t.grossProfit / t.revenue) * 100)}% margin` : 'Sales minus cost of goods';
 
   return adminPage({
     title: 'Monthly report',
     section: 'month',
-    subtitle: `${monthName(r.month)}${d.isCurrentMonth ? ' · so far' : ''} · Paid orders only. Staff use is not a sale.`,
+    subtitle: `${monthName(r.month)}${d.isCurrentMonth ? ' · so far' : ''} · Sales are paid orders only. Staff use is not a sale, but its cost is a loss.`,
     actions: monthSwitcher('/admin/month', { month: r.month, ...d }),
     body: html`
-    <section class="p-section">
-      <h2>Money</h2>
-      ${monthCards(money)}
-      ${money.byCategory.length ? html`
-      <div class="p-choices">
-        ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
-      </div>` : ''}
-    </section>
-
-    <section class="p-section">
-      <h2>Profit &amp; loss</h2>
-      <div class="p-stats">
-        ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
-        ${statCard('Gross profit', azn(t.grossProfit), `${margin} · cost ${azn(t.cost)}`)}
-        ${statCard('Waste', t.waste ? `−${azn(t.waste)}` : azn(0), 'Spoiled goods')}
-        <div class="p-stat">
-          <span class="t-footnote t-secondary">Profit / loss</span>
-          <span class="p-stat__value num ${t.result < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${t.result < 0 ? '−' : ''}${azn(Math.abs(t.result))}</span>
-          <span class="t-footnote t-secondary">Sales − cost − waste</span>
-        </div>
+    <div class="p-stats p-stats--5">
+      ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
+      ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
+      ${statCard('Losses', less(r.losses.total), 'Staff use, waste, counts')}
+      ${statCard('Running costs', less(r.runningTotal), 'Rent, salaries, bills …')}
+      <div class="p-stat p-stat--hero">
+        <span class="t-footnote t-secondary">Net profit</span>
+        <span class="p-stat__value num">${signed(r.netProfit)}</span>
+        <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
       </div>
-      <p class="t-footnote t-secondary" style="margin:0">
-        Staff use at cost: ${azn(t.staffCost)} (not in profit).
-        Stock counts: lost ${azn(r.countLost)}, extra ${azn(r.countExtra)} (shown for reference, not in profit).
-        Expenses are in “Money” above, not here.
-      </p>
-    </section>
+    </div>
 
     <section class="p-section">
-      <h2>Day by day</h2>
-      ${r.days.length === 0
-        ? emptyState('No days yet', 'This month has not started.')
-        : resultsTable(r.days, monthName(r.month), d.today)}
+      <h2>Losses · <span class="num">${less(r.losses.total)}</span></h2>
+      <div class="p-stats">
+        <div class="p-stat p-stat--staff">
+          <span class="t-footnote t-secondary">Staff use · at cost</span>
+          <span class="p-stat__value num">${less(r.losses.staff)}</span>
+          <span class="t-footnote t-secondary"><a class="p-link" href="/admin/staff?month=${r.month}">Who used what ›</a></span>
+        </div>
+        ${statCard('Waste', less(r.losses.waste), 'Spoiled or thrown away')}
+        ${statCard('Stock counts', less(r.losses.count), `lost ${azn(r.countLost)} · extra ${azn(r.countExtra)}`)}
+      </div>
     </section>
 
-    <section class="p-section">
-      <h2>Best sellers</h2>
-      ${r.top.length === 0
-        ? emptyState('No sales this month', 'Paid orders will show up here.')
-        : html`
-      <ul class="p-list">
-        ${r.top.map((p) => html`
-        <li class="p-row">
-          <div class="p-row__main">
-            <span class="t-headline">${p.name}</span>
-            <span class="t-footnote t-secondary num">${p.qty} sold · profit ${azn(p.profit)}</span>
-          </div>
-          <span class="p-row__end num">${azn(p.revenue)}</span>
-        </li>`)}
-      </ul>`}
-    </section>`,
+    <div class="p-cols">
+      <section class="p-section">
+        <h2>Profit &amp; loss</h2>
+        <div class="p-table-wrap">
+          <table class="p-table p-table--compact p-pl">
+            <tbody>
+              <tr><td>Sales</td><td class="r">${azn(t.revenue)}</td></tr>
+              <tr><td class="t-secondary">Cost of goods sold</td><td class="r t-secondary">${less(t.cost)}</td></tr>
+              <tr class="p-pl__sum"><td>Gross profit <span class="t-footnote t-secondary">${pct(t.grossProfit, t.revenue)} margin</span></td><td class="r">${azn(t.grossProfit)}</td></tr>
+              <tr><td class="t-secondary">Staff use (at cost)</td><td class="r t-secondary">${less(r.losses.staff)}</td></tr>
+              <tr><td class="t-secondary">Waste</td><td class="r t-secondary">${less(r.losses.waste)}</td></tr>
+              <tr><td class="t-secondary">Stock counts (lost − extra)</td><td class="r t-secondary">${less(r.losses.count)}</td></tr>
+              <tr class="p-pl__sum"><td>Profit from goods</td><td class="r">${signed(r.goodsProfit)}</td></tr>
+              ${r.runningCosts.length === 0
+                ? html`<tr><td class="t-secondary">Running costs</td><td class="r t-secondary">—</td></tr>`
+                : r.runningCosts.map((c) => html`<tr><td class="t-secondary">${categoryLabel(c.category)}</td><td class="r t-secondary">${less(c.total)}</td></tr>`)}
+              <tr class="p-table__total p-pl__net"><td>Net profit</td><td class="r">${signed(r.netProfit)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="t-footnote t-secondary" style="margin:0">Supplier payments are not here: goods you buy go into stock and become cost when they are sold, wasted, used by staff or lost.</p>
+      </section>
+
+      <section class="p-section">
+        <h2>Money</h2>
+        ${monthCards(money)}
+        <ul class="p-list">
+          <li class="p-row">
+            <div class="p-row__main"><span class="t-headline">Goods in stock now</span><span class="t-footnote t-secondary">Ingredients and counted items, at average cost</span></div>
+            <span class="p-row__end num">${azn(d.stockValue)}</span>
+          </li>
+        </ul>
+        ${money.byCategory.length ? html`
+        <div class="p-choices">
+          ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
+        </div>` : ''}
+        <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
+      </section>
+    </div>
+
+    <div class="p-cols">
+      <section class="p-section">
+        <h2>Day by day</h2>
+        ${r.days.length === 0
+          ? emptyState('No days yet', 'This month has not started.')
+          : resultsTable(r.days, monthName(r.month), d.today)}
+      </section>
+
+      <section class="p-section">
+        <h2>Best sellers</h2>
+        ${r.top.length === 0
+          ? emptyState('No sales this month', 'Paid orders will show up here.')
+          : html`
+        <ul class="p-list">
+          ${r.top.map((p) => html`
+          <li class="p-row">
+            <div class="p-row__main">
+              <span class="t-headline">${p.name}</span>
+              <span class="t-footnote t-secondary num">${p.qty} sold · profit ${azn(p.profit)}</span>
+            </div>
+            <span class="p-row__end num">${azn(p.revenue)}</span>
+          </li>`)}
+        </ul>`}
+      </section>
+    </div>`,
   });
 }

@@ -38,7 +38,7 @@ src/
 │   ├── costs.ts         Maya dəyəri: bir porsiya neçəyə başa gəlir, orta alış qiyməti
 │   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
 │   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
-│   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
+│   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff, aylıq xalis mənfəət, anbar dəyəri
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
 │   ├── expenses.ts      Xərclər: kassadan "Cash out", ERP xərcləri, ayın gəliri / xərci
@@ -64,7 +64,7 @@ src/
 │       ├── expenses.ts  Xərclər: ayın siyahısı, "New expense"
 │       ├── suppliers.ts Tədarikçilər: mal qəbulu, ödəniş, borc
 │       ├── month.ts     Ay adı və ‹ ay › keçidi
-│       ├── month-report.ts Aylıq hesabat: gələn/gedən pul, ayın mənfəət/zərəri, gün-gün
+│       ├── month-report.ts Aylıq hesabat: xalis mənfəət, itkilər, mənfəət/zərər, pul, gün-gün
 │       ├── sales.ts     Günün çekləri
 │       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
 │       ├── ingredients.ts Xammal, qalıqlar və tarixçə
@@ -123,7 +123,8 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Delivery** (mal gəldi): yalnız həmin tədarikçinin malları çıxır — neçə kg / L / ədəd gəldi və cəmi qiyməti. Stok artır, orta maya dəyəri özü yenilənir, borc artır. **Paid now** ilə dərhal ödənən hissə (Cash / Bank) xərc olur. Səhv qəbul silinəndə stok geri götürülür.
 - **Payment**: sonra ödəyəndə (məs. 150 ₼ borcdan 100 ₼) — borc 50 ₼ qalır, ödəniş xərc olur (Suppliers), Cash və ya Bank.
 - Xammal və Counted items səhifəsində artıq yalnız **Counted** (sayım) və **Waste** var; mal qəbulu tədarikçi üzərindən gedir. Sayımda fərq pulla göstərilir: **Lost** (az çıxdı) / **Extra** (çox çıxdı).
-- **ERP → Monthly report**: istənilən ay (‹ ›): gələn/gedən pul, ayın satışı, maya dəyəri, waste, mənfəət/zərər, gün-gün cədvəl, ən çox satılanlar, sayım itkiləri.
+- **ERP → Monthly report**: istənilən ay (‹ ›). Yuxarıda: satış, ümumi mənfəət (marja), itkilər, sabit xərclər və **xalis mənfəət**. İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Mənfəət/zərər addım-addım: satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − sabit xərclər (kirayə, maaş, kommunal, Cash out alış-veriş… tədarikçi ödənişi YOX) = xalis mənfəət. Yanında pul (nağd baxış): gələn/gedən/qalan, borc, anbardakı malın dəyəri. Altda gün-gün mənfəət və ən çox satılanlar.
+- **Tədarikçidən alınan mal mənfəətə necə düşür**: alınan mal əvvəl anbara girir (pul hələ itməyib, mal şəklində durur). Mənfəətə yalnız satılanda (maya dəyəri), xarab olanda (waste), staff istifadə edəndə və ya sayımda əskik çıxanda düşür. Ona görə tədarikçi ödənişi xalis mənfəətdə yoxdur — yoxsa eyni mal iki dəfə çıxılardı. "Left this month" (qalan pul) isə mənfəət deyil: onun bir hissəsi anbardakı maldır və ya borcdur.
 - Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 
 ## Printer
@@ -141,14 +142,14 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 
 - **Pul qəpiklə saxlanılır**: 4.50 ₼ bazada `450` kimi yazılır. Səhv yuvarlaqlaşdırma olmur.
 - **Hər masada bir açıq sifariş.** Sifariş masada qalır, ödənəndə bağlanır.
-- **Staff masası** ödənilmir, satışa və mənfəətə heç vaxt yazılmır — yalnız stokdan düşür. Aylıq hesabat: ERP → Staff use.
+- **Staff masası** ödənilmir, heç vaxt satış (gəlir) sayılmır, stokdan düşür. Amma maya dəyəri mənfəəti azaldır: gündəlik mənfəətdən və ayın xalis mənfəətindən çıxılır. Kim nə istifadə edib: ERP → Staff use.
 - **Stok yalnız hərəkətlə dəyişir**: satış, staff, mal gəldi, xarab oldu, sayım — hər biri tarixçədə yazılır.
 - **İki növ stok var**:
   - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.
   - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
 - **Dashboard → Busy hours**: saatlara görə satış (bu gün / 7 gün / 30 gün), ən sıx saat.
-- **Mənfəət / zərər (Dashboard)**: gün üzrə satış − maya dəyəri − xarab olan mal (waste) = yekun. Mənfi olsa "Loss" qırmızı göstərilir. Satış növə görə ayrılır: Floor, Takeaway; Staff ayrıca (mənfəətə daxil deyil).
-- **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın xərci ayrıca göstərilir, mənfəətə daxil deyil.
+- **Gündəlik mənfəət (Dashboard, aylıq hesabatda gün-gün)**: satış − maya dəyəri − staff istifadəsi = mənfəət. Mənfi olsa "Loss" qırmızı göstərilir. Waste və sayım gündəlikdə yoxdur, yalnız aylıq hesabatdadır. Satış növə görə ayrılır: Floor, Takeaway; Staff ayrıca.
+- **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Ümumi mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın maya dəyəri bundan sonra itki kimi çıxılır.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**

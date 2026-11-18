@@ -84,6 +84,10 @@ test('expenses never change the daily profit / loss', () => {
   expenses.addExpense(db, { date: businessDate(), amount: 150000, category: 'rent', note: '', paidFrom: 'bank' }, user);
   expenses.cashOut(db, user, 800, 'supplies', 'Milk');
   assert.equal(dailyResults(db, businessDate(), 1)[0]!.result, before);
+  // The month's net profit takes running costs (rent, cash out shopping) but not supplier payments
+  const r = monthReport(db, currentMonth());
+  assert.equal(r.runningTotal, 150800);
+  assert.equal(r.netProfit, r.goodsProfit - 150800);
 });
 
 test('suppliers: a delivery offers their items, raises stock and cost, and what we owe; payments lower it', () => {
@@ -149,6 +153,8 @@ test('counting less than in stock shows the lost value; the monthly report adds 
   assert.equal(r.totals.revenue, 580);
   assert.equal(r.orders, 1);
   assert.equal(r.countLost, 600);
+  assert.equal(r.losses.count, 600);
+  assert.equal(r.goodsProfit, r.totals.grossProfit - 600);
   assert.equal(r.days.length, Number(businessDate().slice(8, 10)));
   assert.equal(r.days[0]!.date, businessDate());
   void user;
