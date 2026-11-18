@@ -1,0 +1,140 @@
+// ─────────────────────────────────────────────────────────────
+// ERP SCREEN: INGREDIENTS  (address: /admin/ingredients)
+//   Beans, milk, cups ... with their stock in g / ml / pcs.
+//   Each row: Received · Waste · Counted. New ingredient form, history below.
+//   Edit form: /admin/ingredients/:id
+// ─────────────────────────────────────────────────────────────
+import { html, type SafeHtml } from '../html.ts';
+import { adminPage, emptyState, type Flash } from './layout.ts';
+import { orderNo } from '../../logic/money.ts';
+import { formatQty, UNITS } from '../../logic/units.ts';
+import type { Ingredient, IngredientWithUse, IngredientMove } from '../../logic/ingredients.ts';
+
+const REASON_LABEL: Record<IngredientMove['reason'], string> = {
+  sale: 'Sale', staff: 'Staff use', purchase: 'Received', waste: 'Waste', adjust: 'Count',
+};
+
+/** Red when below 0, orange at or below the low level, plain otherwise. */
+export function stockBadge(i: Ingredient): SafeHtml {
+  const text = formatQty(i.stock_qty, i.unit);
+  if (i.stock_qty < 0) return html`<span class="p-badge p-badge--danger" title="Below zero — count it">${text}</span>`;
+  if (i.stock_qty <= i.low_level) return html`<span class="p-badge p-badge--wait">${text}</span>`;
+  return html`${text}`;
+}
+
+/** "In 11 recipes · low at 1 kg" */
+function usageNote(i: IngredientWithUse): string {
+  const used = i.used_in ? `In ${i.used_in} ${i.used_in === 1 ? 'recipe' : 'recipes'}` : 'Not in any recipe';
+  return i.low_level ? `${used} · low at ${formatQty(i.low_level, i.unit)}` : used;
+}
+
+export function ingredientsScreen(items: IngredientWithUse[], history: IngredientMove[], flash: Flash | null): SafeHtml {
+  const needsCount = items.filter((i) => i.active && i.stock_qty < 0).length;
+
+  return adminPage({
+    title: 'Ingredients',
+    section: 'ingredients',
+    subtitle: 'Used by recipes. Every sale and staff use takes them from stock automatically.',
+    flash,
+    body: html`
+    ${needsCount ? html`
+    <p class="p-alert">${needsCount} ${needsCount === 1 ? 'ingredient is' : 'ingredients are'} below zero. Count ${needsCount === 1 ? 'it' : 'them'} and use “Counted” to fix the number.</p>` : ''}
+
+    ${items.length === 0
+      ? emptyState('No ingredients yet', 'Add coffee beans, milk, cups and so on below. Then add them to recipes on the Products page.')
+      : html`
+    <div class="p-table-wrap">
+      <table class="p-table">
+        <thead><tr><th>Ingredient</th><th class="r">In stock</th><th>Change stock</th></tr></thead>
+        <tbody>
+          ${items.map((i) => html`
+          <tr class="${i.active ? '' : 'is-muted'}">
+            <td>
+              <a class="t-headline p-link" href="/admin/ingredients/${i.id}">${i.name}</a>${i.active ? '' : html` <span class="p-badge">Hidden</span>`}
+              <div class="t-footnote t-secondary">${usageNote(i)}</div>
+            </td>
+            <td class="r p-nowrap">${stockBadge(i)}</td>
+            <td>
+              <form class="p-inline" method="post" action="/admin/ingredients/${i.id}/stock">
+                <select class="p-select p-input--sm" name="action" aria-label="What happened">
+                  <option value="receive">Received</option>
+                  <option value="waste">Waste</option>
+                  <option value="count">Counted</option>
+                </select>
+                <input class="p-input p-input--sm num p-qty" name="qty" inputmode="numeric" placeholder="${i.unit}" aria-label="Quantity in ${i.unit}" required>
+                <input class="p-input p-input--sm" name="note" placeholder="Note" aria-label="Note">
+                <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
+              </form>
+            </td>
+          </tr>`)}
+        </tbody>
+      </table>
+    </div>
+    <p class="t-footnote t-secondary">Quantities are in the ingredient’s unit: grams, millilitres or pieces. 1 kg = 1000 g, 1 L = 1000 ml.</p>`}
+
+    <section class="p-section">
+      <h2>New ingredient</h2>
+      <form class="p-form p-inline" method="post" action="/admin/ingredients" style="max-width:none">
+        <input class="p-input" name="name" placeholder="Name, e.g. Coffee beans" aria-label="Ingredient name" required>
+        <select class="p-select" name="unit" aria-label="Unit" style="flex:none;width:180px">
+          ${UNITS.map((u) => html`<option value="${u.id}">${u.label}</option>`)}
+        </select>
+        <input class="p-input num" name="low_level" inputmode="numeric" placeholder="Low at (optional)" aria-label="Low level" style="flex:none;width:170px">
+        <button class="p-btn p-btn--filled">Add ingredient</button>
+      </form>
+    </section>
+
+    <section class="p-section">
+      <h2>History</h2>
+      ${history.length === 0
+        ? emptyState('No ingredient changes yet', 'Every sale, staff use and manual change will be listed here.')
+        : html`
+      <div class="p-table-wrap">
+        <table class="p-table">
+          <thead><tr><th>When</th><th>Ingredient</th><th>Reason</th><th class="r">Change</th><th>Note</th></tr></thead>
+          <tbody>
+            ${history.map((m) => html`
+            <tr>
+              <td class="t-secondary num">${m.created_at.slice(5, 16).replace('-', '.')}</td>
+              <td>${m.ingredient}</td>
+              <td>${REASON_LABEL[m.reason]}${m.order_day_no ? html` <span class="t-secondary num">${orderNo(m.order_day_no)}</span>` : ''}</td>
+              <td class="r ${m.qty_delta > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${m.qty_delta > 0 ? '+' : ''}${formatQty(m.qty_delta, m.unit)}</td>
+              <td class="t-secondary">${m.note ?? ''}</td>
+            </tr>`)}
+          </tbody>
+        </table>
+      </div>`}
+    </section>`,
+  });
+}
+
+/** Edit an ingredient: name, low level, shown/hidden. The unit can't change (stock is stored in it). */
+export function ingredientFormScreen(i: Ingredient, flash: Flash | null): SafeHtml {
+  return adminPage({
+    title: i.name,
+    section: 'ingredients',
+    subtitle: `In stock: ${formatQty(i.stock_qty, i.unit)}. Unit: ${i.unit} (can’t be changed).`,
+    actions: html`<a class="p-btn p-btn--plain" href="/admin/ingredients">‹ All ingredients</a>`,
+    flash,
+    body: html`
+    <form class="p-form" method="post" action="/admin/ingredients/${i.id}">
+      <div class="p-field">
+        <label for="name">Name</label>
+        <input class="p-input" id="name" name="name" value="${i.name}" required>
+      </div>
+      <div class="p-field">
+        <label for="low_level">Show “Low” at (${i.unit})</label>
+        <input class="p-input num" id="low_level" name="low_level" value="${i.low_level}" inputmode="numeric">
+        <span class="p-field__hint">When stock drops to this number, it shows on the Dashboard.</span>
+      </div>
+      <label class="p-check">
+        <span><span class="t-body">In use</span><br><span class="p-field__hint">Turn off for ingredients you no longer buy.</span></span>
+        <input class="p-switch" type="checkbox" name="active" ${i.active ? 'checked' : ''}>
+      </label>
+      <div class="p-form__actions">
+        <a class="p-btn p-btn--plain" href="/admin/ingredients">Cancel</a>
+        <button class="p-btn p-btn--filled">Save changes</button>
+      </div>
+    </form>`,
+  });
+}

@@ -9,18 +9,21 @@ import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { SalesSummary, DaySales, TopProduct } from '../../logic/reports.ts';
 import type { StockItem } from '../../logic/stock.ts';
+import type { Ingredient } from '../../logic/ingredients.ts';
+import { stockBadge } from './ingredients.ts';
 
 interface DashboardData {
   today: SalesSummary;
   week: DaySales[];
   top: TopProduct[];
   lowStock: StockItem[];
+  lowIngredients: Ingredient[];
   openTables: number;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function dashboardScreen({ today, week, top, lowStock, openTables }: DashboardData): SafeHtml {
+export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables }: DashboardData): SafeHtml {
   const weekTotal = week.reduce((sum, d) => sum + d.revenue, 0);
 
   return adminPage({
@@ -58,17 +61,25 @@ export function dashboardScreen({ today, week, top, lowStock, openTables }: Dash
 
       <section class="p-section">
         <h2>Low stock</h2>
-        ${lowStock.length === 0
-          ? emptyState('Stock is fine', 'Counted products with 3 or fewer left show up here.')
+        ${lowStock.length === 0 && lowIngredients.length === 0
+          ? emptyState('Stock is fine', 'Ingredients and counted items that run low show up here.')
           : html`
         <ul class="p-list">
+          ${lowIngredients.map((i) => html`
+          <li class="p-row">
+            <div class="p-row__main"><span class="t-headline">${i.name}</span><span class="t-footnote t-secondary">Ingredient</span></div>
+            ${stockBadge(i)}
+          </li>`)}
           ${lowStock.map((p) => html`
           <li class="p-row">
             <div class="p-row__main"><span class="t-headline">${p.name}</span><span class="t-footnote t-secondary">${p.category}</span></div>
             <span class="p-badge ${p.stock_qty <= 0 ? 'p-badge--danger' : 'p-badge--wait'} num">${p.stock_qty <= 0 ? 'Sold out' : `${p.stock_qty} left`}</span>
           </li>`)}
         </ul>
-        <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/stock">Receive stock</a>`}
+        <div class="p-inline">
+          ${lowIngredients.length ? html`<a class="p-btn p-btn--tinted p-btn--sm" href="/admin/ingredients">Ingredients</a>` : ''}
+          ${lowStock.length ? html`<a class="p-btn p-btn--tinted p-btn--sm" href="/admin/stock">Counted items</a>` : ''}
+        </div>`}
       </section>
     </div>`,
   });

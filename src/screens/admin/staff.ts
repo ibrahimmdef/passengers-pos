@@ -7,7 +7,8 @@
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
-import type { StaffUsage } from '../../logic/reports.ts';
+import type { StaffUsage, StaffIngredientRow } from '../../logic/reports.ts';
+import { formatQty } from '../../logic/units.ts';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
@@ -18,6 +19,8 @@ function monthName(month: string): string {
 }
 
 interface StaffData extends StaffUsage {
+  /** Ingredients used by staff (from recipes) */
+  ingredients: StaffIngredientRow[];
   previousMonth: string;
   nextMonth: string;
   isCurrentMonth: boolean;
@@ -60,7 +63,19 @@ export function staffScreen(data: StaffData): SafeHtml {
           </tr>`)}
         </tbody>
       </table>
-    </div>`}`,
+    </div>`}
+
+    ${data.ingredients.length ? html`
+    <section class="p-section">
+      <h2>Ingredients used by staff</h2>
+      <ul class="p-list" style="max-width:520px">
+        ${data.ingredients.map((i) => html`
+        <li class="p-row">
+          <div class="p-row__main"><span class="t-headline">${i.name}</span></div>
+          <span class="p-row__end num">${formatQty(i.qty, i.unit)}</span>
+        </li>`)}
+      </ul>
+    </section>` : ''}`,
   });
 }
 

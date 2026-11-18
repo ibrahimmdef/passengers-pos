@@ -1,9 +1,15 @@
 // ─────────────────────────────────────────────────────────────
-// SAMPLE DATA: menu, tables, users.   npm run seed
-// Only writes into an empty database — never overwrites existing data.
-// Prices are in qepik: 300 = 3.00 ₼
+// SAMPLE DATA   npm run seed
+//
+//   1. Menu, tables, users      — only if there are no products yet
+//   2. Ingredients and recipes  — only if there are no ingredients yet
+//      (recipes are matched to products by their code, e.g. KF-04 = Latte)
+//
+// It never overwrites or changes existing data, so it is safe to run again.
+// Prices are in qepik: 300 = 3.00 ₼. Ingredient amounts are in g / ml / pcs.
 // ─────────────────────────────────────────────────────────────
 import { openDb, tx, one, run } from '../src/database/db.ts';
+import type { Unit } from '../src/logic/units.ts';
 
 const MENU: Record<string, [name: string, sku: string, price: number][]> = {
   Coffee: [
@@ -23,34 +29,84 @@ const MENU: Record<string, [name: string, sku: string, price: number][]> = {
     ['Tiramisu', 'DS-04', 850], ['Cookie', 'DS-05', 300],
   ],
 };
-
 const FLOOR_TABLES = 10;
 const DESSERT_START_STOCK = 12; // desserts are counted by the piece
 
-const db = openDb();
+// name, unit, starting stock, "low" level
+const INGREDIENTS: [name: string, unit: Unit, stock: number, low: number][] = [
+  ['Coffee beans', 'g', 5000, 1000],
+  ['Milk', 'ml', 20000, 4000],
+  ['Oat milk', 'ml', 4000, 1000],
+  ['Chocolate sauce', 'ml', 2000, 300],
+  ['Matcha powder', 'g', 500, 100],
+  ['Tonic water', 'ml', 6000, 1000],
+  ['Ice', 'g', 10000, 2000],
+  ['Hot cup 250 ml', 'pcs', 500, 100],
+  ['Cold cup 400 ml', 'pcs', 300, 60],
+];
 
-if (one<{ n: number }>(db, 'SELECT count(*) AS n FROM products')!.n > 0) {
-  console.log('Database already has products, seed skipped.');
-  process.exit(0);
+// product code → [ingredient, amount per portion]
+const RECIPES: Record<string, [ingredient: string, qty: number][]> = {
+  'KF-01': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
+  'KF-02': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
+  'KF-03': [['Coffee beans', 18], ['Milk', 150], ['Hot cup 250 ml', 1]],
+  'KF-04': [['Coffee beans', 18], ['Milk', 220], ['Hot cup 250 ml', 1]],
+  'KF-05': [['Coffee beans', 18], ['Milk', 130], ['Hot cup 250 ml', 1]],
+  'KF-06': [['Coffee beans', 18], ['Milk', 180], ['Hot cup 250 ml', 1]],
+  'KF-07': [['Coffee beans', 18], ['Milk', 180], ['Chocolate sauce', 30], ['Hot cup 250 ml', 1]],
+  'KF-08': [['Coffee beans', 15], ['Hot cup 250 ml', 1]],
+  'SY-01': [['Coffee beans', 18], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'SY-02': [['Coffee beans', 18], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'SY-03': [['Coffee beans', 18], ['Tonic water', 150], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'SY-05': [['Matcha powder', 4], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
+};
+
+const db = openDb();
+const count = (table: string) => one<{ n: number }>(db, `SELECT count(*) AS n FROM ${table}`)!.n;
+
+// ── 1. menu, tables, users ──
+if (count('products') > 0) {
+  console.log('Menu: already there, skipped.');
+} else {
+  tx(db, () => {
+    Object.entries(MENU).forEach(([category, items], categoryOrder) => {
+      const categoryId = run(db, 'INSERT INTO categories (name, sort) VALUES (?, ?)', category, categoryOrder).id;
+      items.forEach(([name, sku, price], productOrder) => {
+        const tracked = category === 'Desserts' ? 1 : 0;
+        run(db,
+          'INSERT INTO products (category_id, name, sku, price, track_stock, stock_qty, sort) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, productOrder);
+      });
+    });
+    run(db, "INSERT INTO users (name, role) VALUES ('Admin', 'admin'), ('Cashier', 'cashier')");
+    for (let i = 1; i <= FLOOR_TABLES; i++) {
+      run(db, 'INSERT INTO tables (name, kind, sort) VALUES (?, ?, ?)', `Table ${i}`, 'dine_in', i);
+    }
+    run(db, "INSERT INTO tables (name, kind, sort) VALUES ('Takeaway', 'takeaway', 100), ('Staff', 'staff', 101)");
+  });
+  console.log('Menu: sample menu, tables and users created.');
 }
 
-tx(db, () => {
-  Object.entries(MENU).forEach(([category, items], categoryOrder) => {
-    const categoryId = run(db, 'INSERT INTO categories (name, sort) VALUES (?, ?)', category, categoryOrder).id;
-    items.forEach(([name, sku, price], productOrder) => {
-      const tracked = category === 'Desserts' ? 1 : 0;
-      run(db,
-        'INSERT INTO products (category_id, name, sku, price, track_stock, stock_qty, sort) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, productOrder);
-    });
+// ── 2. ingredients and recipes ──
+if (count('ingredients') > 0) {
+  console.log('Ingredients: already there, skipped.');
+} else {
+  let recipes = 0;
+  tx(db, () => {
+    const ids = new Map<string, number>();
+    for (const [name, unit, stock, low] of INGREDIENTS) {
+      const id = run(db, 'INSERT INTO ingredients (name, unit, stock_qty, low_level) VALUES (?, ?, ?, ?)', name, unit, stock, low).id;
+      run(db, "INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note) VALUES (?, ?, 'purchase', 'Starting stock')", id, stock);
+      ids.set(name, id);
+    }
+    for (const [sku, lines] of Object.entries(RECIPES)) {
+      const product = one<{ id: number }>(db, 'SELECT id FROM products WHERE sku = ?', sku);
+      if (!product) continue; // product was renamed or removed — skip its recipe
+      for (const [ingredient, qty] of lines) {
+        run(db, 'INSERT INTO recipe_items (product_id, ingredient_id, qty) VALUES (?, ?, ?)', product.id, ids.get(ingredient)!, qty);
+      }
+      recipes++;
+    }
   });
-
-  run(db, "INSERT INTO users (name, role) VALUES ('Admin', 'admin'), ('Cashier', 'cashier')");
-
-  for (let i = 1; i <= FLOOR_TABLES; i++) {
-    run(db, 'INSERT INTO tables (name, kind, sort) VALUES (?, ?, ?)', `Table ${i}`, 'dine_in', i);
-  }
-  run(db, "INSERT INTO tables (name, kind, sort) VALUES ('Takeaway', 'takeaway', 100), ('Staff', 'staff', 101)");
-});
-
-console.log('Sample menu, tables and users created.');
+  console.log(`Ingredients: ${INGREDIENTS.length} ingredients and ${recipes} recipes created.`);
+}

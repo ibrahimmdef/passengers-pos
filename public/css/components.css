@@ -218,3 +218,11 @@
 /* In the ERP, toasts appear at the bottom so they don't cover the title */
 .p-admin ~ .p-toasts{top:auto;bottom:var(--s6)}
 .p-month .p-btn--sm{min-width:0;padding:0 var(--s4);font-size:15px}
+
+/* ── Ingredients / recipe ── */
+.p-qty{flex:none !important;width:84px !important;min-width:0 !important}
+.p-link{color:var(--accent);text-decoration:none}
+.p-link:hover{text-decoration:underline}
+.p-alert{margin:0;padding:var(--s3) var(--s4);border-radius:var(--r-card);background:var(--fill);color:var(--danger);font:500 15px/20px var(--font-sans)}
+.p-nowrap{white-space:nowrap}
+.p-table td .p-input[name="note"]{max-width:150px}

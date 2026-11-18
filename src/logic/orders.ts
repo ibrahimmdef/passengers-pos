@@ -5,13 +5,14 @@
 //   • A table has at most ONE open order at a time.
 //   • Adding the first product to a table opens an order automatically.
 //   • Removing the last product deletes the empty order; the table is "Free" again.
-//   • Pay → status 'paid', counts as a sale, reduces stock.
+//   • Pay → status 'paid', counts as a sale, reduces stock (pieces + recipe ingredients).
 //   • Staff table → status 'staff', NO payment, not a sale, only reduces stock.
 //   • Every write is one transaction: all or nothing.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { businessDate } from './money.ts';
 import { UserError } from './errors.ts';
+import { useIngredientsForOrder } from './ingredients.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
 
 
@@ -180,7 +181,11 @@ function deleteIfEmpty(db: Db, orderId: number): void {
   if (count === 0) run(db, "DELETE FROM orders WHERE id = ? AND status = 'open'", orderId);
 }
 
-/** Takes counted products (desserts) out of stock and records the move. */
+/**
+ * Takes everything the order used out of stock and records the moves:
+ *   • counted products (desserts) by the piece
+ *   • ingredients by recipe (beans, milk, cups ...)
+ */
 function takeFromStock(db: Db, orderId: number, reason: 'sale' | 'staff'): void {
   const tracked = all<{ product_id: number; qty: number }>(db, `
     SELECT oi.product_id, oi.qty FROM order_items oi
@@ -192,6 +197,7 @@ function takeFromStock(db: Db, orderId: number, reason: 'sale' | 'staff'): void 
     run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, order_id) VALUES (?, ?, ?, ?)',
       product_id, -qty, reason, orderId);
   }
+  useIngredientsForOrder(db, orderId, reason);
 }
 
 function isPaymentMethod(value: string): value is PaymentMethod {

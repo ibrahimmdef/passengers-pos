@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
-//   Menu on the left (Dashboard, Sales, Products, Stock, Tables, Staff use),
+//   Menu on the left (Dashboard, Sales, Products, Ingredients, Stock, Tables, Staff use),
 //   page content on the right. Follows the computer's light/dark theme.
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from '../html.ts';
 import { page } from '../layout.ts';
 
-export type AdminSection = 'dashboard' | 'sales' | 'products' | 'stock' | 'tables' | 'staff';
+export type AdminSection = 'dashboard' | 'sales' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff';
 
 const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
@@ -15,7 +15,8 @@ const MENU: { group: string; items: { id: AdminSection; label: string; href: str
   ] },
   { group: 'Menu & stock', items: [
     { id: 'products', label: 'Products', href: '/admin/products' },
-    { id: 'stock', label: 'Stock', href: '/admin/stock' },
+    { id: 'ingredients', label: 'Ingredients', href: '/admin/ingredients' },
+    { id: 'stock', label: 'Counted items', href: '/admin/stock' },
   ] },
   { group: 'Café', items: [
     { id: 'tables', label: 'Tables', href: '/admin/tables' },

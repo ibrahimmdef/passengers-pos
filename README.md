@@ -33,7 +33,9 @@ src/
 │   ├── types.ts         Masa, sifariş, məhsul nədən ibarətdir
 │   ├── orders.ts        KASSA: məhsul əlavə et, ödə, staff, ləğv et
 │   ├── catalog.ts       ERP: məhsullar və kateqoriyalar
-│   ├── stock.ts         ERP: stok — mal gəldi, xarab oldu, sayım, tarixçə
+│   ├── ingredients.ts   ERP: xammal (dən, süd, stəkan) və reseptlər
+│   ├── units.ts         Xammal vahidləri: g, ml, pcs (2400 g → "2.4 kg")
+│   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
 │   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
 │   ├── money.ts         Pul formatı (18.40 ₼), tarix, sifariş nömrəsi
@@ -49,8 +51,9 @@ src/
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
 │       ├── dashboard.ts Bugünkü satış, 7 gün, ən çox satılanlar, az qalan stok
 │       ├── sales.ts     Günün çekləri
-│       ├── products.ts  Məhsullar, məhsul formu, kateqoriyalar
-│       ├── stock.ts     Stok və tarixçə
+│       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
+│       ├── ingredients.ts Xammal, qalıqlar və tarixçə
+│       ├── stock.ts     Ədədlə sayılan məhsullar (Counted items)
 │       ├── tables.ts    Masalar
 │       └── staff.ts     Aylıq staff istifadəsi
 │
@@ -87,6 +90,9 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Hər masada bir açıq sifariş.** Sifariş masada qalır, ödənəndə bağlanır.
 - **Staff masası** ödənilmir, satışa və mənfəətə heç vaxt yazılmır — yalnız stokdan düşür. Aylıq hesabat: ERP → Staff use.
 - **Stok yalnız hərəkətlə dəyişir**: satış, staff, mal gəldi, xarab oldu, sayım — hər biri tarixçədə yazılır.
+- **İki növ stok var**:
+  - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.
+  - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**

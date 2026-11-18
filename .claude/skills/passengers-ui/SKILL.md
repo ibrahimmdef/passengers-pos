@@ -66,7 +66,9 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Formdan sonra 303 redirect və `?saved=` (yaşıl) / `?error=` (qırmızı) bildirişi; ERP-də bildiriş ekranın aşağısında çıxır.
 - Boş vəziyyət həmişə `emptyState(title, text)` — nə görünəcəyini və necə əlavə ediləcəyini deyir.
 - Cədvəllər `.p-table-wrap` kartında, rəqəm sütunları `.r` (sağa, tabular-nums). Gizli/ləğv sətir `.is-muted`.
-- Status badge-ləri: Paid `--ready`, Open `--accent`, Staff use `--staff`, Cancelled/Sold out `--danger`, Low `--wait`.
+- Status badge-ləri: Paid `--ready`, Open `--accent`, Staff use `--staff`, Cancelled/Sold out/stok 0-dan aşağı `--danger`, Low `--wait`.
+- Xammal miqdarı həmişə `formatQty(qty, unit)` ilə (`src/logic/units.ts`): 2400 g → "2.4 kg". Stok xanası `stockBadge()` (`screens/admin/ingredients.ts`).
+- Bir sətirdə iki ayrı əməliyyat (Save və Remove) varsa — iki ayrı `<form>`; eyni adlı sahəni düymə ilə təkrarlama.
 
 ### Sifariş lövhəsi (`/lovhe`, ikinci ekran üçün)
 Həmişə qaranlıq. Sifariş nömrələri böyük (`.t-large-title` və ya 64px), iki sütun: **Preparing** / **Ready**. Hazır olan `--success`.

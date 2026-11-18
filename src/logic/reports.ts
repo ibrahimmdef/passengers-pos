@@ -8,6 +8,7 @@
 import { type Db, one, all } from '../database/db.ts';
 import { businessDate } from './money.ts';
 import type { Qepik } from './types.ts';
+import type { Unit } from './units.ts';
 
 /** This month: "2026-11" */
 export function currentMonth(): string {
@@ -58,6 +59,21 @@ export function staffUsage(db: Db, month: string): StaffUsage {
     WHERE o.status = 'staff' AND substr(o.paid_at, 1, 7) = ?`, month)!;
 
   return { month, products, totals };
+}
+
+export interface StaffIngredientRow {
+  name: string;
+  unit: Unit;
+  qty: number;
+}
+
+/** Ingredients used by staff during the month (from recipes of staff orders). */
+export function staffIngredientUsage(db: Db, month: string): StaffIngredientRow[] {
+  return all<StaffIngredientRow>(db, `
+    SELECT i.name, i.unit, -sum(m.qty_delta) AS qty
+    FROM ingredient_moves m JOIN ingredients i ON i.id = m.ingredient_id
+    WHERE m.reason = 'staff' AND substr(m.created_at, 1, 7) = ?
+    GROUP BY m.ingredient_id ORDER BY i.name`, month);
 }
 
 // ══ Sales (status = 'paid' only) ═══════════════════════════

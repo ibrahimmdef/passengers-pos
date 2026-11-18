@@ -8,7 +8,11 @@
 //   GET  /admin/products/:id        edit a product
 //   POST /admin/products(/:id)      save a product
 //   POST /admin/categories(/:id)    add / rename a category
-//   GET  /admin/stock               stock + history
+//   GET  /admin/ingredients         ingredients + history
+//   POST /admin/ingredients(/:id)   add / edit an ingredient
+//   POST /admin/ingredients/:id/stock  Received / Waste / Counted
+//   POST /admin/products/:id/recipe set a recipe line (qty 0 = remove)
+//   GET  /admin/stock               counted items + history
 //   POST /admin/stock/:id           Received / Waste / Counted
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
@@ -23,6 +27,7 @@ import { UserError } from '../logic/errors.ts';
 import { businessDate, parseAzn } from '../logic/money.ts';
 import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
+import * as ing from '../logic/ingredients.ts';
 import * as tablesAdmin from '../logic/tables-admin.ts';
 import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
@@ -33,6 +38,7 @@ import { productsScreen, productFormScreen } from '../screens/admin/products.ts'
 import { stockScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
+import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
 
 type IdParams = { Params: { id: string } };
 type FlashQuery = { Querystring: { saved?: string; error?: string } };
@@ -72,6 +78,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       week: reports.dailySales(db, today, 7),
       top: reports.topProducts(db, today),
       lowStock: stock.lowStock(db),
+      lowIngredients: ing.lowIngredients(db),
       openTables: reports.openTablesCount(db),
     }));
   });
@@ -98,16 +105,19 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   // ── Products ──
   app.get<FlashQuery>('/admin/products', (req, reply) => {
-    send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), flashFrom(req.query)));
+    send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), ing.recipeCounts(db), flashFrom(req.query)));
   });
 
   app.get<FlashQuery>('/admin/products/new', (req, reply) => {
-    send(reply, productFormScreen(catalog.listCategories(db), null, flashFrom(req.query)));
+    send(reply, productFormScreen(catalog.listCategories(db), null, null, flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/products/:id', (req, reply) => {
     const product = catalog.getProduct(db, Number(req.params.id));
-    send(reply, productFormScreen(catalog.listCategories(db), product, flashFrom(req.query)));
+    const lines = ing.getRecipe(db, product.id);
+    const inRecipe = new Set(lines.map((l) => l.ingredient_id));
+    const available = ing.listIngredients(db).filter((i) => i.active && !inRecipe.has(i.id));
+    send(reply, productFormScreen(catalog.listCategories(db), product, { lines, available }, flashFrom(req.query)));
   });
 
   const productInput = (form: Form): catalog.ProductInput => ({
@@ -145,6 +155,54 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     handleForm(reply, '/admin/products', () => {
       catalog.renameCategory(db, Number(req.params.id), req.body.name ?? '');
       return 'Category renamed';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/products/:id/recipe', (req, reply) => {
+    const productId = Number(req.params.id);
+    handleForm(reply, `/admin/products/${productId}`, () => {
+      const qty = Number(req.body.qty);
+      ing.setRecipeLine(db, productId, Number(req.body.ingredient_id), qty);
+      return qty === 0 ? 'Removed from recipe' : 'Recipe saved';
+    });
+  });
+
+  // ── Ingredients ──
+  app.get<FlashQuery>('/admin/ingredients', (req, reply) => {
+    send(reply, ingredientsScreen(ing.listIngredients(db), ing.ingredientHistory(db), flashFrom(req.query)));
+  });
+
+  app.get<IdParams & FlashQuery>('/admin/ingredients/:id', (req, reply) => {
+    send(reply, ingredientFormScreen(ing.getIngredient(db, Number(req.params.id)), flashFrom(req.query)));
+  });
+
+  const lowLevelFrom = (value: string | undefined) => (value?.trim() ? Number(value) : 0);
+
+  app.post<{ Body: Form }>('/admin/ingredients', (req, reply) => {
+    handleForm(reply, '/admin/ingredients', () => {
+      ing.saveIngredient(db, null, {
+        name: req.body.name ?? '', unit: req.body.unit ?? '', lowLevel: lowLevelFrom(req.body.low_level), active: true,
+      });
+      return `${req.body.name?.trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/ingredients/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/ingredients', () => {
+      ing.saveIngredient(db, id, {
+        name: req.body.name ?? '', unit: '', lowLevel: lowLevelFrom(req.body.low_level), active: isOn(req.body.active),
+      });
+      return `${req.body.name?.trim()} saved`;
+    }, `/admin/ingredients/${id}`);
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/ingredients/:id/stock', (req, reply) => {
+    handleForm(reply, '/admin/ingredients', () => {
+      const action = req.body.action as ing.IngredientAction;
+      if (!['receive', 'waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
+      ing.moveIngredient(db, Number(req.params.id), action, Number(req.body.qty), req.body.note ?? '');
+      return 'Ingredient stock updated';
     });
   });
 
@@ -189,6 +247,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const month = asked > thisMonth ? thisMonth : asked;
     send(reply, staffScreen({
       ...reports.staffUsage(db, month),
+      ingredients: reports.staffIngredientUsage(db, month),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
       isCurrentMonth: month === thisMonth,

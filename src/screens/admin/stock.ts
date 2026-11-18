@@ -19,9 +19,9 @@ const REASON_LABEL: Record<StockMove['reason'], string> = {
 
 export function stockScreen(items: StockItem[], history: StockMove[], flash: Flash | null): SafeHtml {
   return adminPage({
-    title: 'Stock',
+    title: 'Counted items',
     section: 'stock',
-    subtitle: 'Products counted by the piece. Sales and staff use take from stock automatically.',
+    subtitle: 'Products counted by the piece, like desserts. Drinks use ingredients instead.',
     flash,
     body: html`
     ${items.length === 0
