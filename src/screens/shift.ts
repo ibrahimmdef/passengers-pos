@@ -1,8 +1,10 @@
 // ─────────────────────────────────────────────────────────────
-// SCREENS: SHIFT  (addresses: /pos/shift/open, /pos/shift/close, /pos/shift/:id)
-//   Open   → how much cash is in the drawer now
-//   Close  → shift summary, count the drawer, see the difference live
-//   Report → Z report of a closed shift
+// SCREENS: SHIFT  (addresses: /pos/shift/open, /pos/shift/close, /pos/shift/handover, /pos/shift/:id)
+//   Open      → how much cash is in the drawer now
+//   Close     → shift summary, X report, count the drawer (live difference),
+//               then "Close shift" or "Hand over" to the next person
+//   Hand over → next person picks their name and types their PIN
+//   Report    → Z report of a closed shift (can be printed)
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
@@ -10,6 +12,7 @@ import { page, type Flash } from './layout.ts';
 import { azn } from '../logic/money.ts';
 import type { User } from '../logic/auth.ts';
 import type { ShiftSummary, Shift } from '../logic/shifts.ts';
+import { personCard, pinPad } from './login.ts';
 
 const time = (dt: string | null) => (dt ? dt.slice(11, 16) : '—');
 const day = (dt: string) => new Date(`${dt.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', {
@@ -58,20 +61,24 @@ function summaryBlock(z: ShiftSummary): SafeHtml {
     <li class="p-row"><div class="p-row__main">${c.name}</div><span class="t-subhead t-secondary num">${c.orders} ${c.orders === 1 ? 'order' : 'orders'}</span><span class="p-row__end num">${azn(c.revenue)}</span></li>`)}
     <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}</span></li>
     <li class="p-row"><div class="p-row__main">Cancelled orders</div><span class="p-row__end num">${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}</span></li>
+    ${z.openOrders ? html`<li class="p-row"><div class="p-row__main">Open tables <span class="t-footnote t-secondary">move to the next shift</span></div><span class="p-row__end num">${z.openOrders} · ${azn(z.openValue)}</span></li>` : ''}
   </ul>`;
 }
 
-export function closeShiftScreen(z: ShiftSummary, flash: Flash | null): SafeHtml {
+export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flash: Flash | null): SafeHtml {
   return authPage('Close shift', flash, html`
   <div class="p-auth__head">
     <h1 class="t-title1">Close shift #${z.shift.id}</h1>
-    <p class="t-subhead t-secondary">Check the numbers, count the drawer, then close.</p>
+    <p class="t-subhead t-secondary">Check the numbers, count the drawer, then close or hand over.</p>
   </div>
+  ${canPrintReports ? html`
+  <form method="post" action="/pos/shift/x" style="text-align:center">
+    <button class="p-btn p-btn--tinted">Print X report</button>
+  </form>` : ''}
   ${summaryBlock(z)}
 
   ${z.openOrders > 0 ? html`
-  <p class="p-alert">${z.openOrders} ${z.openOrders === 1 ? 'table is' : 'tables are'} still open. Pay or cancel ${z.openOrders === 1 ? 'it' : 'them'} before closing.</p>
-  <a class="p-btn p-btn--filled p-btn--lg" href="/pos">Back to tables</a>` : html`
+  <p class="p-note">${z.openOrders} open ${z.openOrders === 1 ? 'table' : 'tables'} (${azn(z.openValue)}) will move to the next shift. Nothing is lost.</p>` : ''}
   <form class="p-form" method="post" action="/pos/shift/close" data-cash-count data-expected="${z.expectedCash}" style="width:100%;max-width:none">
     <div class="p-cash-row"><span class="t-headline">Expected in the drawer</span><span class="t-title2 num">${azn(z.expectedCash)}</span></div>
     <span class="p-field__hint">Cash at start ${azn(z.shift.opening_cash)} + cash sales ${azn(z.cash)}</span>
@@ -86,12 +93,36 @@ export function closeShiftScreen(z: ShiftSummary, flash: Flash | null): SafeHtml
     </div>
     <div class="p-form__actions">
       <a class="p-btn p-btn--plain" href="/pos">Cancel</a>
-      <button class="p-btn p-btn--filled p-btn--lg">Close shift</button>
+      <button class="p-btn p-btn--tinted p-btn--lg" name="action" value="close">Close shift</button>
+      <button class="p-btn p-btn--filled p-btn--lg" name="action" value="handover">Hand over ›</button>
     </div>
-  </form>`}`);
+    <p class="p-field__hint" style="text-align:right">Hand over: the next person starts right away with the counted cash and the open tables.</p>
+  </form>`);
 }
 
-export function zReportScreen(z: ShiftSummary, flash: Flash | null): SafeHtml {
+/** Hand over step 2: who takes over? Then their PIN. */
+export function handoverScreen(o: { people: User[]; current: User; selected: User | null; counted: number; note: string; openTables: number }, flash: Flash | null): SafeHtml {
+  const query = `counted=${o.counted}&note=${encodeURIComponent(o.note)}`;
+  return authPage('Hand over', flash, html`
+  <div class="p-auth__head">
+    <h1 class="t-title1">Hand over</h1>
+    <p class="t-subhead t-secondary">${o.current.name} hands over ${azn(o.counted)} in cash${o.openTables ? ` and ${o.openTables} open ${o.openTables === 1 ? 'table' : 'tables'}` : ''}.</p>
+  </div>
+  <div class="p-handover">
+    <div class="p-people">
+      ${o.people.filter((u) => u.id !== o.current.id).map((u) => personCard(u, { href: `/pos/shift/handover?${query}&to=${u.id}`, selected: o.selected?.id === u.id }))}
+    </div>
+    ${o.selected ? html`
+    <div class="p-login__pad">
+      ${pinPad(o.selected, `/pos/shift/handover/${o.selected.id}`, {
+        submitLabel: `Start shift as ${o.selected.name}`, hidden: { counted: String(o.counted), note: o.note },
+      })}
+    </div>` : html`<p class="t-subhead t-secondary" style="text-align:center">Who takes over? Tap their name.</p>`}
+  </div>
+  <a class="p-btn p-btn--plain" href="/pos/shift/close" style="justify-self:center">‹ Back</a>`);
+}
+
+export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: Flash | null): SafeHtml {
   const diff = (z.shift.counted_cash ?? 0) - (z.shift.expected_cash ?? 0);
   const diffClass = diff === 0 ? 'p-delta--plus' : 'p-delta--minus';
   return authPage(`Shift #${z.shift.id}`, flash, html`
@@ -107,7 +138,8 @@ export function zReportScreen(z: ShiftSummary, flash: Flash | null): SafeHtml {
     ${z.shift.note ? html`<li class="p-row"><div class="p-row__main">Note</div><span class="t-subhead t-secondary">${z.shift.note}</span></li>` : ''}
   </ul>
   <div class="p-inline" style="justify-content:center">
-    <a class="p-btn p-btn--filled p-btn--lg" href="/pos/shift/open">Open next shift</a>
+    ${canPrintReports ? html`<form method="post" action="/pos/shift/${z.shift.id}/print"><button class="p-btn p-btn--tinted p-btn--lg">Print Z report</button></form>` : ''}
+    <a class="p-btn p-btn--filled p-btn--lg" href="/pos">Continue</a>
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--tinted p-btn--lg">Lock</button></form>
   </div>`);
 }

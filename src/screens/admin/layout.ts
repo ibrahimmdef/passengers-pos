@@ -8,7 +8,7 @@ import { page, type Flash } from '../layout.ts';
 
 export type { Flash };
 
-export type AdminSection = 'dashboard' | 'sales' | 'shifts' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users';
+export type AdminSection = 'dashboard' | 'sales' | 'shifts' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users' | 'settings';
 
 const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
@@ -25,6 +25,7 @@ const MENU: { group: string; items: { id: AdminSection; label: string; href: str
     { id: 'tables', label: 'Tables', href: '/admin/tables' },
     { id: 'staff', label: 'Staff use', href: '/admin/staff' },
     { id: 'users', label: 'Users', href: '/admin/users' },
+    { id: 'settings', label: 'Settings', href: '/admin/settings' },
   ] },
 ];
 

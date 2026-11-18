@@ -49,7 +49,7 @@ function tableCard(t: TableOverview): SafeHtml {
     <span class="p-table-card__foot">
       ${isOpen
         ? html`
-          <span class="t-subhead t-secondary num">${orderNo(t.day_no ?? 0)} · ${t.item_count} ${t.item_count === 1 ? 'item' : 'items'}</span>
+          <span class="t-subhead t-secondary num">${orderNo(t.day_no ?? 0)} · ${t.item_count} ${t.item_count === 1 ? 'item' : 'items'}${t.owner ? ` · ${t.owner}` : ''}</span>
           <span class="p-table-card__total num">${azn(t.total ?? 0)}</span>`
         : html`<span class="t-subhead t-secondary">Free</span>`}
     </span>

@@ -35,6 +35,9 @@
     history.replaceState(null, '', location.pathname); // don't repeat the toast on refresh
   }
 
+  // server can show a toast with the HX-Trigger header: {"toast": "Sent to the bar"}
+  document.body.addEventListener('toast', (e) => showToast(e.detail.value));
+
   const OFFLINE = 'Can’t reach the POS server. Check that it is running.';
   document.body.addEventListener('htmx:responseError', (e) => {
     const xhr = e.detail.xhr;

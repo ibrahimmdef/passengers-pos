@@ -12,6 +12,9 @@ Passengers Coffee (Bakı) üçün kassa + ERP. Köhnə PC-də (i5 2-ci nəsil, 4
 - Pul həmişə qəpiklə INTEGER (`src/logic/money.ts`, tip `Qepik`). Float yoxdur.
 - Hər yazma `tx()` içində (`src/database/db.ts`), sorğular `one/all/run` köməkçiləri ilə. Sxem dəyişikliyi yalnız yeni `src/database/migrations/NNN_*.sql` faylı ilə.
 - Giriş və smena: hər sorğu `routes/guards.ts`-dən keçir (`req.user`); ERP yalnız `role = 'admin'`. PIN `logic/auth.ts`-də scrypt hash. Satış yalnız açıq smenada (`logic/shifts.ts`, `orders.createOrder`); POS ekranları `PosContext {user, shift}` alır. Testlərdə `tests/helpers.ts → testDb()` açıq smenalı baza verir.
+- Çap: heç vaxt birbaşa printerə yazılmır — `printing.enqueue()` (satışın tranzaksiyası içində), server hər saniyə `processQueue()` ilə göndərir; xəta satışı bloklamır. Çek mətni `logic/tickets.ts` (ASCII-yə çevrilir). Hər çap növü `settings` ilə açılıb-bağlanır. Z avtomatik çap olunmur.
+- Smena: açıq sifarişlər yeni smena açılanda ona keçir (`openShift`); `handOver()` = bağla + növbəti şəxs üçün aç (sayılan pul başlanğıc olur). `tx()` iç-içə çağırıla bilər (xarici tranzaksiyaya qoşulur).
+- HTTP başlığına (HX-Trigger) mətn yalnız `headerJson()` ilə (ASCII escape).
 - Dil: ekranlardakı mətnlər, kod comment-ləri və git commit mesajları **ingiliscədir**. README.md və bu fayl Azərbaycan dilindədir (istifadəçi üçün).
 - Satış masa üzərindən gedir: hər masada ən çox bir açıq sifariş (`src/logic/orders.ts`). Xüsusi masalar: Takeaway, Staff (ödənişsiz, anbardan düşür, gəlirə yazılmır).
 - **Staff qaydası**: gəlir, satış, mənfəət, orta çek və s. YALNIZ `orders.status = 'paid'` üzrə hesablanır. `status = 'staff'` heç bir maliyyə göstəricisinə daxil edilmir; yalnız stoku azaldır (`stock_moves.reason = 'staff'`) və `/admin/staff` aylıq hesabatında görünür (`src/logic/reports.ts`).

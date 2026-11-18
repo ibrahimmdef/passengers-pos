@@ -9,9 +9,12 @@ import { html, type SafeHtml } from './html.ts';
 import { page, navbar, type PosContext } from './layout.ts';
 import { azn, orderNo, since } from '../logic/money.ts';
 import type { Table, Category, Product, OrderWithItems } from '../logic/types.ts';
+import { unsentCount } from '../logic/orders.ts';
 
 interface OrderScreenData {
   table: Table;
+  /** Bar tickets are on (ERP → Settings) — show "Send to bar" */
+  barTickets: boolean;
   categories: Category[];
   categoryId: number;
   products: Product[];
@@ -27,7 +30,7 @@ export function orderScreen(data: OrderScreenData, ctx: PosContext): SafeHtml {
 <div class="pos no-blur">
   ${navbar(data.table.name, ctx, { href: '/pos', label: 'Tables' })}
   <main class="pos__scroll">${catalog(data)}</main>
-  ${orderPanel(data.table, data.order)}
+  ${orderPanel(data.table, data.order, data.barTickets)}
 </div>`,
   });
 }
@@ -72,7 +75,8 @@ function productTile(base: string, p: Product, qty: number): SafeHtml {
 
 // ── Right side: order panel ───────────────────────────────────
 
-export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml {
+export function orderPanel(table: Table, order: OrderWithItems | null, barTickets = false): SafeHtml {
+  const unsent = barTickets ? unsentCount(order) : 0;
   const base = `/pos/tables/${table.id}`;
   const items = order?.items ?? [];
   const isEmpty = items.length === 0;
@@ -106,7 +110,8 @@ export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml
     <li class="p-row">
       <div class="p-row__main">
         <span class="t-headline">${item.name}</span>
-        <span class="t-footnote t-secondary num">${azn(item.unit_price)}</span>
+        <span class="t-footnote t-secondary num">${azn(item.unit_price)}${barTickets && item.qty > item.sent_qty
+          ? html` · <span class="p-new">${item.qty - item.sent_qty} new</span>` : ''}</span>
       </div>
       <div class="p-stepper">
         <button aria-label="Remove one ${item.name}" hx-post="/pos/items/${item.id}/dec" hx-target="#order" hx-swap="outerHTML">−</button>
@@ -127,6 +132,9 @@ export function orderPanel(table: Table, order: OrderWithItems | null): SafeHtml
       <span class="p-order__amount num">${azn(order?.total ?? 0)}</span>
     </div>
 
+    ${unsent > 0 ? html`
+    <button class="p-btn p-btn--tinted p-btn--lg p-btn--block" hx-post="${base}/send" hx-target="#order" hx-swap="outerHTML">
+      Send to bar · ${unsent} new</button>` : ''}
     ${isStaff
       ? html`<button class="p-btn p-btn--staff p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
           hx-post="${base}/staff">Record staff use</button>`

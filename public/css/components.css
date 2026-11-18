@@ -284,3 +284,23 @@
 .p-stat--staff{box-shadow:inset 0 0 0 1px var(--staff-soft);background:linear-gradient(var(--staff-soft),var(--staff-soft)),var(--surface)}
 .p-table .r,.p-badge{white-space:nowrap}
 .p-people--sheet .p-person{background:var(--surface-2)}
+.p-new{color:var(--warning);font-weight:600}
+.p-note{margin:0;padding:var(--s3) var(--s4);border-radius:var(--r-card);background:var(--accent-soft);color:var(--label);font:500 15px/20px var(--font-sans)}
+.p-handover{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:var(--s5);align-items:start}
+@media (max-width: 760px){ .p-handover{grid-template-columns:1fr} }
+.p-textarea{height:auto;padding:var(--s2) var(--s3);line-height:1.4;resize:vertical}
+.p-jobs{display:grid;gap:var(--s2)}
+.p-job{background:var(--surface);border-radius:var(--r-card);padding:var(--s3) var(--s4)}
+.p-job summary{display:flex;align-items:center;gap:var(--s3);cursor:pointer;list-style:none}
+.p-job summary .t-headline{flex:1}
+.p-paper{margin:var(--s3) 0 0;padding:var(--s4);max-width:max-content;overflow-x:auto;background:#fbfbf8;color:#111;border-radius:4px;font:13px/1.35 var(--font-mono)}
+.p-seg__link{display:inline-flex;align-items:center;min-height:36px;padding:0 var(--s4);border-radius:7px;color:var(--label);text-decoration:none;font:500 14px/1 var(--font-sans)}
+.p-seg__link[aria-selected="true"]{background:var(--surface-2);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12)}
+.p-hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;align-items:end;height:170px;padding:var(--s4);background:var(--surface);border-radius:var(--r-card)}
+.p-hours__col{display:grid;grid-template-rows:1fr auto;gap:4px;height:100%;text-align:center}
+.p-hours__bar{align-self:end;min-height:2px;height:var(--h);border-radius:4px 4px 1px 1px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.p-hours__col.is-peak .p-hours__bar{background:var(--accent)}
+.p-hours__label{font:500 11px/14px var(--font-sans);color:var(--label-2)}
+.p-table-card__total{white-space:nowrap}
+.p-table--compact th,.p-table--compact td{padding-left:var(--s3);padding-right:var(--s3)}
+.p-table--compact td:first-child{min-width:0;white-space:nowrap}

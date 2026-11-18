@@ -7,6 +7,9 @@
 //   • Removing the last product deletes the empty order; the table is "Free" again.
 //   • Pay → status 'paid', counts as a sale, reduces stock (pieces + recipe ingredients).
 //   • Staff table → status 'staff', NO payment, not a sale, only reduces stock.
+//   • Bar tickets: "Send to bar" prints only new items; paying sends what is left;
+//     reducing a sent item or cancelling prints a CANCEL ticket. Paying prints the receipt.
+//     (Each print can be turned off in ERP → Settings.)
 //   • Selling needs an open shift; each order records its shift, who opened and who closed it.
 //   • Every write is one transaction: all or nothing.
 // ─────────────────────────────────────────────────────────────
@@ -16,6 +19,10 @@ import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
 import { freezeOrderCosts } from './costs.ts';
 import { currentShift } from './shifts.ts';
+import { getSettings } from './settings.ts';
+import { enqueue } from './printing.ts';
+import { barTicket, receiptTicket, type BarLine } from './tickets.ts';
+import { orderNo as formatOrderNo } from './money.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
 
 
@@ -32,10 +39,11 @@ export function getTable(db: Db, tableId: number): Table {
 /** Tables screen: each table + its open order’s total, item count and opening time. */
 export function tablesOverview(db: Db): TableOverview[] {
   return all<TableOverview>(db, `
-    SELECT t.*, o.id AS order_id, o.day_no, o.total, o.created_at,
+    SELECT t.*, o.id AS order_id, o.day_no, o.total, o.created_at, u.name AS owner,
       (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count
     FROM tables t
     LEFT JOIN orders o ON o.table_id = t.id AND o.status = 'open'
+    LEFT JOIN users u ON u.id = o.user_id
     WHERE t.active = 1
     ORDER BY t.sort, t.id`);
 }
@@ -83,7 +91,7 @@ export function addItem(db: Db, tableId: number, productId: number, userId: numb
 }
 
 /** Changes a line’s quantity by +1 / −1. Returns the table id. */
-export function changeQty(db: Db, itemId: number, delta: 1 | -1): number {
+export function changeQty(db: Db, itemId: number, delta: 1 | -1, userId: number | null = null): number {
   return tx(db, () => {
     const item = one<OrderItem & { table_id: number; track_stock: number; stock_qty: number }>(db, `
       SELECT oi.*, o.table_id, p.track_stock, p.stock_qty
@@ -96,6 +104,13 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1): number {
     const newQty = item.qty + delta;
     if (delta > 0 && item.track_stock && newQty > item.stock_qty) {
       throw new UserError(`${item.name}: only ${item.stock_qty} left in stock.`);
+    }
+
+    // already made at the bar? then tell the bar it's cancelled
+    const sent = item.sent_qty;
+    if (newQty < sent) {
+      barCancel(db, item.order_id, [{ name: item.name, qty: newQty - sent }], userId);
+      run(db, 'UPDATE order_items SET sent_qty = ? WHERE id = ?', Math.max(0, newQty), itemId);
     }
 
     if (newQty <= 0) run(db, 'DELETE FROM order_items WHERE id = ?', itemId);
@@ -118,6 +133,7 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
     const order = openOrder(db, tableId);
     if (!order || order.items.length === 0) throw new UserError('Nothing to pay: the order is empty.');
     if (!isPaymentMethod(input.method)) throw new UserError('Choose a payment method.');
+    sendNewItems(db, order.id, userId);
 
     let received: Qepik | null = null;
     let change: Qepik = 0;
@@ -133,6 +149,7 @@ export function pay(db: Db, tableId: number, input: { method: string; received: 
       WHERE id = ?`,
       input.method, received, input.method === 'cash' ? change : null, userId, order.id);
     takeFromStock(db, order.id, 'sale');
+    printReceipt(db, order.id, table.name, userId);
 
     return { orderId: order.id, dayNo: order.day_no, total: order.total, change, method: input.method };
   });
@@ -147,6 +164,7 @@ export function closeStaff(db: Db, tableId: number, userId: number | null = null
     const order = openOrder(db, tableId);
     if (!order || order.items.length === 0) throw new UserError('Nothing to record: the order is empty.');
 
+    sendNewItems(db, order.id, userId);
     run(db, "UPDATE orders SET status = 'staff', paid_at = datetime('now','localtime'), closed_by = ? WHERE id = ?", userId, order.id);
     takeFromStock(db, order.id, 'staff');
 
@@ -158,8 +176,79 @@ export function closeStaff(db: Db, tableId: number, userId: number | null = null
 export function voidOrder(db: Db, tableId: number, userId: number | null = null): void {
   tx(db, () => {
     const order = openOrder(db, tableId);
-    if (order) run(db, "UPDATE orders SET status = 'void', closed_by = ? WHERE id = ?", userId, order.id);
+    if (!order) return;
+    const made = order.items.filter((i) => i.sent_qty > 0).map((i) => ({ name: i.name, qty: -i.sent_qty }));
+    if (made.length) barCancel(db, order.id, made, userId);
+    run(db, "UPDATE orders SET status = 'void', closed_by = ? WHERE id = ?", userId, order.id);
   });
+}
+
+// ══ Bar and receipts ════════════════════════════════════════
+
+/** "Send to bar": prints the items added since the last send. Returns how many portions were sent. */
+export function sendToBar(db: Db, tableId: number, userId: number | null = null): number {
+  return tx(db, () => {
+    const order = openOrder(db, tableId);
+    if (!order || order.items.length === 0) throw new UserError('Nothing to send: the order is empty.');
+    const sent = sendNewItems(db, order.id, userId);
+    if (sent === 0) throw new UserError('Everything on this order was already sent.');
+    return sent;
+  });
+}
+
+/** Number of portions on an open order that the bar hasn't seen yet. */
+export function unsentCount(order: OrderWithItems | null): number {
+  return (order?.items ?? []).reduce((n, i) => n + Math.max(0, i.qty - i.sent_qty), 0);
+}
+
+function ticketContext(db: Db, orderId: number, userId: number | null) {
+  const row = one<{ table_name: string; day_no: number }>(db,
+    'SELECT t.name AS table_name, o.day_no FROM orders o JOIN tables t ON t.id = o.table_id WHERE o.id = ?', orderId)!;
+  const cashier = userId ? one<{ name: string }>(db, 'SELECT name FROM users WHERE id = ?', userId)?.name ?? '' : '';
+  return { table: row.table_name, orderNo: formatOrderNo(row.day_no), cashier };
+}
+
+/** Marks new items as sent and prints them at the bar (if bar tickets are on). */
+function sendNewItems(db: Db, orderId: number, userId: number | null): number {
+  const fresh = all<{ name: string; qty: number; sent_qty: number }>(db,
+    'SELECT name, qty, sent_qty FROM order_items WHERE order_id = ? AND qty > sent_qty ORDER BY id', orderId);
+  if (fresh.length === 0) return 0;
+  run(db, 'UPDATE order_items SET sent_qty = qty WHERE order_id = ? AND qty > sent_qty', orderId);
+  const lines: BarLine[] = fresh.map((i) => ({ name: i.name, qty: i.qty - i.sent_qty }));
+  if (getSettings(db).printBar) {
+    const ctx = ticketContext(db, orderId, userId);
+    enqueue(db, 'bar', `Bar · ${ctx.table} · ${ctx.orderNo}`, barTicket({ ...ctx, lines }));
+  }
+  return lines.reduce((n, l) => n + l.qty, 0);
+}
+
+/** Tells the bar that already-made items are cancelled. */
+function barCancel(db: Db, orderId: number, lines: BarLine[], userId: number | null): void {
+  if (!getSettings(db).printBar) return;
+  const ctx = ticketContext(db, orderId, userId);
+  enqueue(db, 'bar', `Bar CANCEL · ${ctx.table} · ${ctx.orderNo}`, barTicket({ ...ctx, lines }));
+}
+
+/** Guest receipt after payment (if receipts are on). */
+function printReceipt(db: Db, orderId: number, tableName: string, userId: number | null): void {
+  const settings = getSettings(db);
+  if (!settings.printReceipt) return;
+  const order = getOrder(db, orderId)!;
+  const ctx = ticketContext(db, orderId, userId);
+  enqueue(db, 'receipt', `Receipt · ${tableName} · ${ctx.orderNo}`, receiptTicket({
+    header: settings.receiptHeader,
+    footer: settings.receiptFooter,
+    table: tableName,
+    orderNo: ctx.orderNo,
+    cashier: ctx.cashier,
+    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total })),
+    subtotal: order.subtotal,
+    discount: order.discount,
+    total: order.total,
+    method: order.payment_method ?? 'cash',
+    received: order.cash_received,
+    change: order.change_given,
+  }, settings.paperChars));
 }
 
 // ══ Internal helpers ═════════════════════════════════════════

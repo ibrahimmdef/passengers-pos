@@ -82,11 +82,32 @@ test('only one shift can be open', () => {
   assert.throws(() => shifts.openShift(db, cashier, 0), /already open/);
 });
 
-test('a shift cannot close while a table is open', () => {
-  const { db, cashier, latte, table } = setup();
-  shifts.openShift(db, cashier, 0);
+test('open tables are never lost: they move to the next shift', () => {
+  const { db, admin, cashier, latte, table } = setup();
+  const first = shifts.openShift(db, cashier, 1500);
   orders.addItem(db, table, latte, cashier);
-  assert.throws(() => shifts.closeShift(db, cashier, 0, ''), /still open/);
+  shifts.closeShift(db, cashier, 1500, '');
+  assert.equal(shifts.shiftSummary(db, first.id).openOrders, 1);
+
+  const second = shifts.openShift(db, admin, 1500);
+  const order = orders.openOrder(db, table)!;
+  assert.equal(order.shift_id, second.id);
+  orders.pay(db, table, { method: 'cash', received: null }, admin);
+  assert.equal(shifts.shiftSummary(db, second.id).cash, 580, 'paid in the shift where it was paid');
+  assert.equal(shifts.shiftSummary(db, first.id).cash, 0);
+});
+
+test('hand over: counted cash and open tables go to the next person', () => {
+  const { db, admin, cashier, latte, table } = setup();
+  shifts.openShift(db, cashier, 1500);                     // morning: 15.00
+  orders.addItem(db, table, latte, cashier);
+  const { closed, opened } = shifts.handOver(db, cashier, admin, 11500, 'Noon handover');
+  assert.equal(closed.counted_cash, 11500);
+  assert.equal(opened.opening_cash, 11500);                // afternoon starts with 115.00
+  assert.equal(opened.opened_by, admin);
+  assert.equal(orders.openOrder(db, table)!.user_id, admin);
+  assert.equal(orders.tablesOverview(db).find((t) => t.id === table)!.owner, 'Aysel');
+  assert.throws(() => shifts.handOver(db, admin, admin, 0, ''), /takes over/);
 });
 
 test('Z report: expected cash, cashiers, staff and cancellations', () => {

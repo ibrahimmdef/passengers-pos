@@ -6,7 +6,10 @@
 //   • Cashiers may change during a shift; each order records who closed it.
 //   • Closing: expected cash = opening cash + cash sales of the shift.
 //     The cashier counts the drawer; the difference is saved.
-//   • A shift can't close while a table still has an open order.
+//   • Open tables are never lost: when the next shift opens they move into it.
+//   • Hand over = close this shift and open the next one for another person
+//     in one step; the counted cash becomes their starting cash and the open
+//     tables become theirs.
 //   • The summary (Z report) counts paid orders only as sales;
 //     staff use and cancellations are listed separately.
 // ─────────────────────────────────────────────────────────────
@@ -53,6 +56,8 @@ export function openShift(db: Db, userId: number, openingCash: Qepik): Shift {
   return tx(db, () => {
     if (currentShift(db)) throw new UserError('A shift is already open.');
     const id = run(db, 'INSERT INTO shifts (opened_by, opening_cash) VALUES (?, ?)', userId, openingCash).id;
+    // tables left open by the previous shift continue in this one
+    run(db, "UPDATE orders SET shift_id = ? WHERE status = 'open'", id);
     return getShift(db, id);
   });
 }
@@ -70,8 +75,10 @@ export interface ShiftSummary {
   staffItems: number;
   voidOrders: number;
   voidValue: Qepik;
-  /** Tables still open in this shift (block closing) */
+  /** Tables still open in this shift — they move to the next shift */
   openOrders: number;
+  /** Total of those open tables */
+  openValue: Qepik;
   /** Paid orders per person who took the payment */
   byCashier: { name: string; orders: number; revenue: Qepik }[];
 }
@@ -90,7 +97,8 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
     WHERE o.shift_id = ? AND o.status = 'staff'`, shiftId)!;
   const voided = one<{ orders: number; value: number }>(db,
     "SELECT count(*) AS orders, coalesce(sum(total), 0) AS value FROM orders WHERE shift_id = ? AND status = 'void'", shiftId)!;
-  const open = one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'open' AND (shift_id = ? OR shift_id IS NULL)", shiftId)!.n;
+  const open = one<{ n: number; value: number }>(db,
+    "SELECT count(*) AS n, coalesce(sum(total), 0) AS value FROM orders WHERE status = 'open' AND (shift_id = ? OR shift_id IS NULL)", shiftId)!;
   const byCashier = all<{ name: string; orders: number; revenue: number }>(db, `
     SELECT coalesce(u.name, '—') AS name, count(*) AS orders, sum(o.total) AS revenue
     FROM orders o LEFT JOIN users u ON u.id = o.closed_by
@@ -105,24 +113,37 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
     staffItems: staff.items,
     voidOrders: voided.orders,
     voidValue: voided.value,
-    openOrders: open,
+    openOrders: open.n,
+    openValue: open.value,
     byCashier,
   };
 }
 
-/** Closes the current shift with the counted cash. Returns the closed shift. */
+/** Closes the current shift with the counted cash. Open tables wait for the next shift. Returns the closed shift. */
 export function closeShift(db: Db, userId: number, countedCash: Qepik, note: string): Shift {
   if (!Number.isInteger(countedCash) || countedCash < 0) throw new UserError('Enter the cash you counted, for example 245.50.');
   return tx(db, () => {
     const shift = currentShift(db);
     if (!shift) throw new UserError('No shift is open.');
     const summary = shiftSummary(db, shift.id);
-    if (summary.openOrders > 0) {
-      throw new UserError(`${summary.openOrders} ${summary.openOrders === 1 ? 'table is' : 'tables are'} still open. Pay or cancel ${summary.openOrders === 1 ? 'it' : 'them'} first.`);
-    }
     run(db, `
       UPDATE shifts SET closed_at = datetime('now', 'localtime'), closed_by = ?, expected_cash = ?, counted_cash = ?, note = ?
       WHERE id = ?`, userId, summary.expectedCash, countedCash, note.trim() || null, shift.id);
     return getShift(db, shift.id);
+  });
+}
+
+/**
+ * Hand over: close this shift and open the next one for `toUserId` in one step.
+ * The counted cash becomes the next shift's starting cash; open tables become theirs.
+ * (The route checks the next person's PIN before calling this.)
+ */
+export function handOver(db: Db, fromUserId: number, toUserId: number, countedCash: Qepik, note: string): { closed: Shift; opened: Shift } {
+  if (fromUserId === toUserId) throw new UserError('Choose the person who takes over.');
+  return tx(db, () => {
+    const closed = closeShift(db, fromUserId, countedCash, note);
+    const opened = openShift(db, toUserId, countedCash);
+    run(db, "UPDATE orders SET user_id = ? WHERE status = 'open'", toUserId);
+    return { closed, opened };
   });
 }

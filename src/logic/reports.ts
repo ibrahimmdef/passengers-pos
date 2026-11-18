@@ -267,3 +267,21 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
   }
   return out;
 }
+
+// ══ Busy hours ══════════════════════════════════════════════
+
+export interface HourSales {
+  hour: number;
+  orders: number;
+  revenue: Qepik;
+}
+
+/** Paid sales per hour of the day (0–23) over the last `days` days up to `endDate`. */
+export function salesByHour(db: Db, endDate: string, days: number): HourSales[] {
+  const rows = all<HourSales>(db, `
+    SELECT CAST(substr(paid_at, 12, 2) AS INTEGER) AS hour, count(*) AS orders, sum(total) AS revenue
+    FROM orders WHERE status = 'paid' AND business_date > date(?, ?) AND business_date <= ?
+    GROUP BY hour`, endDate, `-${days} days`, endDate);
+  const byHour = new Map(rows.map((r) => [r.hour, r]));
+  return Array.from({ length: 24 }, (_, hour) => byHour.get(hour) ?? { hour, orders: 0, revenue: 0 });
+}

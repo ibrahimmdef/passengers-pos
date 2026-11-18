@@ -6,6 +6,7 @@
 //   2. serves CSS/JS/font files
 //   3. checks who is logged in, mounts login/shift, POS (/pos) and ERP (/admin) routes
 //   4. listens on http://localhost:8000
+//   5. sends queued print jobs to the printer every second
 // ─────────────────────────────────────────────────────────────
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -17,6 +18,7 @@ import { installGuards } from './routes/guards.ts';
 import authRoutes from './routes/auth.ts';
 import posRoutes from './routes/pos.ts';
 import adminRoutes from './routes/admin.ts';
+import { processQueue } from './logic/printing.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const db = openDb();
@@ -57,8 +59,14 @@ const port = Number(process.env.PORT ?? 8000);
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' });
 console.log(`Passengers POS: http://localhost:${port}/pos`);
 
+// ── printing: send queued tickets every second (never blocks a sale) ──
+const printer = setInterval(() => {
+  processQueue(db).catch((err) => app.log.error(err));
+}, 1000);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
+    clearInterval(printer);
     await app.close();
     db.close();
     process.exit(0);

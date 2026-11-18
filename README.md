@@ -40,7 +40,10 @@ src/
 │   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff istifadəsi
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
-│   ├── shifts.ts        Smena: açmaq, bağlamaq, kassa sayımı, Z-hesabat
+│   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
+│   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
+│   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz, X/Z hesabat
+│   ├── printing.ts      Çap növbəsi + ESC/POS (USB / şəbəkə printer)
 │   ├── money.ts         Pul formatı (18.40 ₼), tarix, sifariş nömrəsi
 │   └── errors.ts        İstifadəçiyə göstərilən səhv (qırmızı bildiriş)
 │
@@ -61,7 +64,8 @@ src/
 │       ├── stock.ts     Ədədlə sayılan məhsullar (Counted items)
 │       ├── tables.ts    Masalar
 │       ├── staff.ts     Aylıq staff istifadəsi
-│       └── people.ts    Users (işçilər, PIN) və Shifts (smenalar)
+│       ├── people.ts    Users (işçilər, PIN) və Shifts (smenalar, Z çap)
+│       └── settings.ts  Printer və qəbz ayarları, son çaplar (preview)
 │
 └── routes/              ÜNVANLAR — hansı linkə nə cavab verilir
     ├── kassa.ts         /pos/...  (kassa)
@@ -96,7 +100,21 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 2. **Səhər**: kassir adına toxunur, PIN yazır → **Open shift**: kassada olan pulu yazır.
 3. **Gün ərzində**: satış. Kassir dəyişəndə yuxarıda **adına toxunur → yeni kassiri seçir → PIN**: səhifədən çıxmadan keçir, smena eyni qalır. 10 dəqiqə toxunulmasa ekran özü kilidlənir.
    **Admin** giriş ekranında **"ERP login ›"** ilə smena açmadan birbaşa ERP-yə girir.
-4. **Axşam**: bütün masalar bağlanır → **Close shift**: kassadakı pulu sayıb yazır, fərqi görür → Z-hesabat.
+4. **Smena dəyişəndə / axşam** → **Close shift**: istəsəniz **Print X report**, kassadakı pulu sayıb yazırsınız, fərq görünür. Sonra:
+   - **Hand over ›** — növbəti kassir adını seçib PIN yazır; sayılan pul onun smenasının başlanğıcı olur, açıq masalar ona keçir;
+   - **Close shift** — smena bağlanır, Z-hesabat görünür (**Print Z report** ilə çap; avtomatik çap olunmur). Açıq masalar növbəti smena açılanda ona keçir.
+   Açıq masalar heç vaxt itmir.
+
+## Printer
+
+ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
+- **Bar tickets** — sifarişdə **Send to bar** yalnız yeni məhsulları çap edir; ödənişdə göndərilməmiş qalan özü gedir; azaldılan/ləğv olunan məhsul üçün **CANCEL** çeki.
+- **Guest receipt** — ödənişdən sonra qəbz. Başlıq və alt yazı Settings-də dəyişir.
+- **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena (Close shift ekranı və ERP → Shifts).
+
+Qoşulma: **Preview** (printer yoxdursa — çeklər Settings-də ekranda görünür), **USB** (`/dev/usb/lp0`), **Network** (`192.168.1.50:9100`). 80 mm və 58 mm kağız. Çap alınmasa satış dayanmır — çek növbədə qalır, kassada qırmızı "Printer … Retry" düyməsi çıxır.
+USB printer üçün kassa kompüterində istifadəçini `lp` qrupuna əlavə edin: `sudo usermod -aG lp kassa`.
+Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa aparatı) tələb olunur.
 
 ## Vacib qaydalar
 
@@ -107,6 +125,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **İki növ stok var**:
   - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.
   - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
+- **Dashboard → Busy hours**: saatlara görə satış (bu gün / 7 gün / 30 gün), ən sıx saat.
 - **Mənfəət / zərər (Dashboard)**: gün üzrə satış − maya dəyəri − xarab olan mal (waste) = yekun. Mənfi olsa "Loss" qırmızı göstərilir. Satış növə görə ayrılır: Floor, Takeaway; Staff ayrıca (mənfəətə daxil deyil).
 - **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın xərci ayrıca göstərilir, mənfəətə daxil deyil.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.

@@ -1,0 +1,123 @@
+// ─────────────────────────────────────────────────────────────
+// ERP SCREEN: SETTINGS  (address: /admin/settings)
+//   • Printing on/off: bar tickets, guest receipts, X/Z reports
+//   • Printer connection: preview / USB / network, paper width
+//   • Receipt header and footer text
+//   • Test print, and the latest print jobs (with a paper preview)
+// ─────────────────────────────────────────────────────────────
+import { html, type SafeHtml } from '../html.ts';
+import { adminPage, emptyState, type Flash } from './layout.ts';
+import type { Settings } from '../../logic/settings.ts';
+import type { PrintJob } from '../../logic/printing.ts';
+
+const KIND: Record<PrintJob['kind'], string> = {
+  bar: 'Bar ticket', receipt: 'Receipt', x_report: 'X report', z_report: 'Z report', test: 'Test page',
+};
+
+function toggle(name: string, label: string, hint: string, on: boolean): SafeHtml {
+  return html`
+  <label class="p-check">
+    <span><span class="t-body">${label}</span><br><span class="p-field__hint">${hint}</span></span>
+    <input type="hidden" name="${name}" value="off">
+    <input class="p-switch" type="checkbox" name="${name}" value="on" ${on ? 'checked' : ''}>
+  </label>`;
+}
+
+function modeSelect(name: string, value: string, withSame: boolean): SafeHtml {
+  const options: [string, string][] = [
+    ...(withSame ? [['same', 'Same printer as receipts'] as [string, string]] : []),
+    ['preview', 'Preview only (no printer yet)'],
+    ['device', 'USB printer'],
+    ['network', 'Network printer (IP)'],
+  ];
+  return html`
+  <select class="p-select" id="${name}" name="${name}">
+    ${options.map(([v, label]) => html`<option value="${v}" ${v === value ? 'selected' : ''}>${label}</option>`)}
+  </select>`;
+}
+
+export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string })[], flash: Flash | null): SafeHtml {
+  return adminPage({
+    title: 'Settings',
+    section: 'settings',
+    subtitle: 'Printing and receipts.',
+    flash,
+    body: html`
+    <form class="p-form" method="post" action="/admin/settings" style="max-width:640px">
+      <h2 class="t-title3" style="margin:0">What to print</h2>
+      ${toggle('printBar', 'Bar tickets', '“Send to bar” prints new items for the barista. Paying sends anything not sent yet. Cancelled items print a CANCEL ticket.', s.printBar)}
+      ${toggle('printReceipt', 'Guest receipt', 'Prints a receipt after each payment.', s.printReceipt)}
+      ${toggle('printReports', 'X and Z reports', 'Allows printing the X report (open shift) and Z report (closed shift). Z is never printed automatically.', s.printReports)}
+
+      <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt printer</h2>
+      <div class="p-form__row">
+        <div class="p-field"><label for="receiptPrinterMode">Connection</label>${modeSelect('receiptPrinterMode', s.receiptPrinterMode, false)}</div>
+        <div class="p-field">
+          <label for="receiptPrinterTarget">USB path or IP address</label>
+          <input class="p-input num" id="receiptPrinterTarget" name="receiptPrinterTarget" value="${s.receiptPrinterTarget}" placeholder="/dev/usb/lp0 or 192.168.1.50:9100">
+        </div>
+      </div>
+
+      <h2 class="t-title3" style="margin:var(--s3) 0 0">Bar printer</h2>
+      <div class="p-form__row">
+        <div class="p-field"><label for="barPrinterMode">Connection</label>${modeSelect('barPrinterMode', s.barPrinterMode, true)}</div>
+        <div class="p-field">
+          <label for="barPrinterTarget">USB path or IP address</label>
+          <input class="p-input num" id="barPrinterTarget" name="barPrinterTarget" value="${s.barPrinterTarget}" placeholder="only if it is a second printer">
+        </div>
+      </div>
+
+      <div class="p-field">
+        <label for="paperChars">Paper</label>
+        <select class="p-select" id="paperChars" name="paperChars">
+          <option value="48" ${s.paperChars === 48 ? 'selected' : ''}>80 mm (48 characters per line)</option>
+          <option value="32" ${s.paperChars === 32 ? 'selected' : ''}>58 mm (32 characters per line)</option>
+        </select>
+      </div>
+
+      <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt text</h2>
+      <div class="p-field">
+        <label for="receiptHeader">Top (first line is printed large)</label>
+        <textarea class="p-input p-textarea" id="receiptHeader" name="receiptHeader" rows="3">${s.receiptHeader}</textarea>
+      </div>
+      <div class="p-field">
+        <label for="receiptFooter">Bottom</label>
+        <textarea class="p-input p-textarea" id="receiptFooter" name="receiptFooter" rows="2">${s.receiptFooter}</textarea>
+        <span class="p-field__hint">Letters like ə, ş, ç are printed as e, s, c — thermal printers can’t print them. ₼ is printed as AZN.</span>
+      </div>
+
+      <div class="p-form__actions">
+        <button class="p-btn p-btn--filled">Save settings</button>
+      </div>
+    </form>
+
+    <section class="p-section">
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>Recent prints</h2>
+        <div class="p-inline">
+          <form method="post" action="/admin/settings/retry"><button class="p-btn p-btn--tinted p-btn--sm">Retry failed</button></form>
+          <form method="post" action="/admin/settings/test"><button class="p-btn p-btn--tinted p-btn--sm">Print test page</button></form>
+        </div>
+      </div>
+      ${jobs.length === 0
+        ? emptyState('Nothing printed yet', 'Bar tickets, receipts and reports will be listed here. In preview mode you can read them here instead of on paper.')
+        : html`
+      <div class="p-jobs">
+        ${jobs.map((j) => html`
+        <details class="p-job">
+          <summary>
+            <span class="t-headline">${j.title}</span>
+            <span class="t-footnote t-secondary">${KIND[j.kind]} · ${j.created_at.slice(11, 16)}</span>
+            ${j.status === 'printed'
+              ? html`<span class="p-badge p-badge--ready">${s.receiptPrinterMode === 'preview' ? 'Preview' : 'Printed'}</span>`
+              : j.status === 'pending'
+                ? html`<span class="p-badge p-badge--wait">Waiting</span>`
+                : html`<span class="p-badge p-badge--danger" title="${j.error ?? ''}">Failed</span>`}
+          </summary>
+          ${j.error ? html`<p class="t-footnote" style="color:var(--danger);margin:0">${j.error}</p>` : ''}
+          <pre class="p-paper">${j.preview}</pre>
+        </details>`)}
+      </div>`}
+    </section>`,
+  });
+}

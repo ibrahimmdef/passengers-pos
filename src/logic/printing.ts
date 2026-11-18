@@ -1,0 +1,161 @@
+// ─────────────────────────────────────────────────────────────
+// PRINTING: a queue + ESC/POS for thermal printers
+//
+//   • enqueue() only writes a job to the database (inside the sale's
+//     transaction), so a sale never waits for or fails because of paper.
+//   • The server runs processQueue() every second: it sends pending jobs.
+//   • Printer connection (ERP → Settings):
+//       preview → nothing is sent; the job shows up in ERP → Settings
+//       device  → USB printer file, e.g. /dev/usb/lp0
+//       network → network printer, e.g. 192.168.1.50:9100
+//   • A failed job stays "failed" until someone presses Retry.
+// ─────────────────────────────────────────────────────────────
+import { writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
+import { type Db, one, all, run } from '../database/db.ts';
+import { getSettings, type Settings, type PrinterMode } from './settings.ts';
+import { shiftReportTicket, testTicket, type Line, type Ticket } from './tickets.ts';
+import { shiftSummary } from './shifts.ts';
+import { UserError } from './errors.ts';
+
+export type JobKind = 'bar' | 'receipt' | 'x_report' | 'z_report' | 'test';
+
+export interface PrintJob {
+  id: number;
+  kind: JobKind;
+  title: string;
+  body: string;
+  status: 'pending' | 'printed' | 'failed';
+  error: string | null;
+  attempts: number;
+  created_at: string;
+  printed_at: string | null;
+}
+
+export function enqueue(db: Db, kind: JobKind, title: string, ticket: Ticket): number {
+  return run(db, 'INSERT INTO print_jobs (kind, title, body) VALUES (?, ?, ?)', kind, title, JSON.stringify(ticket.lines)).id;
+}
+
+export function listJobs(db: Db, limit = 30): PrintJob[] {
+  return all<PrintJob>(db, 'SELECT * FROM print_jobs ORDER BY id DESC LIMIT ?', limit);
+}
+
+export function failedCount(db: Db): number {
+  return one<{ n: number }>(db, "SELECT count(*) AS n FROM print_jobs WHERE status = 'failed'")!.n;
+}
+
+/** Puts failed jobs (one, or all) back in the queue. */
+export function retry(db: Db, id?: number): void {
+  if (id) run(db, "UPDATE print_jobs SET status = 'pending', error = NULL WHERE id = ? AND status = 'failed'", id);
+  else run(db, "UPDATE print_jobs SET status = 'pending', error = NULL WHERE status = 'failed'");
+}
+
+// ══ Turning lines into text / printer bytes ═════════════════
+
+/** Plain text, as the paper will look (used for the preview). */
+export function renderText(lines: Line[], width: number): string {
+  const out: string[] = [];
+  for (const line of lines) {
+    if ('rule' in line) out.push('-'.repeat(width));
+    else if ('feed' in line) for (let i = 0; i < line.feed; i++) out.push('');
+    else {
+      const w = line.big ? Math.floor(width / 2) : width;
+      let text = line.text.slice(0, w);
+      if (line.big) text = text.toUpperCase();
+      if (line.align === 'center') text = ' '.repeat(Math.max(0, Math.floor((w - text.length) / 2))) + text;
+      if (line.align === 'right') text = ' '.repeat(Math.max(0, w - text.length)) + text;
+      // big text is printed double width: show each character twice as wide
+      out.push(line.big ? text.split('').join(' ') : text);
+    }
+  }
+  return out.join('\n');
+}
+
+const ESC = 0x1b;
+const GS = 0x1d;
+
+/** ESC/POS bytes: works with most 58/80 mm thermal printers (Xprinter, Epson TM, Rongta …). */
+export function encodeEscPos(lines: Line[], width: number): Buffer {
+  const bytes: number[] = [ESC, 0x40]; // initialise
+  const push = (...b: number[]) => bytes.push(...b);
+  const text = (s: string) => push(...Buffer.from(s, 'ascii'), 0x0a);
+
+  for (const line of lines) {
+    if ('rule' in line) { push(ESC, 0x61, 0); text('-'.repeat(width)); continue; }
+    if ('feed' in line) { push(ESC, 0x64, line.feed); continue; }
+    push(ESC, 0x61, line.align === 'center' ? 1 : line.align === 'right' ? 2 : 0); // align
+    push(ESC, 0x45, line.bold ? 1 : 0);                                            // bold
+    push(GS, 0x21, line.big ? 0x11 : 0x00);                                       // double size
+    text(line.big ? line.text.slice(0, Math.floor(width / 2)) : line.text.slice(0, width));
+  }
+  push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0);
+  push(GS, 0x56, 0x42, 0x00); // feed and cut
+  return Buffer.from(bytes);
+}
+
+// ══ Sending ═════════════════════════════════════════════════
+
+interface Target {
+  mode: PrinterMode;
+  target: string;
+}
+
+function targetFor(kind: JobKind, s: Settings): Target {
+  if (kind === 'bar' && s.barPrinterMode !== 'same') return { mode: s.barPrinterMode, target: s.barPrinterTarget };
+  return { mode: s.receiptPrinterMode, target: s.receiptPrinterTarget };
+}
+
+function sendNetwork(address: string, data: Buffer): Promise<void> {
+  const [host = '', port = '9100'] = address.split(':');
+  return new Promise((resolve, reject) => {
+    const socket = connect({ host, port: Number(port) });
+    socket.setTimeout(5000, () => socket.destroy(new Error('Printer did not answer (timeout).')));
+    socket.on('error', reject);
+    socket.on('connect', () => socket.end(data, () => resolve()));
+  });
+}
+
+async function send(target: Target, data: Buffer): Promise<void> {
+  if (target.mode === 'preview') return;
+  if (target.mode === 'device') return writeFile(target.target, data);
+  return sendNetwork(target.target, data);
+}
+
+let busy = false;
+
+/** Sends pending jobs one by one. Called by the server every second. */
+export async function processQueue(db: Db): Promise<void> {
+  if (busy) return;
+  busy = true;
+  try {
+    const settings = getSettings(db);
+    const jobs = all<PrintJob>(db, "SELECT * FROM print_jobs WHERE status = 'pending' ORDER BY id LIMIT 10");
+    for (const job of jobs) {
+      try {
+        const lines = JSON.parse(job.body) as Line[];
+        await send(targetFor(job.kind, settings), encodeEscPos(lines, settings.paperChars));
+        run(db, "UPDATE print_jobs SET status = 'printed', printed_at = datetime('now','localtime'), attempts = attempts + 1, error = NULL WHERE id = ?", job.id);
+      } catch (err) {
+        run(db, "UPDATE print_jobs SET status = 'failed', attempts = attempts + 1, error = ? WHERE id = ?", (err as Error).message, job.id);
+      }
+    }
+  } finally {
+    busy = false;
+  }
+}
+
+// ══ Report printing ═════════════════════════════════════════
+
+/** Queues an X (open shift, interim) or Z (closed shift) report. */
+export function printShiftReport(db: Db, kind: 'X' | 'Z', shiftId: number): void {
+  const settings = getSettings(db);
+  if (!settings.printReports) throw new UserError('Report printing is turned off in ERP → Settings.');
+  const summary = shiftSummary(db, shiftId);
+  if (kind === 'Z' && !summary.shift.closed_at) throw new UserError('A Z report is for a closed shift. Use the X report while the shift is open.');
+  enqueue(db, kind === 'X' ? 'x_report' : 'z_report', `${kind} report · Shift #${shiftId}`, shiftReportTicket(kind, summary, settings.paperChars));
+}
+
+export function printTestPage(db: Db): void {
+  const settings = getSettings(db);
+  enqueue(db, 'test', 'Test page', testTicket(settings.receiptHeader, settings.paperChars));
+}

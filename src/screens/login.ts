@@ -39,10 +39,14 @@ export function personCard(u: User, opts: { href?: string; hxGet?: string; selec
  *   plain form  → normal POST (login screen)
  *   htmx: true  → hx-post (switch-user sheet, stays on the same page)
  */
-export function pinPad(user: User, action: string, opts: { next?: string; htmx?: boolean; submitLabel?: string } = {}): SafeHtml {
+export function pinPad(
+  user: User, action: string,
+  opts: { next?: string; htmx?: boolean; submitLabel?: string; hidden?: Record<string, string> } = {},
+): SafeHtml {
   return html`
   <form class="p-pin" method="post" action="${action}" ${opts.htmx ? html`hx-post="${action}" hx-swap="none"` : ''} data-pin>
     ${opts.next ? html`<input type="hidden" name="next" value="${opts.next}">` : ''}
+    ${Object.entries(opts.hidden ?? {}).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
     <div class="p-pin__who">
       <span class="p-person__avatar p-person__avatar--lg" aria-hidden="true">${initials(user.name)}</span>
       <span class="t-title2">${user.name}</span>

@@ -16,6 +16,8 @@ export interface Flash {
 export interface PosContext {
   user: User;
   shift: Shift;
+  /** Print jobs that failed (printer off, no paper …) */
+  printFailures: number;
 }
 
 /** Minutes without a touch before the POS locks itself */
@@ -75,6 +77,11 @@ export function navbar(title: string, ctx: PosContext, back?: { href: string; la
     ${back ? '' : html`
       ${ctx.user.role === 'admin' ? html`<a class="p-btn p-btn--plain p-btn--sm" href="/admin">ERP</a>` : ''}
       <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/close">Close shift</a>`}
+    ${ctx.printFailures ? html`
+    <form method="post" action="/pos/print/retry">
+      <button class="p-btn p-btn--destructive p-btn--sm" title="Check the printer (power, paper, cable), then tap to print again">
+        Printer: ${ctx.printFailures} not printed · Retry</button>
+    </form>` : ''}
     <span class="p-badge p-badge--ready num">Shift #${ctx.shift.id}</span>
     <button class="p-btn p-btn--tinted p-btn--sm p-user-btn" hx-get="/pos/switch" hx-target="#sheet-root" title="Switch user">
       <span class="p-user-btn__dot" aria-hidden="true"></span>${ctx.user.name}

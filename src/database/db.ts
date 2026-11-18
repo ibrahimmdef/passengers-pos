@@ -33,6 +33,7 @@ export function openDb(path: string = DB_PATH): Db {
  * E.g. a power cut during payment never leaves a half-written order.
  */
 export function tx<T>(db: Db, work: () => T): T {
+  if (db.isTransaction) return work(); // already inside one: join it
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = work();

@@ -7,7 +7,7 @@
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
-import type { SalesSummary, DaySales, TopProduct, DayByType, DayResult } from '../../logic/reports.ts';
+import type { SalesSummary, DaySales, TopProduct, DayByType, DayResult, HourSales } from '../../logic/reports.ts';
 import type { StockItem } from '../../logic/stock.ts';
 import type { Ingredient } from '../../logic/ingredients.ts';
 import { stockBadge } from './ingredients.ts';
@@ -21,11 +21,14 @@ interface DashboardData {
   openTables: number;
   byType: DayByType;
   results: DayResult[];
+  hours: HourSales[];
+  /** Period of the busy-hours chart, in days: 1 = today */
+  hoursPeriod: 1 | 7 | 30;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results }: DashboardData): SafeHtml {
+export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod }: DashboardData): SafeHtml {
   const weekTotal = week.reduce((sum, d) => sum + d.revenue, 0);
 
   return adminPage({
@@ -55,9 +58,20 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     </section>
 
     <section class="p-section">
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>Busy hours</h2>
+        <div class="p-seg" role="tablist" aria-label="Period">
+          ${([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => html`
+            <a role="tab" class="p-seg__link" aria-selected="${d === hoursPeriod}" href="/admin?hours=${d}#busy">${label}</a>`)}
+        </div>
+      </div>
+      ${hoursChart(hours, hoursPeriod)}
+    </section>
+
+    <section class="p-section">
       <h2>Profit &amp; loss</h2>
       ${resultsTable(results)}
-      <p class="t-footnote t-secondary" style="margin:0">Result = sales − cost of goods − waste. Staff use is shown at cost for reference and is not part of the result.</p>
+      <p class="t-footnote t-secondary" style="margin:0">Profit / loss = sales − cost of goods − waste. Green is profit, red is a loss. Staff use is shown at cost for reference and is not part of it.</p>
     </section>
 
     <div class="p-two-col">
@@ -133,14 +147,14 @@ function resultsTable(days: DayResult[]): SafeHtml {
     ? html`<span class="t-secondary">—</span>`
     : q < 0
       ? html`<span class="p-badge p-badge--danger">Loss ${azn(-q)}</span>`
-      : html`<span class="p-badge p-badge--ready">Profit ${azn(q)}</span>`;
+      : html`<span class="p-badge p-badge--ready">${azn(q)}</span>`;
 
   return html`
   <div class="p-table-wrap">
-    <table class="p-table">
+    <table class="p-table p-table--compact">
       <thead><tr>
-        <th>Day</th><th class="r">Sales</th><th class="r">Cost of goods</th><th class="r">Gross profit</th>
-        <th class="r">Waste</th><th class="r">Result</th><th class="r">Staff use</th>
+        <th>Day</th><th class="r">Sales</th><th class="r">Cost</th><th class="r">Gross profit</th>
+        <th class="r">Waste</th><th class="r">Profit / loss</th><th class="r">Staff</th>
       </tr></thead>
       <tbody>
         ${days.map((d, i) => {
@@ -168,6 +182,30 @@ function resultsTable(days: DayResult[]): SafeHtml {
       </tbody>
     </table>
   </div>`;
+}
+
+/** Sales per hour. Shows the hours from the first to the last sale (at least 08:00–22:00). */
+function hoursChart(hours: HourSales[], period: number): SafeHtml {
+  const withSales = hours.filter((h) => h.orders > 0);
+  if (withSales.length === 0) return emptyState('No sales in this period', 'Busy hours appear after the first paid orders.');
+  const from = Math.min(8, ...withSales.map((h) => h.hour));
+  const to = Math.max(22, ...withSales.map((h) => h.hour));
+  const shown = hours.filter((h) => h.hour >= from && h.hour <= to);
+  const max = Math.max(1, ...shown.map((h) => h.revenue));
+  const peak = withSales.reduce((a, b) => (b.revenue > a.revenue ? b : a));
+  const perDay = (q: number) => (period > 1 ? Math.round(q / period) : q);
+  const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
+
+  return html`
+  <div id="busy" class="p-hours" role="img" aria-label="Sales per hour">
+    ${shown.map((h) => html`
+    <div class="p-hours__col ${h.hour === peak.hour ? 'is-peak' : ''}" title="${hh(h.hour)} · ${h.orders} orders · ${azn(h.revenue)}">
+      <span class="p-hours__bar" style="--h:${Math.round((h.revenue / max) * 100)}%"></span>
+      <span class="p-hours__label num">${String(h.hour).padStart(2, '0')}</span>
+    </div>`)}
+  </div>
+  <p class="t-subhead" style="margin:0">Busiest: <strong class="num">${hh(peak.hour)}–${hh((peak.hour + 1) % 24)}</strong>
+    <span class="t-secondary num"> · ${period > 1 ? `about ${azn(perDay(peak.revenue))} a day` : azn(peak.revenue)} · ${peak.orders} ${peak.orders === 1 ? 'order' : 'orders'}${period > 1 ? ` in ${period} days` : ''}</span></p>`;
 }
 
 /** Simple 7-column chart: one column per day, today last. */

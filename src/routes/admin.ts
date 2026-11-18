@@ -18,6 +18,9 @@
 //   POST /admin/tables(/:id)        add / edit a table
 //   GET  /admin/staff?month=...     monthly staff use
 //   GET  /admin/shifts              all shifts with cash difference
+//   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
+//   POST /admin/settings(/test|/retry)
+//   POST /admin/shifts/:id/print    print a Z report
 //   GET  /admin/users(/:id)         people who can log in
 //   POST /admin/users(/:id)         add / edit a person
 //
@@ -45,6 +48,9 @@ import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
 import { usersScreen, userFormScreen, shiftsScreen } from '../screens/admin/people.ts';
+import { settingsScreen } from '../screens/admin/settings.ts';
+import * as settingsLogic from '../logic/settings.ts';
+import * as printing from '../logic/printing.ts';
 import * as auth from '../logic/auth.ts';
 import * as shiftsLogic from '../logic/shifts.ts';
 import { all } from '../database/db.ts';
@@ -80,8 +86,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   const isOn = (value: string | undefined) => value === 'on';
 
   // ── Dashboard ──
-  app.get('/admin', (req, reply) => {
+  app.get<{ Querystring: { hours?: string } }>('/admin', (req, reply) => {
     const today = businessDate();
+    const hoursPeriod = req.query.hours === '7' ? 7 : req.query.hours === '30' ? 30 : 1;
     send(reply, dashboardScreen({
       today: reports.salesSummary(db, today),
       week: reports.dailySales(db, today, 7),
@@ -91,6 +98,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       openTables: reports.openTablesCount(db),
       byType: reports.salesByType(db, today),
       results: reports.dailyResults(db, today, 7),
+      hours: reports.salesByHour(db, today, hoursPeriod),
+      hoursPeriod,
     }));
   });
 
@@ -277,12 +286,55 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   // ── Shifts ──
-  app.get('/admin/shifts', (req, reply) => {
+  app.get<FlashQuery>('/admin/shifts', (req, reply) => {
     const totals = new Map(all<{ shift_id: number; revenue: number; orders: number }>(db, `
       SELECT shift_id, sum(total) AS revenue, count(*) AS orders FROM orders
       WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id`).map((r) => [r.shift_id, r]));
     const list = shiftsLogic.listShifts(db).map((s) => ({ ...s, revenue: totals.get(s.id)?.revenue ?? 0, orders: totals.get(s.id)?.orders ?? 0 }));
-    send(reply, shiftsScreen(list));
+    send(reply, shiftsScreen(list, flashFrom(req.query)));
+  });
+
+  app.post<IdParams>('/admin/shifts/:id/print', (req, reply) => {
+    handleForm(reply, '/admin/shifts', () => {
+      printing.printShiftReport(db, 'Z', Number(req.params.id));
+      return 'Z report sent to the printer';
+    });
+  });
+
+  // ── Settings ──
+  app.get<FlashQuery>('/admin/settings', (req, reply) => {
+    const s = settingsLogic.getSettings(db);
+    const jobs = printing.listJobs(db).map((j) => ({ ...j, preview: printing.renderText(JSON.parse(j.body), s.paperChars) }));
+    send(reply, settingsScreen(s, jobs, flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Record<string, string | string[] | undefined> }>('/admin/settings', (req, reply) => {
+    // a checkbox sends "off" (hidden field) and, when ticked, also "on"
+    const last = (v: string | string[] | undefined) => (Array.isArray(v) ? v[v.length - 1] : v);
+    const b = req.body;
+    handleForm(reply, '/admin/settings', () => {
+      settingsLogic.saveSettings(db, {
+        printBar: last(b.printBar) === 'on',
+        printReceipt: last(b.printReceipt) === 'on',
+        printReports: last(b.printReports) === 'on',
+        receiptPrinterMode: last(b.receiptPrinterMode) as settingsLogic.PrinterMode,
+        receiptPrinterTarget: (last(b.receiptPrinterTarget) ?? '').trim(),
+        barPrinterMode: last(b.barPrinterMode) as settingsLogic.Settings['barPrinterMode'],
+        barPrinterTarget: (last(b.barPrinterTarget) ?? '').trim(),
+        paperChars: last(b.paperChars) === '32' ? 32 : 48,
+        receiptHeader: (last(b.receiptHeader) ?? '').replace(/\r/g, '').trim(),
+        receiptFooter: (last(b.receiptFooter) ?? '').replace(/\r/g, '').trim(),
+      });
+      return 'Settings saved';
+    });
+  });
+
+  app.post('/admin/settings/test', (req, reply) => {
+    handleForm(reply, '/admin/settings', () => { printing.printTestPage(db); return 'Test page sent'; });
+  });
+
+  app.post('/admin/settings/retry', (req, reply) => {
+    handleForm(reply, '/admin/settings', () => { printing.retry(db); return 'Failed prints sent again'; });
   });
 
   // ── Users ──

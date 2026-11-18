@@ -24,6 +24,8 @@ export interface TableOverview extends Table {
   total: Qepik | null;
   created_at: string | null;
   item_count: number;
+  /** Who the open order belongs to (opened it, or took it over at handover) */
+  owner: string | null;
 }
 
 export interface Category {
@@ -59,7 +61,12 @@ export interface Order {
   /** Daily order number: #001, #002 ... */
   day_no: number;
   status: OrderStatus;
+  /** Who opened the order (or took it over at a shift handover) */
   user_id: number | null;
+  /** Shift the order belongs to; open orders move to the next shift */
+  shift_id: number | null;
+  /** Who paid / cancelled / closed it as staff use */
+  closed_by: number | null;
   created_at: string;
   paid_at: string | null;
   subtotal: Qepik;
@@ -80,6 +87,8 @@ export interface OrderItem {
   line_total: Qepik;
   /** Cost of one unit, frozen when the order closed (null while open) */
   unit_cost: Qepik | null;
+  /** How many of this line the bar already got */
+  sent_qty: number;
 }
 
 export interface OrderWithItems extends Order {

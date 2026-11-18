@@ -86,11 +86,12 @@ export function userFormScreen(u: User, flash: Flash | null): SafeHtml {
 
 const when = (dt: string | null) => (dt ? `${dt.slice(8, 10)}.${dt.slice(5, 7)} ${dt.slice(11, 16)}` : '—');
 
-export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number })[]): SafeHtml {
+export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number })[], flash: Flash | null = null): SafeHtml {
   return adminPage({
     title: 'Shifts',
     section: 'shifts',
     subtitle: 'Each shift with its sales and the cash difference at closing.',
+    flash,
     body: shifts.length === 0
       ? emptyState('No shifts yet', 'Shifts are opened on the POS before selling.')
       : html`
@@ -114,7 +115,9 @@ export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number 
             <td class="r">${diff === null ? '—' : diff === 0
               ? html`<span class="p-badge p-badge--ready">Exact</span>`
               : html`<span class="p-badge p-badge--danger">${diff > 0 ? '+' : ''}${azn(diff)}</span>`}</td>
-            <td class="r">${s.closed_at ? html`<a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/${s.id}">Report</a>` : ''}</td>
+            <td class="r p-nowrap">${s.closed_at ? html`
+              <a class="p-btn p-btn--plain p-btn--sm" href="/pos/shift/${s.id}">Report</a>
+              <form method="post" action="/admin/shifts/${s.id}/print" style="display:inline"><button class="p-btn p-btn--plain p-btn--sm">Print Z</button></form>` : ''}</td>
           </tr>`;
           })}
         </tbody>

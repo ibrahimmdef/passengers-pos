@@ -63,7 +63,10 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Kassada user dəyişmək: yuxarı zolaqda ad düyməsi (`.p-user-btn`) → `switchUserSheet()` (eyni `pinPad`, `htmx`), uğurlu olanda `HX-Refresh`. Sinif adı `.p-switch-user` — `.p-switch` toggle üçündür, toqquşmasın.
 - Digər qaranlıq ekranlar (`/setup`, smena) `.p-auth` konteynerdədir. Fiziki klaviatura PIN-də işləyir.
 - Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
-- POS yuxarı zolağı: `ERP` (yalnız admin) · `Close shift` · `Shift #N` badge · ad · `Lock` · saat.
+- POS yuxarı zolağı: `ERP` (yalnız admin) · `Close shift` · (çap xətası varsa qırmızı `Printer: N not printed · Retry`) · `Shift #N` badge · ad (toxunanda user dəyişmək) · `Lock` · saat.
+- Sifariş paneli: bara göndərilməmiş sətirdə `--warning` rəngli "N new"; Pay-in üstündə tinted "Send to bar · N new". Açıq masa kartında sahibinin adı.
+- Close shift: yuxarıda "Print X report", açıq masalar üçün `.p-note` ("will move to the next shift"), altda iki düymə: `Close shift` (tinted) və `Hand over ›` (filled). Hand over ekranı: solda adlar, sağda `pinPad`.
+- Çek preview (ERP → Settings): `.p-paper` — ağ kağız görünüşü, monospace, hər iki temada eyni (qəsdən).
 
 ### Admin / ERP (`/admin`)
 - Çərçivə: `src/screens/admin/layout.ts` → `adminPage({ title, section, subtitle, actions, flash, body })`. Solda 220px sidebar (qruplar: Overview · Menu & stock · Café), altda "Open POS ›". Sağda Large Title + subtitle, sağ üstdə `actions` (düymə və ya gün/ay keçidi).

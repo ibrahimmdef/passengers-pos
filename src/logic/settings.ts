@@ -1,0 +1,80 @@
+// ─────────────────────────────────────────────────────────────
+// SETTINGS (ERP → Settings)
+// Stored as key/value text. Every setting has a default here,
+// so a fresh database works without any setup.
+// ─────────────────────────────────────────────────────────────
+import { type Db, all, run } from '../database/db.ts';
+import { UserError } from './errors.ts';
+
+export type PrinterMode = 'preview' | 'device' | 'network';
+
+export interface Settings {
+  /** Print a ticket at the bar when an order is sent */
+  printBar: boolean;
+  /** Print a receipt for the guest after payment */
+  printReceipt: boolean;
+  /** Allow printing X and Z reports */
+  printReports: boolean;
+
+  /** preview = show in ERP only, device = USB (/dev/usb/lp0), network = IP:9100 */
+  receiptPrinterMode: PrinterMode;
+  receiptPrinterTarget: string;
+  /** Bar tickets go to their own printer, or the receipt printer when "same" */
+  barPrinterMode: PrinterMode | 'same';
+  barPrinterTarget: string;
+  /** Characters per line: 48 for 80 mm paper, 32 for 58 mm */
+  paperChars: 48 | 32;
+
+  receiptHeader: string;
+  receiptFooter: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  printBar: true,
+  printReceipt: true,
+  printReports: true,
+  receiptPrinterMode: 'preview',
+  receiptPrinterTarget: '/dev/usb/lp0',
+  barPrinterMode: 'same',
+  barPrinterTarget: '',
+  paperChars: 48,
+  receiptHeader: 'PASSENGERS\nCoffeeshop & Cosmic Station\nBaku, 9th microdistrict, Mir Jalal str. 103a',
+  receiptFooter: 'Thank you for travelling with us!\nNon-fiscal receipt',
+};
+
+type Key = keyof Settings;
+const BOOLEANS: Key[] = ['printBar', 'printReceipt', 'printReports'];
+
+export function getSettings(db: Db): Settings {
+  const stored = new Map(all<{ key: string; value: string }>(db, 'SELECT key, value FROM settings').map((r) => [r.key, r.value]));
+  const out: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+  for (const key of Object.keys(DEFAULT_SETTINGS) as Key[]) {
+    const v = stored.get(key);
+    if (v === undefined) continue;
+    if (BOOLEANS.includes(key)) out[key] = v === '1';
+    else if (key === 'paperChars') out[key] = v === '32' ? 32 : 48;
+    else out[key] = v;
+  }
+  return out as unknown as Settings;
+}
+
+const isMode = (v: string): v is PrinterMode => v === 'preview' || v === 'device' || v === 'network';
+
+/** Saves the given settings (others stay as they are), after checking them. */
+export function saveSettings(db: Db, changes: Partial<Settings>): void {
+  if (changes.receiptPrinterMode !== undefined && !isMode(changes.receiptPrinterMode)) throw new UserError('Choose how the receipt printer is connected.');
+  if (changes.barPrinterMode !== undefined && changes.barPrinterMode !== 'same' && !isMode(changes.barPrinterMode)) throw new UserError('Choose how the bar printer is connected.');
+  checkTarget(changes.receiptPrinterMode, changes.receiptPrinterTarget);
+  checkTarget(changes.barPrinterMode, changes.barPrinterTarget);
+
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined || !(key in DEFAULT_SETTINGS)) continue;
+    const text = typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+    run(db, 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', key, text);
+  }
+}
+
+function checkTarget(mode: string | undefined, target: string | undefined): void {
+  if (mode === 'device' && !(target ?? '').startsWith('/dev/')) throw new UserError('USB printer path should look like /dev/usb/lp0.');
+  if (mode === 'network' && !/^[\w.-]+(:\d{1,5})?$/.test(target ?? '')) throw new UserError('Network printer should look like 192.168.1.50 or 192.168.1.50:9100.');
+}

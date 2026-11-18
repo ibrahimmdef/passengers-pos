@@ -10,6 +10,8 @@
 //   POST /pos/tables/:id/pay          confirm payment
 //   POST /pos/tables/:id/staff        close as staff use
 //   POST /pos/tables/:id/void         cancel the order
+//   POST /pos/tables/:id/send         send new items to the bar (prints a bar ticket)
+//   POST /pos/print/retry             print failed tickets again
 //
 // Every page here needs a logged-in person (see guards.ts).
 // The tables and order screens also need an open shift, otherwise → /pos/shift/open.
@@ -25,6 +27,8 @@ import { orderScreen, catalog, orderPanel } from '../screens/order.ts';
 import { paymentSheet } from '../screens/payment.ts';
 import { flashFrom, type PosContext } from '../screens/layout.ts';
 import { currentShift } from '../logic/shifts.ts';
+import { getSettings } from '../logic/settings.ts';
+import { failedCount, retry } from '../logic/printing.ts';
 
 type IdParams = { Params: { id: string } };
 
@@ -36,7 +40,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   /** Order changed → tell the product tiles on the left to refresh. */
   const sendPanel = (reply: FastifyReply, tableId: number) => {
     reply.header('HX-Trigger', 'order-changed');
-    return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId)));
+    return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
   };
 
   /** Order closed → go back to the tables screen and show the result there. */
@@ -46,7 +50,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   /** Who is working + the open shift; null means "open a shift first". */
   const posContext = (req: FastifyRequest): PosContext | null => {
     const shift = currentShift(db);
-    return shift && req.user ? { user: req.user, shift } : null;
+    return shift && req.user ? { user: req.user, shift, printFailures: failedCount(db) } : null;
   };
   const userId = (req: FastifyRequest) => req.user?.id ?? null;
 
@@ -58,6 +62,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     const cats = categories();
     const categoryId = Number(wantedCategory) || cats[0]?.id || 0;
     return {
+      barTickets: getSettings(db).printBar,
       table: orders.getTable(db, tableId),
       categories: cats,
       categoryId,
@@ -104,7 +109,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.post<{ Params: { itemId: string; op: string } }>('/pos/items/:itemId/:op', (req, reply) => {
     const delta = req.params.op === 'inc' ? 1 : req.params.op === 'dec' ? -1 : null;
     if (delta === null) return reply.code(404).send('Not found');
-    const tableId = orders.changeQty(db, Number(req.params.itemId), delta);
+    const tableId = orders.changeQty(db, Number(req.params.itemId), delta, userId(req));
     sendPanel(reply, tableId);
   });
 
@@ -113,6 +118,18 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     const order = orders.openOrder(db, tableId);
     orders.voidOrder(db, tableId, userId(req));
     backToTables(reply, order?.id);
+  });
+
+  app.post<IdParams>('/pos/tables/:id/send', (req, reply) => {
+    const tableId = Number(req.params.id);
+    const sent = orders.sendToBar(db, tableId, userId(req));
+    reply.header('HX-Trigger', headerJson({ 'order-changed': true, toast: `Sent to the bar · ${sent} ${sent === 1 ? 'item' : 'items'}` }));
+    return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
+  });
+
+  app.post('/pos/print/retry', (req, reply) => {
+    retry(db);
+    return reply.redirect(`/pos?saved=${encodeURIComponent('Printing again…')}`, 303);
   });
 
   // ── closing: payment or staff use ──
@@ -150,4 +167,9 @@ function finishedMessage(order: ReturnType<typeof orders.getOrder>): string | nu
     default:
       return null;
   }
+}
+
+/** JSON for an HTTP header: headers are ASCII only, so "·" or "ə" become \u escapes. */
+function headerJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
