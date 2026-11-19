@@ -12,8 +12,9 @@
 //   POST /admin/ingredients(/:id)   add / edit an ingredient
 //   POST /admin/ingredients/:id/stock  Counted / Waste (deliveries: Suppliers)
 //   POST /admin/products/:id/recipe set a recipe line (qty 0 = remove)
-//   GET  /admin/stock               counted items + history
-//   POST /admin/stock/:id           Counted / Waste (deliveries: Suppliers)
+//   GET  /admin/stock(/new, /:id)   counted items: list, new item, one item
+//   POST /admin/stock               add a counted item (price, cost, stock now, supplier)
+//   POST /admin/stock/:id(/details) Count / Waste, or save its details (deliveries: Suppliers)
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
 //   GET  /admin/staff?month=...     monthly staff use
@@ -55,7 +56,7 @@ import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
 import { salesScreen } from '../screens/admin/sales.ts';
 import { productsScreen, productFormScreen } from '../screens/admin/products.ts';
-import { stockScreen } from '../screens/admin/stock.ts';
+import { stockScreen, countedNewScreen, countedItemScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
@@ -146,10 +147,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   // ── Products ──
   app.get<FlashQuery>('/admin/products', (req, reply) => {
     send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), ing.recipeCounts(db), allProductCosts(db), flashFrom(req.query)));
-  });
-
-  app.post('/admin/products/renumber-codes', (_req, reply) => {
-    handleForm(reply, '/admin/products', () => `${catalog.renumberCodes(db)} codes updated`);
   });
 
   app.get<FlashQuery>('/admin/products/new', (req, reply) => {
@@ -279,13 +276,52 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, stockScreen(stock.stockList(db), stock.stockHistory(db), flashFrom(req.query)));
   });
 
-  app.post<IdParams & { Body: Form }>('/admin/stock/:id', (req, reply) => {
+  const activeSuppliers = () => suppliers.listSuppliers(db).filter((s) => s.active).map((s) => ({ id: s.id, name: s.name }));
+  const countedInput = (form: Form, startQty: number): stock.CountedItemInput => ({
+    name: form.name ?? '',
+    categoryId: Number(form.category_id),
+    price: parseAzn(form.price),
+    unitCost: optionalMoney(form.unit_cost, 'Cost per piece'),
+    startQty,
+    supplierIds: ([] as string[]).concat(form.supplier_ids ?? []).map(Number).filter((n) => n > 0),
+    active: isOn(form.active),
+  });
+
+  app.get<FlashQuery>('/admin/stock/new', (req, reply) => {
+    send(reply, countedNewScreen(catalog.listCategories(db), activeSuppliers(), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/stock', (req, reply) => {
     handleForm(reply, '/admin/stock', () => {
+      const start = (req.body.start_qty ?? '').trim();
+      stock.saveCountedItem(db, null, { ...countedInput(req.body, start ? Number(start) : 0), active: true });
+      return `${req.body.name?.trim()} added`;
+    }, '/admin/stock/new');
+  });
+
+  app.get<IdParams & FlashQuery>('/admin/stock/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    send(reply, countedItemScreen(catalog.getProduct(db, id), catalog.listCategories(db), activeSuppliers(),
+      suppliers.productSuppliers(db, id), stock.stockHistory(db, 30, id), flashFrom(req.query)));
+  });
+
+  /** Count (action=count) or Waste (action=waste) of one item */
+  app.post<IdParams & { Body: Form }>('/admin/stock/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/stock/${id}`, () => {
       const action = req.body.action as stock.StockAction;
       if (!['waste', 'count'].includes(action)) throw new UserError('Choose what happened.');
-      const qty = Number(req.body.qty);
-      stock.moveStock(db, Number(req.params.id), action, qty, req.body.note ?? '');
-      return 'Stock updated';
+      const qty = Number((req.body.qty ?? '').trim() || NaN);
+      stock.moveStock(db, id, action, qty, req.body.note ?? '');
+      return action === 'count' ? 'Count saved' : 'Written off';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/stock/:id/details', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/stock/${id}`, () => {
+      stock.saveCountedItem(db, id, countedInput(req.body, 0));
+      return 'Saved';
     });
   });
 

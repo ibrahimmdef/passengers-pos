@@ -5,7 +5,6 @@
 //   • Changing a price does not change old receipts (each line stores the price at sale time).
 //   • Product codes fill in by themselves: letters from the category's English name
 //     + the next number, e.g. Coffee → CF-09, Desserts → DS-06, Tea → TE-01.
-//     renumberCodes() gives every product a code in this style (button on Products).
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
@@ -140,27 +139,4 @@ export function nextSku(db: Db, categoryId: number): string {
 /** Next code for every category — the product form shows it as soon as a category is chosen. */
 export function nextSkus(db: Db): Record<number, string> {
   return Object.fromEntries(listCategories(db).map((c) => [c.id, nextSku(db, c.id)]));
-}
-
-/**
- * Gives every product a fresh code in menu order: CF-01, CF-02 … DS-01 …
- * (codes are only labels — receipts and reports don't use them). Returns how many changed.
- */
-export function renumberCodes(db: Db): number {
-  return tx(db, () => {
-    const prefixes = categoryPrefixes(db);
-    const products = all<{ id: number; category_id: number; sku: string | null }>(db, `
-      SELECT p.id, p.category_id, p.sku FROM products p JOIN categories c ON c.id = p.category_id
-      ORDER BY c.sort, c.name, p.active DESC, p.sort, p.id`);
-    const counter = new Map<number, number>();
-    const fresh = products.map((p) => {
-      const n = (counter.get(p.category_id) ?? 0) + 1;
-      counter.set(p.category_id, n);
-      return { ...p, code: `${prefixes.get(p.category_id)}-${String(n).padStart(2, '0')}` };
-    });
-    // clear first so the new codes never clash with old ones on the way (sku is UNIQUE)
-    run(db, 'UPDATE products SET sku = NULL');
-    for (const p of fresh) run(db, 'UPDATE products SET sku = ? WHERE id = ?', p.code, p.id);
-    return fresh.filter((p) => p.sku !== p.code).length;
-  });
 }

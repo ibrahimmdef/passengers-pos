@@ -142,6 +142,19 @@ export function setSupplierItems(db: Db, supplierId: number, keys: string[]): vo
   });
 }
 
+/** Suppliers that bring this counted item (ids) */
+export function productSuppliers(db: Db, productId: number): number[] {
+  return all<{ id: number }>(db, 'SELECT supplier_id AS id FROM supplier_items WHERE product_id = ?', productId).map((r) => r.id);
+}
+
+/** Sets who brings a counted item (from the counted item form). */
+export function setProductSuppliers(db: Db, productId: number, supplierIds: number[]): void {
+  tx(db, () => {
+    run(db, 'DELETE FROM supplier_items WHERE product_id = ?', productId);
+    for (const id of new Set(supplierIds)) addSupplierItem(db, id, 'product', productId);
+  });
+}
+
 /** Suppliers that bring this ingredient (ids) */
 export function ingredientSuppliers(db: Db, ingredientId: number): number[] {
   return all<{ id: number }>(db, 'SELECT supplier_id AS id FROM supplier_items WHERE ingredient_id = ?', ingredientId).map((r) => r.id);

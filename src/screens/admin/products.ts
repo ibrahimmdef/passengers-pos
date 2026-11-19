@@ -21,13 +21,7 @@ export function productsScreen(
     title: 'Products',
     section: 'products',
     subtitle: `${products.filter((p) => p.active).length} on the menu · ${products.filter((p) => !p.active).length} hidden`,
-    actions: html`
-    <div class="p-inline">
-      <form method="post" action="/admin/products/renumber-codes" data-ask="Give every product a new code from its category (Coffee → CF-01, CF-02 …)? Old codes will be replaced.">
-        <button class="p-btn p-btn--plain">Renumber codes</button>
-      </form>
-      <a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>
-    </div>`,
+    actions: html`<a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>`,
     flash,
     body: html`
     ${categories.map((c) => {

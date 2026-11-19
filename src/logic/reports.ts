@@ -360,9 +360,9 @@ export function monthReport(db: Db, month: string): MonthReport {
   const counts = one<{ lost: number; extra: number }>(db, `
     SELECT coalesce(sum(CASE WHEN qty_delta < 0 THEN cost END), 0) AS lost, coalesce(sum(CASE WHEN qty_delta > 0 THEN cost END), 0) AS extra
     FROM (
-      SELECT qty_delta, cost, created_at FROM ingredient_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
+      SELECT qty_delta, cost, created_at FROM ingredient_moves WHERE reason = 'adjust' AND coalesce(note, '') NOT IN ('Delivery deleted', 'Starting stock')
       UNION ALL
-      SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
+      SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND coalesce(note, '') NOT IN ('Delivery deleted', 'Starting stock')
     ) WHERE substr(created_at, 1, 10) BETWEEN ? AND ?`, from, to)!;
   // Supplier payments are left out: what we bought becomes cost only when it is sold, wasted or lost.
   const spent = all<{ category: string; total: number }>(db, `

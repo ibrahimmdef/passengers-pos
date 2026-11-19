@@ -131,17 +131,6 @@ test('product code takes letters from the English category name and counts up', 
   assert.equal(catalog.nextSku(db, add('Tea')), 'TE-01');
 });
 
-test('renumber codes gives every product a code in menu order', () => {
-  const { db, cat, latte, cake } = setup(); // Latte, Cake in Coffee, no codes
-  run(db, "UPDATE products SET sku = 'KF-04' WHERE id = ?", latte);
-  const dessert = run(db, "INSERT INTO categories (name, sort) VALUES ('Desserts', 5)").id;
-  const brownie = run(db, "INSERT INTO products (category_id, name, price, sku) VALUES (?, 'Brownie', 600, 'DS-02')", dessert).id;
-  catalog.renumberCodes(db);
-  const sku = (id: number) => catalog.getProduct(db, id).sku;
-  assert.deepEqual([sku(latte), sku(cake), sku(brownie)], ['CF-01', 'CF-02', 'DS-01']);
-  assert.equal(catalog.nextSku(db, cat), 'CF-03');
-});
-
 test('shift orders show who opened and who closed each sale', () => {
   const { db, latte, table } = setup();
   const murad = run(db, "INSERT INTO users (name, role) VALUES ('Murad', 'cashier')").id;
@@ -167,4 +156,19 @@ test('sales show which shift of the day each order belongs to', () => {
   const rows = ordersOnDate(db, businessDate());
   assert.deepEqual(rows.map((r) => [r.closed_by_name, r.shift_no]), [['Aysel', 2], ['Murad', 1]]);
   assert.equal(rows[0]!.shift_opened_by, 'Aysel');
+});
+
+test('a new counted item gets its price, cost, starting stock and supplier in one step', () => {
+  const { db, cat } = setup();
+  const bakery = run(db, "INSERT INTO suppliers (name) VALUES ('Bakery')").id;
+  const id = stock.saveCountedItem(db, null, { name: 'Brownie', categoryId: cat, price: 600, unitCost: 250, startQty: 12, supplierIds: [bakery] });
+  const p = catalog.getProduct(db, id);
+  assert.deepEqual([p.track_stock, p.stock_qty, p.unit_cost, p.price], [1, 12, 250, 600]);
+  assert.ok(p.sku); // code filled in by itself
+  assert.equal(stock.stockList(db).find((s) => s.id === id)!.suppliers, 'Bakery');
+  assert.equal(stock.stockHistory(db, 10, id)[0]!.note, 'Starting stock');
+  // details can be changed later; stock stays
+  stock.saveCountedItem(db, id, { name: 'Brownie XL', categoryId: cat, price: 700, unitCost: null, startQty: 0, supplierIds: [], active: true });
+  const q = catalog.getProduct(db, id);
+  assert.deepEqual([q.name, q.price, q.stock_qty, q.unit_cost, q.sku], ['Brownie XL', 700, 12, 250, p.sku]);
 });
