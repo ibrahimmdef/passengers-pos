@@ -18,7 +18,7 @@
 //   POST /admin/stock/:id(/details) Count / Waste, or save its details (deliveries: Suppliers)
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
-//   GET  /admin/staff?month=...     monthly staff use
+//   GET  /admin/staff?month=...     staff use: day by day and per product
 //   GET  /admin/shifts              all shifts with cash difference
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
 //   POST /admin/settings(/test|/retry)
@@ -368,6 +368,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, staffScreen({
       ...reports.staffUsage(db, month),
       ingredients: reports.staffIngredientUsage(db, month),
+      days: reports.staffDays(db, month),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
       isCurrentMonth: month === thisMonth,

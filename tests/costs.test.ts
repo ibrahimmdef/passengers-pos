@@ -9,7 +9,7 @@ import * as orders from '../src/logic/orders.ts';
 import * as ing from '../src/logic/ingredients.ts';
 import * as stock from '../src/logic/stock.ts';
 import { productCost, averageCost, marginPercent } from '../src/logic/costs.ts';
-import { salesSummary, staffUsage, currentMonth } from '../src/logic/reports.ts';
+import { salesSummary, staffUsage, staffDays, currentMonth } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { costFromInput, costForDisplay } from '../src/logic/units.ts';
 
@@ -81,6 +81,8 @@ test('gross profit counts paid orders only and freezes the cost', () => {
   assert.equal(s.profit, 1380 - 378);
   assert.equal(s.itemsWithoutCost, 0);
   assert.equal(staffUsage(db, currentMonth()).totals.cost, 128, 'staff cost is shown separately, never in profit');
+  const [day] = staffDays(db, currentMonth());
+  assert.deepEqual({ date: day!.date, qty: day!.qty, cost: day!.cost }, { date: businessDate(), qty: 1, cost: 128 });
 });
 
 test('items sold without a cost are flagged', () => {

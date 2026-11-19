@@ -47,7 +47,7 @@ export function staffUsage(db: Db, month: string): StaffUsage {
     JOIN order_items oi ON oi.order_id = o.id
     JOIN products p ON p.id = oi.product_id
     JOIN categories c ON c.id = p.category_id
-    WHERE o.status = 'staff' AND substr(o.paid_at, 1, 7) = ?
+    WHERE o.status = 'staff' AND substr(o.business_date, 1, 7) = ?
     GROUP BY oi.product_id
     ORDER BY qty DESC, oi.name`, month);
 
@@ -56,11 +56,43 @@ export function staffUsage(db: Db, month: string): StaffUsage {
       coalesce(sum(oi.qty), 0) AS qty,
       coalesce(sum(oi.qty * oi.unit_price), 0) AS menu_value,
       coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost,
-      count(DISTINCT substr(o.paid_at, 1, 10)) AS days
+      count(DISTINCT o.business_date) AS days
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
-    WHERE o.status = 'staff' AND substr(o.paid_at, 1, 7) = ?`, month)!;
+    WHERE o.status = 'staff' AND substr(o.business_date, 1, 7) = ?`, month)!;
 
   return { month, products, totals };
+}
+
+export interface StaffDay {
+  date: string;
+  orders: number;
+  qty: number;
+  menu_value: Qepik;
+  /** What it cost us — a loss in the profit */
+  cost: Qepik;
+  /** "Latte ×2, Croissant" */
+  items: string;
+  /** Who took it: "Aysel, Murad" */
+  people: string;
+}
+
+/** Staff use per working day of the month, newest first (only days with staff use). */
+export function staffDays(db: Db, month: string): StaffDay[] {
+  return all<StaffDay>(db, `
+    SELECT d.date, d.orders, d.qty, d.menu_value, d.cost,
+      (SELECT group_concat(name || CASE WHEN q > 1 THEN ' ×' || q ELSE '' END, ', ') FROM (
+        SELECT oi.name, sum(oi.qty) AS q FROM orders o JOIN order_items oi ON oi.order_id = o.id
+        WHERE o.status = 'staff' AND o.business_date = d.date GROUP BY oi.product_id ORDER BY q DESC, oi.name)) AS items,
+      (SELECT group_concat(name, ', ') FROM (
+        SELECT DISTINCT coalesce(u.name, '—') AS name FROM orders o LEFT JOIN users u ON u.id = coalesce(o.closed_by, o.user_id)
+        WHERE o.status = 'staff' AND o.business_date = d.date ORDER BY name)) AS people
+    FROM (
+      SELECT o.business_date AS date, count(DISTINCT o.id) AS orders, sum(oi.qty) AS qty,
+        sum(oi.qty * oi.unit_price) AS menu_value, sum(oi.qty * coalesce(oi.unit_cost, 0)) AS cost
+      FROM orders o JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status = 'staff' AND substr(o.business_date, 1, 7) = ?
+      GROUP BY o.business_date) d
+    ORDER BY d.date DESC`, month);
 }
 
 export interface StaffIngredientRow {

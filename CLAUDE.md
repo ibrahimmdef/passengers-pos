@@ -24,4 +24,4 @@ Passengers Coffee (Bakı) üçün kassa + ERP. Köhnə PC-də (i5 2-ci nəsil, 4
 - Front-end: HTML `src/screens/*.ts`-də (hər ekran ayrı fayl), CSS `public/css/`, brauzer JS `public/js/pos.js` (build olmadığı üçün JS qalır).
 - Xarici şəbəkə sorğusu yoxdur (CDN, font) — hər şey `public/` və ya `node_modules`-dan `/vendor/`.
 
-Əmrlər: `npm run dev` · `npm test` · `npm run check` · `npm run seed` · `npm run backup` · `npm run restore -- <fayl> <çıxış.db>`
+Əmrlər: `npm run dev` · `npm test` · `npm run check` · `npm run seed` · `npm run demo` (ayrıca `data/demo.db`, 1 avqustdan bu günə simulyasiya; `npm run dev:demo` ilə açılır) · `npm run backup` · `npm run restore -- <fayl> <çıxış.db>`

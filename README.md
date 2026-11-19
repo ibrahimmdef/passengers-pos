@@ -18,6 +18,8 @@ npm run dev        # proqramı açır → http://localhost:8000
 | `npm run check` | Kodda yazı/tip səhvi axtarır. |
 | `npm run backup` | İndi backup götürür. |
 | `npm run restore -- <fayl> <yeni.db>` | Backup-ı açır və yoxlayır. |
+| `npm run demo` | **Demo baza** yaradır: `data/demo.db` — 1 avqustdan bu günə hər gün kassa qaydaları ilə "yaşanır" (smenalar, ~90 çek/gün, endirim, ikram, staff, tədarük, xərclər, ay sonu sayım). Əsl bazaya (`data/passengers.db`) toxunmur. Hər dəfə təzədən yaradır. |
+| `npm run dev:demo` | Proqramı demo baza ilə açır (http://localhost:8000). Demo PIN-lər: Admin `1111`, Aysel `2222`, Murad `3333`, Leyla `4444`. |
 
 ## Qovluqlar — hansı fayl nə edir
 
@@ -86,7 +88,7 @@ public/                  Brauzerə gedən fayllar
 ├── css/components.css   Düymə, kart, siyahı və s. görünüşü
 └── js/pos.js          Brauzerdə işləyən hissə: numpad, saat, bildirişlər
 
-scripts/                 Ayrıca işləyən əmrlər: seed, backup, restore
+scripts/                 Ayrıca işləyən əmrlər: seed, demo (demo baza), backup, restore
 tests/                   Avtomatik yoxlamalar
 deploy/                  Kassa kompüterinə quraşdırma faylları (avtomatik açılış, backup vaxtı)
 data/                    BAZA FAYLI (passengers.db) — silməyin!
@@ -120,7 +122,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
 - **ERP → Expenses**: ayın bütün xərcləri, ödənildiyi günə görə. Yuxarıda: bu ay xərclənən, **Still to pay** (ödənməmiş maaş və hesablar, qırmızı), ödənilən aylıq ödənişlər, tədarikçiyə borc. Altında **To pay this month**: bu ay hələ ödənməmiş maaş və hesablar mənfi (qırmızı) görünür, yanında **Pay** düyməsi.
 - **New expense**: nə üçün — **Market**, **Repairs**, **Extra**, **Other** + öz növləriniz (kassada Cash out-da da eyni seçimlər), məbləğ, qeyd, **Cash** / **Bank**, tarix. Kirayə, kommunal kimi hər ay olanlar aşağıdakı **Monthly payments** siyahısından ödənilir. (Kassanın siyirməsindən pul yalnız kassada **Cash out** ilə götürülür.)
-- **Monthly payments** (səhifənin ən aşağısı): hər ay təkrarlanan ödənişlərin siyahısı — **Bill** (kirayə, kommunal, internet…) və ya **Salary** (işçi). Bir dəfə əlavə edirsiniz; hər ayın əvvəlində hamısı "to pay" olur. Bu yalnız plandır: **Pay** basılana qədər pul çıxmış sayılmır (Money out və "Left this month" dəyişmir). Pay (məbləğ qalan hissə ilə dolur, Cash / Bank) — həmin günün xərci olur və Monthly report-da öz adı ilə (Rent, Utilities…) görünür. Ada basanda dəyişmək və ya siyahıdan çıxarmaq olar.
+- **Monthly payments** (səhifənin ən aşağısı): hər ay təkrarlanan ödənişlərin siyahısı — **Bill** (kirayə, kommunal, internet…) və ya **Salary** (işçi). Bir dəfə əlavə edirsiniz; hər ayın əvvəlində hamısı "to pay" olur. Bu yalnız plandır: **Pay** basılana qədər pul çıxmış sayılmır (Money out və "Left this month" dəyişmir). Pay (məbləğ qalan hissə ilə dolur, Cash / Bank) — həmin günün xərci olur. Bill həmin ay bir dəfə ödənəndə bağlanır, məbləğ plandan fərqli olsa da (kommunal hər ay dəyişir); maaş isə hissə-hissə ödənə bilər (avans + qalan) və Monthly report-da öz adı ilə (Rent, Utilities…) görünür. Ada basanda dəyişmək və ya siyahıdan çıxarmaq olar.
 - **Öz xərc növləri**: "New expense" formasının altında **+ Add type** (məs. Cleaning). Yeni növ həm ERP-də, həm POS "Cash out"-da seçilir; × ilə gizlədilir, köhnə xərclər öz növünü saxlayır.
 - **ERP → Suppliers**: hər tədarikçinin **gətirdiyi mallar** siyahısı var (Milk farm → Milk; Fine Cup → sirop, Coca-Cola). Siyahıya tədarikçi səhifəsində "+ Add to their list" ilə və ya yeni xammal yaradanda "Supplier" seçərək əlavə olunur; xammalın səhifəsində "Who brings it".
 - **Tədarikçi nə gətirir**: tədarikçi əlavə edəndə "What do they bring?" altında xammal və sayılan məhsulları işarələyirsiniz. Sonra dəyişmək üçün tədarikçinin səhifəsində **Edit items ›**. Sifariş formunda yalnız bunlar çıxır.
@@ -160,7 +162,7 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 
 - **Pul qəpiklə saxlanılır**: 4.50 ₼ bazada `450` kimi yazılır. Səhv yuvarlaqlaşdırma olmur.
 - **Hər masada bir açıq sifariş.** Sifariş masada qalır, ödənəndə bağlanır.
-- **Staff masası** ödənilmir, heç vaxt satış (gəlir) sayılmır, stokdan düşür. Amma maya dəyəri mənfəəti azaldır: gündəlik mənfəətdən və ayın xalis mənfəətindən çıxılır. Kim nə istifadə edib: ERP → Staff use.
+- **Staff masası** ödənilmir, heç vaxt satış (gəlir) sayılmır, stokdan düşür. Amma maya dəyəri mənfəəti azaldır: gündəlik mənfəətdən və ayın xalis mənfəətindən çıxılır. Kim nə istifadə edib: ERP → Staff use — gün-gün (nə, kim, maya dəyəri; günə basanda o günün çekləri) və məhsul üzrə.
 - **Stok yalnız hərəkətlə dəyişir**: satış, staff, mal gəldi, xarab oldu, sayım — hər biri tarixçədə yazılır.
 - **İki növ stok var**:
   - *Counted items* — ədədlə satılan məhsullar (desertlər). Stokda yoxdursa satılmır.

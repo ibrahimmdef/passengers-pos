@@ -201,6 +201,10 @@ test('monthly bills: only a plan until paid, then an expense under the bill name
   assert.deepEqual(m.byCategory.map((c) => c.label), ['Rent']);
   assert.equal(expenses.expensesInMonth(db, currentMonth())[0]!.category, 'bills');
   assert.deepEqual(monthReport(db, currentMonth()).spent.map((c) => c.category), ['Rent']);
+  // a bill paid with a different amount (utilities change every month) is settled
+  const util = payroll.savePerson(db, null, 'Utilities', 30000, 'bill');
+  payroll.paySalary(db, util, 25794, 'bank', today, '', user);
+  assert.equal(expenses.monthMoney(db, currentMonth()).stillToPay, 80000);
 });
 
 test('own expense types can be added, used on the POS and in the ERP, and hidden', () => {

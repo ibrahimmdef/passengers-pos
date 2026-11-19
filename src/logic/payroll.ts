@@ -7,6 +7,8 @@
 //     written down as an expense (category 'salaries' or 'bills') on that day,
 //     and only then it is money out (monthly report).
 //   • For a month we show: amount, paid so far, and what is left to pay.
+//     A bill is settled by its payment even if the amount differs (utilities change
+//     every month); a salary can be paid in parts (advance + the rest).
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
@@ -24,7 +26,7 @@ export interface PayrollPerson {
   active: number;
   /** Paid in the chosen month */
   paid: Qepik;
-  /** monthly − paid (0 when paid in full or more) */
+  /** monthly − paid (0 when paid in full or more; a bill with any payment this month = 0) */
   left: Qepik;
 }
 
@@ -35,7 +37,7 @@ export function payrollForMonth(db: Db, month: string): PayrollPerson[] {
       coalesce((SELECT sum(amount) FROM expenses e WHERE e.payroll_id = p.id AND substr(e.date, 1, 7) = ?), 0) AS paid
     FROM payroll p ORDER BY p.active DESC, p.kind = 'salary', p.name`, month)
     .filter((p) => p.active || p.paid > 0)
-    .map((p) => ({ ...p, left: Math.max(0, p.monthly - p.paid) }));
+    .map((p) => ({ ...p, left: p.kind === 'bill' && p.paid > 0 ? 0 : Math.max(0, p.monthly - p.paid) }));
 }
 
 /** Adds a monthly payment (id = null) or changes its name / monthly amount. `kind` is used only when adding. */
