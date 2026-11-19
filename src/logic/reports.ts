@@ -277,17 +277,20 @@ export interface DayResult {
   staffCost: Qepik;
   /** Treats ("ikram") given to guests, at cost — not a sale, lowers the profit */
   treatCost: Qepik;
+  /** How many pieces were given as treats */
+  treatItems: number;
   /** Profit of the day: grossProfit − staffCost − treatCost. Below 0 = a loss */
   result: Qepik;
 }
 
 /** Profit or loss per day for the last N days, newest first. */
 export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
-  const sales = new Map(all<{ date: string; orders: number; subtotal: number; discount: number; cash: number; card: number; revenue: number; cost: number; treats: number }>(db, `
+  const sales = new Map(all<{ date: string; orders: number; subtotal: number; discount: number; cash: number; card: number; revenue: number; cost: number; treats: number; treatItems: number }>(db, `
     SELECT o.business_date AS date, count(*) AS orders, sum(o.subtotal) AS subtotal, sum(o.discount) AS discount,
       sum(o.cash_amount) AS cash, sum(o.card_amount) AS card, sum(o.total) AS revenue,
       coalesce(sum((SELECT sum((qty - treat_qty) * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost,
-      coalesce(sum((SELECT sum(treat_qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS treats
+      coalesce(sum((SELECT sum(treat_qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS treats,
+      coalesce(sum((SELECT sum(treat_qty) FROM order_items WHERE order_id = o.id)), 0) AS treatItems
     FROM orders o WHERE o.status = 'paid' AND o.business_date > date(?, ?) AND o.business_date <= ?
     GROUP BY o.business_date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r]));
   const staff = new Map(all<{ date: string; cost: number }>(db, `
@@ -315,7 +318,7 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
     const treatCost = s?.treats ?? 0;
     out.push({
       date, orders: s?.orders ?? 0, subtotal: s?.subtotal ?? 0, discount: s?.discount ?? 0, cash: s?.cash ?? 0, card: s?.card ?? 0,
-      revenue, cost, grossProfit: revenue - cost, waste: w, staffCost, treatCost, result: revenue - cost - staffCost - treatCost,
+      revenue, cost, grossProfit: revenue - cost, waste: w, staffCost, treatCost, treatItems: s?.treatItems ?? 0, result: revenue - cost - staffCost - treatCost,
     });
   }
   return out;

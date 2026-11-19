@@ -4,12 +4,13 @@
 //   • Top: sales, gross profit, losses, expenses and NET PROFIT
 //   • Losses in one row: staff use, waste, stock counts (at cost)
 //   • Profit & loss step by step:
-//       sales − cost of goods = gross profit
+//       menu prices − discounts = sales; sales − cost of goods = gross profit
 //       − staff use − treats − waste − count difference = profit from goods
 //       − expenses paid this month (salaries, market, repairs … not supplier payments) = net profit
-//   • Money: cash that came in and went out (supplier payments are here,
-//     not in profit — bought goods become cost only when sold, wasted or lost)
-//   • Every day of the month (profit only) and best sellers
+//   • Money in & out (right under the top cards): cash and card in, every expense out
+//     (supplier payments are here, not in profit — goods become cost only when sold, wasted or lost)
+//   • Profit & loss starts at menu prices − discounts = sales, so a discount is never taken off twice
+//   • Every day of the month (discount, cash, card, cost, staff, treats, profit) and best sellers
 // Sections are stacked one under the other, like the other ERP pages.
 // Use ‹ › to see earlier months.
 // ─────────────────────────────────────────────────────────────
@@ -20,7 +21,7 @@ import type { MonthReport } from '../../logic/reports.ts';
 import { categoryLabel, type MonthMoney } from '../../logic/expenses.ts';
 import { monthName, monthSwitcher } from './month.ts';
 import { monthCards } from './expenses.ts';
-import { resultsTable } from './dashboard.ts';
+import { daysTable, sumDays } from './sales.ts';
 
 interface MonthReportData {
   report: MonthReport;
@@ -42,6 +43,7 @@ const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whol
 export function monthReportScreen(d: MonthReportData): SafeHtml {
   const { report: r, money } = d;
   const t = r.totals;
+  const sums = sumDays(r.days);
 
   return adminPage({
     title: 'Monthly report',
@@ -60,6 +62,22 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
         <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
       </div>
     </div>
+
+      <section class="p-section">
+        <h2>Money in &amp; out</h2>
+        ${monthCards(money)}
+        <ul class="p-list">
+          <li class="p-row">
+            <div class="p-row__main"><span class="t-headline">Goods in stock now</span><span class="t-footnote t-secondary">Ingredients and counted items, at average cost</span></div>
+            <span class="p-row__end num">${azn(d.stockValue)}</span>
+          </li>
+        </ul>
+        ${money.byCategory.length ? html`
+        <div class="p-choices">
+          ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
+        </div>` : ''}
+        <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
+      </section>
 
     <section class="p-section">
       <h2>Losses · <span class="num">${less(r.losses.total)}</span></h2>
@@ -80,7 +98,9 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
         <div class="p-table-wrap">
           <table class="p-table p-table--compact p-pl">
             <tbody>
-              <tr><td>Sales</td><td class="r">${azn(t.revenue)}</td></tr>
+              <tr><td class="t-secondary">Sales at menu prices</td><td class="r t-secondary">${azn(sums.subtotal)}</td></tr>
+              <tr><td class="t-secondary">Discounts given</td><td class="r t-secondary">${less(sums.discount)}</td></tr>
+              <tr class="p-pl__sum"><td>Sales (what guests paid) <span class="t-footnote t-secondary">cash ${azn(sums.cash)} · card ${azn(sums.card)}</span></td><td class="r">${azn(t.revenue)}</td></tr>
               <tr><td class="t-secondary">Cost of goods sold</td><td class="r t-secondary">${less(t.cost)}</td></tr>
               <tr class="p-pl__sum"><td>Gross profit <span class="t-footnote t-secondary">${pct(t.grossProfit, t.revenue)} margin</span></td><td class="r">${azn(t.grossProfit)}</td></tr>
               <tr><td class="t-secondary">Staff use (at cost)</td><td class="r t-secondary">${less(r.losses.staff)}</td></tr>
@@ -99,26 +119,10 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
       </section>
 
       <section class="p-section">
-        <h2>Money</h2>
-        ${monthCards(money)}
-        <ul class="p-list">
-          <li class="p-row">
-            <div class="p-row__main"><span class="t-headline">Goods in stock now</span><span class="t-footnote t-secondary">Ingredients and counted items, at average cost</span></div>
-            <span class="p-row__end num">${azn(d.stockValue)}</span>
-          </li>
-        </ul>
-        ${money.byCategory.length ? html`
-        <div class="p-choices">
-          ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
-        </div>` : ''}
-        <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
-      </section>
-
-      <section class="p-section">
         <h2>Day by day</h2>
         ${r.days.length === 0
           ? emptyState('No days yet', 'This month has not started.')
-          : resultsTable(r.days, monthName(r.month), d.today)}
+          : daysTable(r.days, monthName(r.month), d.today)}
       </section>
 
       <section class="p-section">

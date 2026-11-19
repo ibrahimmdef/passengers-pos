@@ -114,14 +114,23 @@ function moneyCards(t: Omit<DayResult, 'date'>, itemsWithoutCost = 0): SafeHtml 
     </div>`;
 }
 
-/** Month view: one row per day — orders, menu price, discount, paid, cost, staff, treats, profit. */
-export function salesMonthScreen({ month, previousMonth, nextMonth, isCurrentMonth, today, days }: SalesMonthData): SafeHtml {
-  const total = days.reduce((t, d) => ({
-    orders: t.orders + d.orders, subtotal: t.subtotal + d.subtotal, discount: t.discount + d.discount, cash: t.cash + d.cash, card: t.card + d.card,
-    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit, waste: t.waste + d.waste,
-    staffCost: t.staffCost + d.staffCost, treatCost: t.treatCost + d.treatCost, result: t.result + d.result,
-  }), { orders: 0, subtotal: 0, discount: 0, cash: 0, card: 0, revenue: 0, cost: 0, grossProfit: 0, waste: 0, staffCost: 0, treatCost: 0, result: 0 });
-  const active = (d: Omit<DayResult, 'date'>) => d.revenue !== 0 || d.staffCost !== 0 || d.treatCost !== 0;
+/** Adds up days (for a total row or the month cards) */
+export function sumDays(days: DayResult[]): Omit<DayResult, 'date'> {
+  const t: Omit<DayResult, 'date'> = { orders: 0, subtotal: 0, discount: 0, cash: 0, card: 0, revenue: 0, cost: 0, grossProfit: 0, waste: 0, staffCost: 0, treatCost: 0, treatItems: 0, result: 0 };
+  for (const d of days) {
+    for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += d[k];
+  }
+  return t;
+}
+
+/** One row per day: orders, menu price, discount, paid, cash, card, cost, margin, staff, treats, profit + a total row.
+ *  Used on Sales → Month and on the Monthly report. */
+export function daysTable(days: DayResult[], totalLabel: string, today: string): SafeHtml {
+  const total = sumDays(days);
+  const active = (d: Omit<DayResult, 'date'>) => d.revenue !== 0 || d.staffCost !== 0 || d.treatItems !== 0;
+  const treats = (d: Omit<DayResult, 'date'>) => (d.treatItems
+    ? html`${d.treatCost ? minus(d.treatCost) : ''} <span class="t-footnote t-secondary">${d.treatItems} pc</span>`
+    : html`<span class="t-secondary">—</span>`);
   const row = (label: SafeHtml, d: Omit<DayResult, 'date'>, cls = '') => html`
         <tr class="${cls}">
           <td class="t-headline p-nowrap">${label}</td>
@@ -134,21 +143,10 @@ export function salesMonthScreen({ month, previousMonth, nextMonth, isCurrentMon
           <td class="r">${money(d.cost)}</td>
           <td class="r t-secondary">${pct(d.grossProfit, d.revenue)}</td>
           <td class="r">${minus(d.staffCost)}</td>
-          <td class="r">${minus(d.treatCost)}</td>
+          <td class="r p-nowrap">${treats(d)}</td>
           <td class="r">${active(d) ? profit(d.result) : html`<span class="t-secondary">—</span>`}</td>
         </tr>`;
-
-  return adminPage({
-    title: 'Sales',
-    section: 'sales',
-    subtitle: `${monthName(month)}${isCurrentMonth ? ' · so far' : ''} · tap a day to see its orders`,
-    actions: html`${viewSwitch('month', isCurrentMonth ? today : `${month}-01`)}${monthSwitcher('/admin/sales', { month, previousMonth, nextMonth, isCurrentMonth })}`,
-    body: html`
-    ${moneyCards(total)}
-
-    ${days.length === 0
-      ? emptyState('Nothing in this month yet', 'Days appear here once the month has started.')
-      : html`
+  return html`
     <div class="p-table-wrap">
       <table class="p-table p-table--compact">
         <thead><tr>
@@ -158,10 +156,26 @@ export function salesMonthScreen({ month, previousMonth, nextMonth, isCurrentMon
         </tr></thead>
         <tbody>
           ${days.map((d) => row(html`<a class="p-link" href="/admin/sales?date=${d.date}">${d.date === today ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></a>`, d, active(d) ? '' : 'is-muted'))}
-          ${row(html`${monthName(month)}`, total, 'p-table__total')}
+          ${row(html`${totalLabel}`, total, 'p-table__total')}
         </tbody>
       </table>
-    </div>
+    </div>`;
+}
+
+/** Month view: one row per day — orders, menu price, discount, paid, cost, staff, treats, profit. */
+export function salesMonthScreen({ month, previousMonth, nextMonth, isCurrentMonth, today, days }: SalesMonthData): SafeHtml {
+  return adminPage({
+    title: 'Sales',
+    section: 'sales',
+    subtitle: `${monthName(month)}${isCurrentMonth ? ' · so far' : ''} · tap a day to see its orders`,
+    actions: html`${viewSwitch('month', isCurrentMonth ? today : `${month}-01`)}${monthSwitcher('/admin/sales', { month, previousMonth, nextMonth, isCurrentMonth })}`,
+    body: html`
+    ${moneyCards(sumDays(days))}
+
+    ${days.length === 0
+      ? emptyState('Nothing in this month yet', 'Days appear here once the month has started.')
+      : html`
+    ${daysTable(days, monthName(month), today)}
     <p class="t-footnote t-secondary">Paid = before discount − discount (paid orders only). Margin = (Paid − Cost of goods) ÷ Paid. Profit = Paid − Cost of goods − Staff use − Treats, before expenses. Expenses, waste and stock counts are in the <a class="p-link" href="/admin/month">Monthly report</a>.</p>`}`,
   });
 }

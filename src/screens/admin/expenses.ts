@@ -73,7 +73,9 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
 export function monthCards(m: MonthMoney): SafeHtml {
   return html`
   <div class="p-stats">
-    ${statCard('Money in', azn(m.moneyIn), `Sales · cash ${azn(m.cashIn)} · card ${azn(m.cardIn)}`)}
+    ${statCard('Money in', azn(m.moneyIn), `Paid sales · ${m.orders} ${m.orders === 1 ? 'order' : 'orders'}`)}
+    ${statCard('Cash in', azn(m.cashIn), m.moneyIn ? `${Math.round((m.cashIn / m.moneyIn) * 100)}% of sales` : 'Paid in cash')}
+    ${statCard('Card in', azn(m.cardIn), m.moneyIn ? `${Math.round((m.cardIn / m.moneyIn) * 100)}% of sales` : 'Paid by card')}
     ${statCard('Money out', azn(m.moneyOut), m.byCategory.length ? m.byCategory.slice(0, 2).map((c) => `${c.label} ${azn(c.total)}`).join(' · ') : 'No expenses yet')}
     <div class="p-stat">
       <span class="t-footnote t-secondary">Left this month</span>
