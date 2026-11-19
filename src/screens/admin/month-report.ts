@@ -7,7 +7,7 @@
 //       menu prices − discounts = sales; sales − cost of goods = gross profit
 //       − staff use − treats − waste − count difference = profit from goods
 //       − expenses paid this month (salaries, market, repairs … not supplier payments) = net profit
-//   • Money in & out (right under the top cards): cash and card in, every expense out
+//   • Money in & out (first, above the sales cards): cash and card in, every expense out
 //     (supplier payments are here, not in profit — goods become cost only when sold, wasted or lost)
 //   • Profit & loss starts at menu prices − discounts = sales, so a discount is never taken off twice
 //   • Every day of the month (discount, cash, card, cost, staff, treats, profit) and best sellers
@@ -51,18 +51,6 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
     subtitle: `${monthName(r.month)}${d.isCurrentMonth ? ' · so far' : ''} · Sales are paid orders only. Staff use is not a sale, but its cost is a loss.`,
     actions: monthSwitcher('/admin/month', { month: r.month, ...d }),
     body: html`
-    <div class="p-stats">
-      ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
-      ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
-      ${statCard('Losses', less(r.losses.total), 'Staff, treats, waste, counts')}
-      ${statCard('Expenses', less(r.spentTotal), 'Salaries, market, repairs …')}
-      <div class="p-stat">
-        <span class="t-footnote t-secondary">Net profit</span>
-        <span class="p-stat__value num">${signed(r.netProfit)}</span>
-        <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
-      </div>
-    </div>
-
       <section class="p-section">
         <h2>Money in &amp; out</h2>
         ${monthCards(money)}
@@ -78,6 +66,19 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
         </div>` : ''}
         <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
       </section>
+
+
+    <div class="p-stats">
+      ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
+      ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
+      ${statCard('Losses', less(r.losses.total), 'Staff, treats, waste, counts')}
+      ${statCard('Expenses', less(r.spentTotal), 'Salaries, market, repairs …')}
+      <div class="p-stat">
+        <span class="t-footnote t-secondary">Net profit</span>
+        <span class="p-stat__value num">${signed(r.netProfit)}</span>
+        <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
+      </div>
+    </div>
 
     <section class="p-section">
       <h2>Losses · <span class="num">${less(r.losses.total)}</span></h2>
