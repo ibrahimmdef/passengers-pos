@@ -169,7 +169,7 @@
 .p-sidebar a:hover{background:var(--fill)}
 .p-sidebar a[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .p-sidebar .p-sidebar__pos{margin-top:auto;color:var(--accent);font-weight:600}
-.p-admin__main{display:grid;align-content:start;gap:var(--s5);width:100%;max-width:1100px;padding:var(--s6) var(--s6) var(--s8)}
+.p-admin__main{display:grid;align-content:start;gap:var(--s5);width:100%;min-width:0;padding:var(--s6) var(--s6) var(--s8)}
 .p-section{display:grid;gap:var(--s3)}
 .p-section > h2{margin:0;font:600 20px/25px var(--font-display)}
 .p-two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s4);align-items:start}

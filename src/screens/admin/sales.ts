@@ -96,7 +96,7 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, day,
   });
 }
 
-/** Cards on top: sales, discounts, cost, profit, cash / card — for a day or a whole month */
+/** Cards on top: sales, discounts, cost, profit, cash, card — for a day or a whole month */
 function moneyCards(t: Omit<DayResult, 'date'>, itemsWithoutCost = 0): SafeHtml {
   const allCost = t.cost + t.staffCost + t.treatCost;
   return html`
@@ -109,7 +109,8 @@ function moneyCards(t: Omit<DayResult, 'date'>, itemsWithoutCost = 0): SafeHtml 
         <span class="p-stat__value num">${t.result < 0 ? html`<span class="p-delta--minus">−${azn(-t.result)}</span>` : azn(t.result)}</span>
         <span class="t-footnote t-secondary num">${pct(t.result, t.revenue)} of sales · before expenses</span>
       </div>
-      ${statCard('Cash · Card', `${azn(t.cash)} · ${azn(t.card)}`, 'Paid in cash · by card')}
+      ${statCard('Cash', azn(t.cash), t.revenue ? `${pct(t.cash, t.revenue)} of sales` : 'Paid in cash')}
+      ${statCard('Card', azn(t.card), t.revenue ? `${pct(t.card, t.revenue)} of sales` : 'Paid by card')}
     </div>`;
 }
 
