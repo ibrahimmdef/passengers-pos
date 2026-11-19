@@ -33,6 +33,7 @@ import { openShiftScreen, closeShiftScreen, zReportScreen, handoverScreen, repor
 import { all } from '../database/db.ts';
 import { getSettings } from '../logic/settings.ts';
 import { printShiftReport } from '../logic/printing.ts';
+import { lowItems } from '../logic/stock.ts';
 import { SESSION_COOKIE, readCookie, setSessionCookie, clearSessionCookie, goTo } from './guards.ts';
 
 type Flashy = { saved?: string; error?: string; next?: string };
@@ -139,13 +140,14 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
   app.get<{ Querystring: Flashy }>('/pos/shift/close', (req, reply) => {
     const shift = shifts.currentShift(db);
     if (!shift) return reply.redirect('/pos/shift/open', 303);
-    send(reply, closeShiftScreen(shifts.shiftSummary(db, shift.id), getSettings(db).printReports, flashFrom(req.query)));
+    send(reply, closeShiftScreen(shifts.shiftSummary(db, shift.id), getSettings(db).printReports, flashFrom(req.query), lowItems(db)));
   });
 
   app.post<{ Body: Form }>('/pos/shift/close', (req, reply) => {
     try {
       const counted = parseAzn(req.body.counted);
       if (counted === null) throw new UserError('Enter the cash you counted, for example 245.50.');
+      if (lowItems(db).length > 0 && req.body.low_seen !== 'on') throw new UserError('Tick “I saw the list” under Running low.');
       if (req.body.action === 'handover') {
         return reply.redirect(`/pos/shift/handover?counted=${counted}&note=${encodeURIComponent(req.body.note ?? '')}`, 303);
       }

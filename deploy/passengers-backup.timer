@@ -1,10 +1,12 @@
-# Twice a day. Persistent: if the computer was off at that time, the missed backup runs at boot.
+# Twice a day: 14:00 (midday) and 02:30 (after the working day ends at 02:00,
+# so the whole day is in it). Persistent: if the computer was off at that time,
+# the missed backup runs as soon as it is turned on.
 [Unit]
-Description=Passengers backup — 14:00 and 23:30
+Description=Passengers backup — 14:00 and 02:30
 
 [Timer]
 OnCalendar=*-*-* 14:00:00
-OnCalendar=*-*-* 23:30:00
+OnCalendar=*-*-* 02:30:00
 Persistent=true
 
 [Install]

@@ -9,6 +9,8 @@
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
+import { lowStockConfirm } from './low-stock.ts';
+import type { LowItem } from '../logic/stock.ts';
 import { page, type Flash } from './layout.ts';
 import { azn } from '../logic/money.ts';
 import type { User } from '../logic/auth.ts';
@@ -70,7 +72,7 @@ function summaryBlock(z: ShiftSummary): SafeHtml {
   </ul>`;
 }
 
-export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flash: Flash | null): SafeHtml {
+export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flash: Flash | null, low: LowItem[] = []): SafeHtml {
   return authPage('Close shift', flash, html`
   <div class="p-auth__head">
     <h1 class="t-title1">Close shift #${z.shift.id}</h1>
@@ -96,6 +98,7 @@ export function closeShiftScreen(z: ShiftSummary, canPrintReports: boolean, flas
       <label for="note">Note (optional)</label>
       <input class="p-input" id="note" name="note" placeholder="e.g. 1 ₼ short, coins">
     </div>
+    ${lowStockConfirm(low)}
     <div class="p-form__actions">
       <a class="p-btn p-btn--plain" href="/pos">Cancel</a>
       <button class="p-btn p-btn--tinted p-btn--lg" name="action" value="close">Close shift</button>

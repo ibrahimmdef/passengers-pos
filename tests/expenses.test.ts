@@ -222,8 +222,9 @@ test('a discount lowers the total, the sales and the profit; it shows on the rec
   const { db, shift, user, latte, table } = setup();             // Latte 5.80
   orders.addItem(db, table, latte);
   orders.addItem(db, table, latte);                                // 11.60
-  assert.throws(() => orders.pay(db, table, { method: 'cash', received: null, discountPercent: 120 }, user), /0 and 100/);
-  const r = orders.pay(db, table, { method: 'cash', received: 2000, discountPercent: 10 }, user);
+  assert.throws(() => orders.setDiscount(db, table, 120, null), /0 and 100/);
+  orders.setDiscount(db, table, 10, null);                         // −10% on the order, before Pay
+  const r = orders.pay(db, table, { method: 'cash', received: 2000 }, user);
   assert.equal(r.total, 1044);                                     // 11.60 − 1.16
   assert.equal(r.change, 956);
   const order = orders.getOrder(db, r.orderId)!;
@@ -243,4 +244,19 @@ test('cash + card: the card part goes to card, the rest to the drawer', () => {
   assert.equal(z.expectedCash, z.shift.opening_cash + 280);       // only the cash part is in the drawer
   const month = expenses.monthMoney(db, currentMonth());
   assert.deepEqual([month.cashIn, month.cardIn], [280, 300]);
+});
+
+test('discount before Pay: a % follows the order, an amount stays, never more than the order', () => {
+  const { db, latte, table } = setup();                              // Latte 5.80
+  orders.addItem(db, table, latte);
+  orders.setDiscount(db, table, 20, null);
+  assert.equal(orders.openOrder(db, table)!.total, 464);            // 5.80 − 1.16
+  orders.addItem(db, table, latte);                                  // 11.60 → −20% = 2.32
+  assert.deepEqual([orders.openOrder(db, table)!.discount, orders.openOrder(db, table)!.total], [232, 928]);
+  orders.setDiscount(db, table, 0, 200);                             // −2.00 ₼ instead
+  orders.addItem(db, table, latte);
+  assert.deepEqual([orders.openOrder(db, table)!.discount, orders.openOrder(db, table)!.total], [200, 1540]);
+  assert.throws(() => orders.setDiscount(db, table, 0, 99999), /more than the order/);
+  orders.setDiscount(db, table, 0, null);                            // no discount
+  assert.equal(orders.openOrder(db, table)!.total, 1740);
 });

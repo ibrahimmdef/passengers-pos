@@ -28,6 +28,8 @@ import type { SafeHtml } from '../screens/html.ts';
 import { tablesScreen, tablesGrid } from '../screens/tables.ts';
 import { orderScreen, catalog, orderPanel } from '../screens/order.ts';
 import { paymentSheet } from '../screens/payment.ts';
+import { discountSheet } from '../screens/discount.ts';
+import { lowItems } from '../logic/stock.ts';
 import { flashFrom, type PosContext } from '../screens/layout.ts';
 import { currentShift } from '../logic/shifts.ts';
 import { getSettings } from '../logic/settings.ts';
@@ -88,7 +90,9 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     const finished = req.query.done ? orders.getOrder(db, Number(req.query.done)) : null;
     const message = finishedMessage(finished);
     const flash = message ? { message, tone: 'ready' as const } : flashFrom(req.query);
-    send(reply, tablesScreen(orders.tablesOverview(db), ctx, flash));
+    // after a sale: did it take something that is now running low?
+    const low = finished && finished.status !== 'void' ? lowItems(db, finished.id) : [];
+    send(reply, tablesScreen(orders.tablesOverview(db), ctx, flash, low));
   });
 
   app.get('/pos/tables-grid', (req, reply) => {
@@ -180,14 +184,30 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     send(reply, paymentSheet(table, order));
   });
 
-  /** method = cash | card | split; received = cash handed over; card_part = split's card amount; discount = % */
-  app.post<IdParams & { Body: { method: string; received?: string; card_part?: string; discount?: string } }>('/pos/tables/:id/pay', (req, reply) => {
+  // ── discount (before Pay): a % or a fixed amount ──
+  app.get<IdParams>('/pos/tables/:id/discount', (req, reply) => {
+    const table = orders.getTable(db, Number(req.params.id));
+    const order = orders.openOrder(db, table.id);
+    if (!order || order.items.length === 0) throw new UserError('Add items before a discount.');
+    send(reply, discountSheet(table, order));
+  });
+
+  app.post<IdParams & { Body: { percent?: string; amount?: string } }>('/pos/tables/:id/discount', (req, reply) => {
+    const tableId = Number(req.params.id);
+    const typed = (req.body.amount ?? '').trim();
+    const amount = typed ? parseAzn(typed) : null;
+    if (typed && amount === null) throw new UserError('Enter the discount, for example 2.00.');
+    orders.setDiscount(db, tableId, Number(req.body.percent || 0), amount || null);
+    reply.header('HX-Trigger', headerJson({ 'order-changed': true, 'close-sheet': true }));
+    return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
+  });
+
+  /** method = cash | card | split; received = cash handed over; card_part = split's card amount */
+  app.post<IdParams & { Body: { method: string; received?: string; card_part?: string } }>('/pos/tables/:id/pay', (req, reply) => {
     const received = req.body.method === 'cash' && req.body.received ? parseAzn(req.body.received) : null;
     if (req.body.method === 'cash' && req.body.received && received === null) throw new orders.UserError('Cash received is not a valid amount.');
     const cardPart = req.body.method === 'split' ? parseAzn(req.body.card_part) : null;
-    const result = orders.pay(db, Number(req.params.id), {
-      method: req.body.method, received, cardPart, discountPercent: Number(req.body.discount || 0),
-    }, userId(req));
+    const result = orders.pay(db, Number(req.params.id), { method: req.body.method, received, cardPart }, userId(req));
     backToTables(reply, result.orderId);
   });
 

@@ -71,6 +71,23 @@
     if (e.detail.target === sheetRoot()) sheetRoot().querySelector('[autofocus]')?.focus();
   });
 
+  // Discount sheet: typing an amount unticks the %; picking a % clears the amount
+  document.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-discount-amount]') || !e.target.value.trim()) return;
+    const none = e.target.form.querySelector('[data-percent][value="0"]');
+    if (none) none.checked = true;
+  });
+  document.addEventListener('change', (e) => {
+    if (!e.target.matches('[data-percent]')) return;
+    const amount = e.target.form.querySelector('[data-discount-amount]');
+    if (amount && e.target.value !== '0') amount.value = '';
+  });
+  // red "Running low" box: OK hides it
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-dismiss-low]')) e.target.closest('.p-low')?.remove(); });
+
+  // the server closes a sheet with HX-Trigger {"close-sheet": true} (e.g. after Apply discount)
+  document.body.addEventListener('close-sheet', closeSheet);
+
   // ERP "Larger text" / "Normal text": remembered in this browser only, so a big
   // monitor can use large text while a notebook keeps the normal size
   const sizeLabel = () => {
@@ -220,15 +237,13 @@
     if (form) initPay(form);
   });
 
-  // Payment sheet: discount %, Cash / Card / Cash + Card, numpad.
+  // Payment sheet: Cash / Card / Cash + Card, numpad. (Discount is set before, on the order.)
   //   Cash: the numpad types the cash handed over → change.
   //   Cash + Card: the numpad types the card part → the rest is cash.
   function initPay(form) {
-    const subtotal = Number(form.dataset.subtotal);
+    const fixedTotal = Number(form.dataset.total);
     const f = form.elements;
     const out = form.querySelector('[data-received]');
-    const totalEl = form.querySelector('[data-total]');
-    const noteEl = form.querySelector('[data-discount-note]');
     const screenLabel = form.querySelector('[data-screen-label]');
     const changeLabel = form.querySelector('[data-change-label]');
     const changeEl = form.querySelector('[data-change]');
@@ -237,17 +252,13 @@
     const submit = form.querySelector('[data-submit]');
     let typed = ''; // amount typed on the numpad, e.g. "20" or "12.5"
 
-    // same rounding as the server (orders.pay)
-    const total = () => subtotal - Math.round((subtotal * Number(f.discount.value)) / 100);
+    const total = () => fixedTotal;
     const typedQ = () => {
       const n = Number(typed);
       return typed && Number.isFinite(n) ? Math.round(n * 100) : null;
     };
     function update() {
       const t = total();
-      const pct = Number(f.discount.value);
-      totalEl.textContent = azn(t);
-      noteEl.textContent = pct ? `· −${pct}% (${azn(subtotal - t)})` : '';
       const split = f.method.value === 'split';
       cashBox.hidden = f.method.value === 'card';
       quickRow.hidden = split;
@@ -279,8 +290,6 @@
     form.addEventListener('click', (e) => {
       const m = e.target.closest('[data-method]');
       if (m) { f.method.value = m.dataset.method; pick('data-method', m); typed = ''; update(); }
-      const d = e.target.closest('[data-discount]');
-      if (d) { f.discount.value = d.dataset.discount; pick('data-discount', d); update(); }
       const q = e.target.closest('[data-quick]');
       if (q) { typed = ((q.dataset.quick === 'exact' ? total() : Number(q.dataset.quick)) / 100).toFixed(2); update(); }
       const k = e.target.closest('[data-key]');

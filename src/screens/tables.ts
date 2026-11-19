@@ -9,8 +9,11 @@ import { html, type SafeHtml } from './html.ts';
 import { page, navbar, type PosContext, type Flash } from './layout.ts';
 import { azn, orderNo, since } from '../logic/money.ts';
 import type { TableOverview } from '../logic/types.ts';
+import { lowStockAlert } from './low-stock.ts';
+import type { LowItem } from '../logic/stock.ts';
 
-export function tablesScreen(tables: TableOverview[], ctx: PosContext, flash: Flash | null): SafeHtml {
+/** low: what the last sale took that is now running low (red box at the bottom) */
+export function tablesScreen(tables: TableOverview[], ctx: PosContext, flash: Flash | null, low: LowItem[] = []): SafeHtml {
   return page({
     title: 'Tables',
     theme: 'dark',
@@ -20,7 +23,8 @@ export function tablesScreen(tables: TableOverview[], ctx: PosContext, flash: Fl
 <div class="pos pos--tables no-blur">
   ${navbar('Tables', ctx)}
   <main class="pos__scroll">${tablesGrid(tables)}</main>
-</div>`,
+</div>
+${lowStockAlert(low)}`,
   });
 }
 

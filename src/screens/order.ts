@@ -125,7 +125,7 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
   <div class="p-order__foot">
     ${order?.discount ? html`
     <div class="p-order__row t-subhead t-secondary"><span>Subtotal</span><span class="num">${azn(order.subtotal)}</span></div>
-    <div class="p-order__row t-subhead t-secondary"><span>Discount</span><span class="num">${azn(-order.discount)}</span></div>` : ''}
+    <div class="p-order__row t-subhead p-delta--minus"><span>Discount${order.discount_percent ? ` ${order.discount_percent}%` : ''}</span><span class="num">${azn(-order.discount)}</span></div>` : ''}
 
     <div class="p-order__total">
       <span class="t-headline t-secondary">${isStaff ? 'Menu value' : 'Total'}</span>
@@ -138,8 +138,12 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
     ${isStaff
       ? html`<button class="p-btn p-btn--staff p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
           hx-post="${base}/staff">Record staff use</button>`
-      : html`<button class="p-btn p-btn--filled p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
-          hx-get="${base}/pay" hx-target="#sheet-root">Pay</button>`}
+      : html`<div class="p-order__pay">
+          <button class="p-btn p-btn--tinted p-btn--lg" ${isEmpty ? 'disabled' : ''}
+            hx-get="${base}/discount" hx-target="#sheet-root">${order?.discount ? 'Discount ✓' : 'Discount'}</button>
+          <button class="p-btn p-btn--filled p-btn--lg" ${isEmpty ? 'disabled' : ''}
+            hx-get="${base}/pay" hx-target="#sheet-root">Pay</button>
+        </div>`}
   </div>
 
   ${cancelConfirm(table, order)}

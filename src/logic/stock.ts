@@ -15,6 +15,7 @@ import { setProductSuppliers } from './suppliers.ts';
 import { UserError } from './errors.ts';
 import { averageCost } from './costs.ts';
 import type { Qepik } from './types.ts';
+import { formatQty, type Unit } from './units.ts';
 
 export const LOW_STOCK = 3; // at or below this, show "Low"
 
@@ -141,4 +142,41 @@ export function moveStock(
     run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost, bill_id) VALUES (?, ?, ?, ?, ?, ?)',
       productId, delta, reason, note.trim() || null, value, billId);
   });
+}
+
+// ══ Running low (POS warnings) ══════════════════════════════
+
+export interface LowItem {
+  name: string;
+  /** "1.2 L", "2 pcs", "−300 g" */
+  left: string;
+  /** Who brings it ("Milk farm"), if known */
+  supplier: string | null;
+}
+
+const SUPPLIER_OF = (col: string, id: string) => `(SELECT group_concat(s.name, ', ') FROM supplier_items si
+  JOIN suppliers s ON s.id = si.supplier_id WHERE si.${col} = ${id})`;
+
+/**
+ * Ingredients and counted items that are low now (ingredient: at or below its
+ * "low" level; counted item: LOW_STOCK pieces or fewer).
+ * With an order id: only what that order used — the red warning after a sale.
+ */
+export function lowItems(db: Db, orderId: number | null = null): LowItem[] {
+  const ingredients = all<{ name: string; stock_qty: number; unit: Unit; supplier: string | null }>(db, `
+    SELECT i.name, i.stock_qty, i.unit, ${SUPPLIER_OF('ingredient_id', 'i.id')} AS supplier
+    FROM ingredients i
+    WHERE i.active = 1 AND i.stock_qty <= i.low_level
+      AND (? IS NULL OR i.id IN (SELECT ri.ingredient_id FROM order_items oi JOIN recipe_items ri ON ri.product_id = oi.product_id WHERE oi.order_id = ?))
+    ORDER BY i.name`, orderId, orderId);
+  const products = all<{ name: string; stock_qty: number; supplier: string | null }>(db, `
+    SELECT p.name, p.stock_qty, ${SUPPLIER_OF('product_id', 'p.id')} AS supplier
+    FROM products p
+    WHERE p.active = 1 AND p.track_stock = 1 AND p.stock_qty <= ?
+      AND (? IS NULL OR p.id IN (SELECT product_id FROM order_items WHERE order_id = ?))
+    ORDER BY p.name`, LOW_STOCK, orderId, orderId);
+  return [
+    ...ingredients.map((i) => ({ name: i.name, left: formatQty(i.stock_qty, i.unit), supplier: i.supplier })),
+    ...products.map((p) => ({ name: p.name, left: `${p.stock_qty} pcs`, supplier: p.supplier })),
+  ];
 }

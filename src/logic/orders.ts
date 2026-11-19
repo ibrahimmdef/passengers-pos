@@ -129,33 +129,42 @@ export interface PayInput {
   method: string;
   /** Cash handed over (cash only); null = exact amount */
   received: Qepik | null;
-  /** Discount in % of the order, 0–100 (0 = none) */
-  discountPercent?: number;
   /** Split: the part paid by card; the rest is cash */
   cardPart?: Qepik | null;
 }
 
 /**
- * Payment, with an optional discount (%) and "Cash + Card".
- * The discount lowers the total, so sales and profit are counted after it.
- * Returns the change (qepik) for cash.
+ * Discount on an open order, before "Pay": a % of the order (follows the order
+ * when items are added) or a fixed amount in qepik. (0, null) = no discount.
+ * Sales and profit are counted after the discount.
+ */
+export function setDiscount(db: Db, tableId: number, percent: number, amount: Qepik | null): void {
+  tx(db, () => {
+    const table = getTable(db, tableId);
+    if (table.kind === 'staff') throw new UserError('Staff use has no discount.');
+    const order = openOrder(db, tableId);
+    if (!order || order.items.length === 0) throw new UserError('Add items before a discount.');
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new UserError('Choose a discount between 0 and 100%.');
+    if (amount !== null && (!Number.isInteger(amount) || amount < 0)) throw new UserError('Enter the discount, for example 2.00.');
+    if (amount !== null && amount > order.subtotal) throw new UserError('The discount can’t be more than the order.');
+    run(db, 'UPDATE orders SET discount_percent = ?, discount = ? WHERE id = ?', amount !== null ? 0 : percent, amount ?? 0, order.id);
+    recalculateTotals(db, order.id);
+  });
+}
+
+/**
+ * Payment: Cash, Card or Cash + Card. The total already includes any discount
+ * (set before with setDiscount). Returns the change (qepik) for cash.
  */
 export function pay(db: Db, tableId: number, input: PayInput, userId: number | null = null) {
   return tx(db, () => {
     const table = getTable(db, tableId);
     if (table.kind === 'staff') throw new UserError('Staff orders are not paid. Use "Record staff use".');
 
-    let order = openOrder(db, tableId);
+    const order = openOrder(db, tableId);
     if (!order || order.items.length === 0) throw new UserError('Nothing to pay: the order is empty.');
     if (!['cash', 'card', 'split'].includes(input.method)) throw new UserError('Choose a payment method.');
-    const percent = input.discountPercent ?? 0;
-    if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new UserError('Choose a discount between 0 and 100%.');
     sendNewItems(db, order.id, userId);
-
-    // discount first: the total to pay is after it
-    run(db, 'UPDATE orders SET discount = ?, discount_percent = ? WHERE id = ?', Math.round((order.subtotal * percent) / 100), percent, order.id);
-    recalculateTotals(db, order.id);
-    order = openOrder(db, tableId)!;
     const total = order.total;
 
     let cash = 0;
@@ -298,12 +307,18 @@ function createOrder(db: Db, tableId: number, userId: number | null): number {
     tableId, date, next, shift.id, userId).id;
 }
 
+/**
+ * subtotal = sum of the lines; discount = % of it (when a % was chosen) or the fixed
+ * amount (never more than the subtotal); total = subtotal − discount.
+ */
 function recalculateTotals(db: Db, orderId: number): void {
   run(db, `
-    UPDATE orders SET
-      subtotal = (SELECT coalesce(sum(unit_price * qty), 0) FROM order_items WHERE order_id = orders.id),
-      total = max(0, (SELECT coalesce(sum(unit_price * qty), 0) FROM order_items WHERE order_id = orders.id) - discount)
+    UPDATE orders SET subtotal = (SELECT coalesce(sum(unit_price * qty), 0) FROM order_items WHERE order_id = orders.id)
     WHERE id = ?`, orderId);
+  const o = one<{ subtotal: number; discount: number; discount_percent: number }>(db,
+    'SELECT subtotal, discount, discount_percent FROM orders WHERE id = ?', orderId)!;
+  const discount = o.discount_percent ? Math.round((o.subtotal * o.discount_percent) / 100) : Math.min(o.discount, o.subtotal);
+  run(db, 'UPDATE orders SET discount = ?, total = ? WHERE id = ?', discount, o.subtotal - discount, orderId);
 }
 
 function deleteIfEmpty(db: Db, orderId: number): void {

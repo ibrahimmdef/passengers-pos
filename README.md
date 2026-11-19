@@ -133,8 +133,10 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Hansı smena**: ERP → Sales-də hər çekin yanında "Shift 1", "Shift 2" … — həmin iş gününün neçənci smenası (basanda smena səhifəsi açılır, kim açıb orada görünür).
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Counted items** (ədədlə satılan: desert, Coca-Cola …): siyahıda ad, kim gətirir, qiymət, maya dəyəri, stok. **New counted item**: ad, kateqoriya, qiymət, maya dəyəri, indi neçə var, kim gətirir (tədarikçinin sifariş formunda çıxır). Mala basanda: **Count** (indi neçə var), **Waste** (neçə xarab oldu, niyə), detallar və həmin malın tarixçəsi.
-- **Endirim**: ödəniş pəncərəsinin yuxarısında −5% … −50%. Cəm dərhal azalır; satış və mənfəət endirimdən sonrakı məbləğlə hesablanır. Çekdə "Subtotal / Discount 10% / TOTAL", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%".
+- Endirim satış və mənfəətdən çıxılır. Çekdə "Subtotal / Discount 10% / TOTAL", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%" və ya məbləğ.
 - **Cash + Card** (hissəli ödəniş): kartla ödənən hissəni numpad-la yazırsınız, qalanı nağddır. Kassada gözlənilən pula yalnız nağd hissə düşür; hesabatlarda nağd və kart ayrıca sayılır.
+- **Endirim** (Pay-dan əvvəl): sifarişdə **Discount** düyməsi — faiz (−5% … −50%) və ya məbləğ (₼). Faiz sifarişə mal əlavə olunanda özü yenidən hesablanır, məbləğ sabit qalır. Ödəniş pəncərəsində endirim yoxdur, cəm artıq endirimlidir.
+- **Stok azalanda**: satışdan sonra həmin satışın işlətdiyi xammal / sayılan məhsul az qalıbsa, kassada aşağıda qırmızı "Running low — order more" pəncərəsi çıxır (kim gətirir də yazılır), OK ilə bağlanır. **Close shift**-də bütün az qalanların siyahısı çıxır və "I saw the list" işarələnmədən smena bağlanmır.
 - **Böyük monitor**: ERP menyusunun altında "Larger text" — həmin kompüterdə ERP 30% böyük görünür (notebook-da normal qalır). Geri: "Normal text".
 - **ERP → Monthly report**: istənilən ay (‹ ›). Yuxarıda: satış, ümumi mənfəət (marja), itkilər, xərclər və **xalis mənfəət**. İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Mənfəət/zərər addım-addım: satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − bu ay ödənilən xərclər (maaş, market, təmir, extra, other… tədarikçi ödənişi YOX) = xalis mənfəət. Yanında pul (nağd baxış): gələn/gedən/qalan, borc, anbardakı malın dəyəri. Altda gün-gün mənfəət və ən çox satılanlar.
 - **Tədarikçidən alınan mal mənfəətə necə düşür**: alınan mal əvvəl anbara girir (pul hələ itməyib, mal şəklində durur). Mənfəətə yalnız satılanda (maya dəyəri), xarab olanda (waste), staff istifadə edəndə və ya sayımda əskik çıxanda düşür. Ona görə tədarikçi ödənişi xalis mənfəətdə yoxdur — yoxsa eyni mal iki dəfə çıxılardı. "Left this month" (qalan pul) isə mənfəət deyil: onun bir hissəsi anbardakı maldır və ya borcdur.
@@ -171,10 +173,18 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 
 ## Kassa kompüterinə quraşdırma
 
-Node 24 və ya daha yenisi lazımdır. Fayllar `deploy/` qovluğundadır:
+Node 24 və ya daha yenisi lazımdır. Hamısını bir əmr qurur:
+
+```bash
+sudo bash deploy/install.sh
+```
+
+Bu əmr: proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini yaradır (printer üçün `lp` qrupunda), paketləri qurur, `.env` faylını yaradır və bunları işə salır (`deploy/` qovluğu):
 
 - `passengers.service` — kompüter açılanda proqram avtomatik başlayır
-- `passengers-backup.timer` — gündə 2 dəfə backup (14:00 və 23:30)
-- `passengers-kiosk.desktop` — kassa ekranı tam ekranda açılır
+- `passengers-backup.timer` — gündə 2 dəfə backup: 14:00 və 02:30 (iş günü bitəndən sonra). Kompüter o vaxt sönülüdürsə, açılan kimi çıxarılır. Hər backup: `backups/`, USB və mail.
+- `passengers-kiosk.desktop` — `kassa` girəndə kassa ekranı tam ekranda açılır
 
-Backup üçün `.env.example` faylını `.env` adı ilə kopyalayıb parol və mail ayarlarını yazın.
+Sonra yalnız `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail.
+
+**Backup parolu nə üçündür?** Hər backup faylı bu parolla kilidlənir (şifrələnir). Backup USB fləşdə və mailbox-da durur; fləş itsə və ya mail oğurlansa, parolu bilməyən faylı aça bilməz — satışlar, işçilər, maaşlar, tədarikçilər görünmür. Parolu itirsəniz backup-lar açılmaz, ona görə kağıza yazıb saxlayın. Boş qoysanız backup kilidsiz olur.

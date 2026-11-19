@@ -326,3 +326,14 @@
 .is-large .p-admin__main,.is-large .p-sidebar{zoom:1.3}
 .is-large .p-sidebar{height:calc(100vh / 1.3)}
 .p-pay .p-seg--full button{padding:0 var(--s2)}
+.p-order__pay{display:grid;grid-template-columns:auto 1fr;gap:var(--s2)}
+
+/* ── Running low: red box (POS bottom after a sale, and on Close shift) ── */
+.p-low{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);z-index:55;display:flex;align-items:flex-start;gap:var(--s4);width:min(560px,calc(100% - 32px));padding:var(--s4) var(--s5);border-radius:var(--r-card);background:var(--danger);color:var(--on-danger);box-shadow:var(--shadow-pop);animation:p-up-low .35s var(--ease)}
+.p-low > div{flex:1;min-width:0}
+.p-low__title{margin:0 0 var(--s1);font:700 17px/22px var(--font-sans)}
+.p-low__list{margin:0 0 var(--s2);padding:0;list-style:none;font:400 15px/21px var(--font-sans)}
+.p-low__from{opacity:.8}
+.p-low__ok{background:rgba(255,255,255,.2);color:inherit}
+.p-low--inline{position:static;transform:none;width:100%;animation:none;box-shadow:none}
+@keyframes p-up-low{from{opacity:0;transform:translate(-50%,24px)}}

@@ -205,3 +205,24 @@ test('a shift left open after 02:00 closes by itself and stays in its day; shift
   const days = listShifts(db).map((s) => [s.work_day, s.shift_no]);
   assert.deepEqual(days, [['2026-11-19', 1], ['2026-11-18', 1]]);
 });
+
+test('running low: after a sale only what it used, on close everything low', () => {
+  const { db, latte, cake, table } = setup();                       // Cake: 5 pieces
+  const milk = run(db, "INSERT INTO ingredients (name, unit, stock_qty, low_level) VALUES ('Milk', 'ml', 300, 200)").id;
+  const beans = run(db, "INSERT INTO ingredients (name, unit, stock_qty, low_level) VALUES ('Beans', 'g', 50, 100)").id;
+  run(db, 'INSERT INTO recipe_items (product_id, ingredient_id, qty) VALUES (?, ?, 150)', latte, milk);
+  const farm = run(db, "INSERT INTO suppliers (name) VALUES ('Milk farm')").id;
+  run(db, 'INSERT INTO supplier_items (supplier_id, ingredient_id) VALUES (?, ?)', farm, milk);
+
+  orders.addItem(db, table, latte);
+  orders.addItem(db, table, cake);
+  orders.addItem(db, table, cake);                                    // Cake 5 → 3 = low
+  const { orderId } = orders.pay(db, table, { method: 'card', received: null });
+  // Milk 300 → 150 (low); Beans was low already but this sale did not use it
+  assert.deepEqual(stock.lowItems(db, orderId), [
+    { name: 'Milk', left: '150 ml', supplier: 'Milk farm' },
+    { name: 'Cake', left: '3 pcs', supplier: null },
+  ]);
+  assert.deepEqual(stock.lowItems(db).map((i) => i.name), ['Beans', 'Milk', 'Cake']);
+  void beans;
+});
