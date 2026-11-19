@@ -24,11 +24,11 @@ import { type Db, all } from '../database/db.ts';
 import * as orders from '../logic/orders.ts';
 import { azn, orderNo, parseAzn } from '../logic/money.ts';
 import type { Category, Product } from '../logic/types.ts';
-import type { SafeHtml } from '../screens/html.ts';
+import { html, type SafeHtml } from '../screens/html.ts';
 import { tablesScreen, tablesGrid } from '../screens/tables.ts';
 import { orderScreen, catalog, orderPanel } from '../screens/order.ts';
 import { paymentSheet } from '../screens/payment.ts';
-import { discountSheet } from '../screens/discount.ts';
+import { discountSheet, type DiscountTab } from '../screens/discount.ts';
 import { lowItems } from '../logic/stock.ts';
 import { flashFrom, type PosContext } from '../screens/layout.ts';
 import { currentShift } from '../logic/shifts.ts';
@@ -185,11 +185,25 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   });
 
   // ── discount (before Pay): a % or a fixed amount ──
-  app.get<IdParams>('/pos/tables/:id/discount', (req, reply) => {
-    const table = orders.getTable(db, Number(req.params.id));
+  const discountSheetFor = (tableId: number, tab: DiscountTab) => {
+    const table = orders.getTable(db, tableId);
     const order = orders.openOrder(db, table.id);
     if (!order || order.items.length === 0) throw new UserError('Add items before a discount.');
-    send(reply, discountSheet(table, order));
+    return discountSheet(table, order, tab);
+  };
+
+  app.get<IdParams & { Querystring: { tab?: string } }>('/pos/tables/:id/discount', (req, reply) => {
+    const tab: DiscountTab = req.query.tab === 'amount' || req.query.tab === 'treat' ? req.query.tab : 'percent';
+    send(reply, discountSheetFor(Number(req.params.id), tab));
+  });
+
+  /** Treat ("ikram"): one more / one less of a line is free. Answers with the Treat tab; the order panel refreshes. */
+  app.post<{ Params: { itemId: string; op: string } }>('/pos/treat/:itemId/:op', (req, reply) => {
+    const delta = req.params.op === 'inc' ? 1 : req.params.op === 'dec' ? -1 : null;
+    if (delta === null) return reply.code(404).send('Not found');
+    const tableId = orders.changeTreat(db, Number(req.params.itemId), delta);
+    const panel = orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar, true);
+    send(reply, html`${discountSheetFor(tableId, 'treat')}${panel}`);
   });
 
   app.post<IdParams & { Body: { percent?: string; amount?: string } }>('/pos/tables/:id/discount', (req, reply) => {

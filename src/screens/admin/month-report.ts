@@ -5,7 +5,7 @@
 //   • Losses in one row: staff use, waste, stock counts (at cost)
 //   • Profit & loss step by step:
 //       sales − cost of goods = gross profit
-//       − staff use − waste − count difference = profit from goods
+//       − staff use − treats − waste − count difference = profit from goods
 //       − expenses paid this month (salaries, market, repairs … not supplier payments) = net profit
 //   • Money: cash that came in and went out (supplier payments are here,
 //     not in profit — bought goods become cost only when sold, wasted or lost)
@@ -52,7 +52,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
     <div class="p-stats">
       ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
       ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
-      ${statCard('Losses', less(r.losses.total), 'Staff use, waste, counts')}
+      ${statCard('Losses', less(r.losses.total), 'Staff, treats, waste, counts')}
       ${statCard('Expenses', less(r.spentTotal), 'Salaries, market, repairs …')}
       <div class="p-stat">
         <span class="t-footnote t-secondary">Net profit</span>
@@ -69,6 +69,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
           <span class="p-stat__value num">${less(r.losses.staff)}</span>
           <span class="t-footnote t-secondary"><a class="p-link" href="/admin/staff?month=${r.month}">Who used what ›</a></span>
         </div>
+        ${statCard('Treats', less(r.losses.treats), 'Free for guests (ikram), at cost')}
         ${statCard('Waste', less(r.losses.waste), 'Spoiled or thrown away')}
         ${statCard('Stock counts', less(r.losses.count), `lost ${azn(r.countLost)} · extra ${azn(r.countExtra)}`)}
       </div>
@@ -83,6 +84,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
               <tr><td class="t-secondary">Cost of goods sold</td><td class="r t-secondary">${less(t.cost)}</td></tr>
               <tr class="p-pl__sum"><td>Gross profit <span class="t-footnote t-secondary">${pct(t.grossProfit, t.revenue)} margin</span></td><td class="r">${azn(t.grossProfit)}</td></tr>
               <tr><td class="t-secondary">Staff use (at cost)</td><td class="r t-secondary">${less(r.losses.staff)}</td></tr>
+              <tr><td class="t-secondary">Treats for guests (at cost)</td><td class="r t-secondary">${less(r.losses.treats)}</td></tr>
               <tr><td class="t-secondary">Waste</td><td class="r t-secondary">${less(r.losses.waste)}</td></tr>
               <tr><td class="t-secondary">Stock counts (lost − extra)</td><td class="r t-secondary">${less(r.losses.count)}</td></tr>
               <tr class="p-pl__sum"><td>Profit from goods</td><td class="r">${signed(r.goodsProfit)}</td></tr>

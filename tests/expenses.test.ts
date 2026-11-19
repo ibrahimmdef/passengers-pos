@@ -260,3 +260,31 @@ test('discount before Pay: a % follows the order, an amount stays, never more th
   orders.setDiscount(db, table, 0, null);                            // no discount
   assert.equal(orders.openOrder(db, table)!.total, 1740);
 });
+
+test('treat (ikram): free for the guest, not a sale, its cost is a loss', () => {
+  const { db, shift, user, latte, table } = setup();                // Latte 5.80, cost 1.00 below
+  run(db, 'UPDATE products SET track_stock = 1, stock_qty = 10, unit_cost = 100 WHERE id = ?', latte);
+  orders.addItem(db, table, latte);
+  orders.addItem(db, table, latte);                                  // 2 × 5.80
+  const itemId = orders.openOrder(db, table)!.items[0]!.id;
+  orders.changeTreat(db, itemId, 1);                                 // one is free
+  assert.equal(orders.openOrder(db, table)!.total, 580);
+  orders.changeTreat(db, itemId, 1);
+  orders.changeTreat(db, itemId, 1);                                 // can't be more than the line
+  assert.equal(orders.openOrder(db, table)!.items[0]!.treat_qty, 2);
+  orders.changeTreat(db, itemId, -1);
+  orders.changeQty(db, itemId, -1, user);                            // 1 left → treat follows (max 1)
+  assert.equal(orders.openOrder(db, table)!.items[0]!.treat_qty, 1);
+  assert.equal(orders.openOrder(db, table)!.total, 0);
+  orders.addItem(db, table, latte);                                  // 2 lattes, 1 free → 5.80
+
+  orders.pay(db, table, { method: 'cash', received: null }, user);
+  const day = dailyResults(db, businessDate(), 1)[0]!;
+  assert.deepEqual([day.revenue, day.cost, day.treatCost, day.result], [580, 100, 100, 380]);
+  const month = monthReport(db, currentMonth());
+  assert.equal(month.losses.treats, 100);
+  const z = shiftSummary(db, shift.id);
+  assert.deepEqual([z.revenue, z.treatItems, z.treatCost], [580, 1, 100]);
+  // both lattes left stock
+  assert.equal(one<{ stock_qty: number }>(db, 'SELECT stock_qty FROM products WHERE id = ?', latte)!.stock_qty, 8);
+});

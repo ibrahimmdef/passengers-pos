@@ -81,6 +81,9 @@ export interface ShiftSummary {
   /** Discounts given in the shift (already taken off the sales) */
   discount: Qepik;
   discountOrders: number;
+  /** Treats ("ikram") given to guests: pieces and their cost */
+  treatItems: number;
+  treatCost: Qepik;
   /** Cash taken from the drawer for expenses (POS "Cash out") */
   cashOut: Qepik;
   cashOutCount: number;
@@ -108,6 +111,10 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
       coalesce(sum(discount), 0) AS discount,
       count(CASE WHEN discount > 0 THEN 1 END) AS discountOrders
     FROM orders WHERE shift_id = ? AND status = 'paid'`, shiftId)!;
+  const treats = one<{ items: number; cost: number }>(db, `
+    SELECT coalesce(sum(oi.treat_qty), 0) AS items, coalesce(sum(oi.treat_qty * coalesce(oi.unit_cost, 0)), 0) AS cost
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.shift_id = ? AND o.status = 'paid'`, shiftId)!;
   const staff = one<{ orders: number; items: number }>(db, `
     SELECT count(DISTINCT o.id) AS orders, coalesce(sum(oi.qty), 0) AS items
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
@@ -127,6 +134,8 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
   return {
     shift,
     ...paid,
+    treatItems: treats.items,
+    treatCost: treats.cost,
     cashOut: out.total,
     cashOutCount: out.n,
     expectedCash: shift.opening_cash + paid.cash - out.total,

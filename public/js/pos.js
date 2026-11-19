@@ -71,17 +71,25 @@
     if (e.detail.target === sheetRoot()) sheetRoot().querySelector('[autofocus]')?.focus();
   });
 
-  // Discount sheet: typing an amount unticks the %; picking a % clears the amount
-  document.addEventListener('input', (e) => {
-    if (!e.target.matches('[data-discount-amount]') || !e.target.value.trim()) return;
-    const none = e.target.form.querySelector('[data-percent][value="0"]');
-    if (none) none.checked = true;
+  // Small numpad in a form [data-numpad] (discount % or ₼): writes the typed number
+  // into the form's hidden input and shows it; the submit button waits for a number.
+  document.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-np-key]');
+    const form = key?.closest('[data-numpad]');
+    if (!form) return;
+    const input = form.querySelector('input[type=hidden]');
+    const decimals = Number(form.dataset.maxDecimals);
+    let v = input.value;
+    const k = key.dataset.npKey;
+    if (k === '⌫') v = v.slice(0, -1);
+    else if (k === '.') { if (decimals && !v.includes('.')) v = (v || '0') + '.'; }
+    else if (!(v.includes('.') && v.split('.')[1].length >= decimals) && v.length < 7) v = v === '0' ? k : v + k;
+    if (!decimals && Number(v) > 100) v = '100';
+    input.value = v;
+    form.querySelector('[data-np-out]').textContent = (v || '0') + form.dataset.suffix;
+    form.querySelector('[data-np-submit]').disabled = !(Number(v) > 0);
   });
-  document.addEventListener('change', (e) => {
-    if (!e.target.matches('[data-percent]')) return;
-    const amount = e.target.form.querySelector('[data-discount-amount]');
-    if (amount && e.target.value !== '0') amount.value = '';
-  });
+
   // red "Running low" box: OK hides it
   document.addEventListener('click', (e) => { if (e.target.closest('[data-dismiss-low]')) e.target.closest('.p-low')?.remove(); });
 

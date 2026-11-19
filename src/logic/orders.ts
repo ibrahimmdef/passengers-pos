@@ -52,7 +52,7 @@ export function getOrder(db: Db, orderId: number): OrderWithItems | null {
   const order = one<Order>(db, 'SELECT * FROM orders WHERE id = ?', orderId);
   if (!order) return null;
   const items = all<OrderItem>(db, `
-    SELECT *, unit_price * qty AS line_total
+    SELECT *, unit_price * (qty - treat_qty) AS line_total
     FROM order_items WHERE order_id = ? ORDER BY id`, orderId);
   return { ...order, items };
 }
@@ -114,10 +114,32 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1, userId: number 
     }
 
     if (newQty <= 0) run(db, 'DELETE FROM order_items WHERE id = ?', itemId);
-    else run(db, 'UPDATE order_items SET qty = ? WHERE id = ?', newQty, itemId);
+    else run(db, 'UPDATE order_items SET qty = ?, treat_qty = min(treat_qty, ?) WHERE id = ?', newQty, newQty, itemId);
 
     recalculateTotals(db, item.order_id);
     deleteIfEmpty(db, item.order_id);
+    return item.table_id;
+  });
+}
+
+/**
+ * Treat ("ikram"): one more (+1) or one less (−1) of this line is free for the guest.
+ * It still goes to the bar and leaves stock; it is not a sale, its cost is a loss.
+ * Returns the table id.
+ */
+export function changeTreat(db: Db, itemId: number, delta: 1 | -1): number {
+  return tx(db, () => {
+    const item = one<OrderItem & { table_id: number; kind: string }>(db, `
+      SELECT oi.*, o.table_id, t.kind FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id AND o.status = 'open'
+      JOIN tables t ON t.id = o.table_id
+      WHERE oi.id = ?`, itemId);
+    if (!item) throw new UserError('Line not found. Refresh the screen.');
+    if (item.kind === 'staff') throw new UserError('Staff use is already free.');
+    const next = item.treat_qty + delta;
+    if (next < 0 || next > item.qty) return item.table_id;
+    run(db, 'UPDATE order_items SET treat_qty = ? WHERE id = ?', next, itemId);
+    recalculateTotals(db, item.order_id);
     return item.table_id;
   });
 }
@@ -283,7 +305,7 @@ function printReceipt(db: Db, orderId: number, tableName: string, userId: number
     table: tableName,
     orderNo: ctx.orderNo,
     cashier: ctx.cashier,
-    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total })),
+    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
     subtotal: order.subtotal,
     discount: order.discount,
     total: order.total,
@@ -313,7 +335,7 @@ function createOrder(db: Db, tableId: number, userId: number | null): number {
  */
 function recalculateTotals(db: Db, orderId: number): void {
   run(db, `
-    UPDATE orders SET subtotal = (SELECT coalesce(sum(unit_price * qty), 0) FROM order_items WHERE order_id = orders.id)
+    UPDATE orders SET subtotal = (SELECT coalesce(sum(unit_price * (qty - treat_qty)), 0) FROM order_items WHERE order_id = orders.id)
     WHERE id = ?`, orderId);
   const o = one<{ subtotal: number; discount: number; discount_percent: number }>(db,
     'SELECT subtotal, discount, discount_percent FROM orders WHERE id = ?', orderId)!;

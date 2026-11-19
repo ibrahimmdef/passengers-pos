@@ -63,7 +63,7 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Kassada user dəyişmək: yuxarı zolaqda ad düyməsi (`.p-user-btn`) → `switchUserSheet()` (eyni `pinPad`, `htmx`), uğurlu olanda `HX-Refresh`. Sinif adı `.p-switch-user` — `.p-switch` toggle üçündür, toqquşmasın.
 - Digər qaranlıq ekranlar (`/setup`, smena) `.p-auth` konteynerdədir. Fiziki klaviatura PIN-də işləyir.
 - Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
-- Sifariş paneli altı: **Discount** (tinted) + **Pay** (filled) yan-yana; endirim pəncərəsi `screens/discount.ts` (faiz çipləri və ya ₼). Az qalan stok: `.p-low` qırmızı qutu (`screens/low-stock.ts`).
+- Sifariş paneli altı: **Discount · Treat** (tinted, tam en) üstdə, **Pay** (filled, böyük) altda. Pəncərə `screens/discount.ts`: seg Percent % / Amount ₼ / Treat; faiz hazır düymələri (10, 20, 25, 50) + numpad (`[data-numpad]`); Treat — sətirlər − n +. Panel ikram dəyişəndə `hx-swap-oob` ilə yenilənir (paneldə miras qalan `hx-swap` qoyma — düymələrin hədəfini pozur). Az qalan stok: `.p-low` qırmızı qutu (`screens/low-stock.ts`).
 - Ödəniş pəncərəsi (`screens/payment.ts`): cəm (endirimli), Cash / Card / Cash + Card seg, numpad (Cash: alınan pul → qalıq; Cash + Card: kart hissəsi → nağd hissə).
 - POS yuxarı zolağı: `ERP` (yalnız admin) · `Cash out` (sheet, `screens/cash-out.ts`) · `Reports` · `Close shift` · (çap xətası varsa qırmızı `Printer: N not printed · Retry`) · `Shift #N` badge · ad (toxunanda user dəyişmək) · `Lock` · saat.
 - Sifariş paneli: bara göndərilməmiş sətirdə `--warning` rəngli "N new"; Pay-in üstündə tinted "Send to bar · N new". Açıq masa kartında sahibinin adı.

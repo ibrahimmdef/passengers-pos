@@ -185,6 +185,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
       <ul class="p-list">
         ${z.byCashier.map((c) => row(`${c.name} · ${c.orders} ${c.orders === 1 ? 'order' : 'orders'}`, azn(c.revenue)))}
         ${z.discount ? row(`Discounts · ${z.discountOrders}`, `−${azn(z.discount)}`) : ''}
+        ${z.treatItems ? row(`Treats · ${z.treatItems} ${z.treatItems === 1 ? 'item' : 'items'}`, `${azn(z.treatCost)} at cost`) : ''}
         ${row('Staff use (not sales)', `${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}`)}
         ${row('Cancelled orders', `${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}`)}
         ${row('Open tables', z.openOrders ? `${z.openOrders} · ${azn(z.openValue)}` : '0')}

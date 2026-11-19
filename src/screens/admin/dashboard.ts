@@ -90,7 +90,7 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     <section class="p-section">
       <h2>Profit by day</h2>
       ${resultsTable(results)}
-      <p class="t-footnote t-secondary" style="margin:0">Profit = sales − cost of goods − what staff used (at cost). Waste, stock counts and expenses are in the <a class="p-link" href="/admin/month">Monthly report</a>.</p>
+      <p class="t-footnote t-secondary" style="margin:0">Profit = sales − cost of goods − what staff used − treats for guests (both at cost). Waste, stock counts and expenses are in the <a class="p-link" href="/admin/month">Monthly report</a>.</p>
     </section>
 
     <div class="p-two-col">
@@ -155,13 +155,13 @@ function staffCard(staff: DayByType['staff']): SafeHtml {
   </div>`;
 }
 
-/** Profit per day: sales − cost of goods − staff use. Green is profit, red a loss. Also used by the monthly report. */
+/** Profit per day: sales − cost of goods − staff use − treats. Green is profit, red a loss. Also used by the monthly report. */
 export function resultsTable(days: DayResult[], totalLabel = '7 days', today = days[0]?.date): SafeHtml {
   const money = (q: number) => (q ? azn(q) : '—');
   const minus = (q: number) => (q ? html`<span class="p-delta--minus">−${azn(q)}</span>` : html`<span class="t-secondary">—</span>`);
   const total = days.reduce((t, d) => ({
-    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, staffCost: t.staffCost + d.staffCost, result: t.result + d.result,
-  }), { revenue: 0, cost: 0, staffCost: 0, result: 0 });
+    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, staffCost: t.staffCost + d.staffCost, treatCost: t.treatCost + d.treatCost, result: t.result + d.result,
+  }), { revenue: 0, cost: 0, staffCost: 0, treatCost: 0, result: 0 });
   const resultCell = (q: number, hasActivity: boolean) => !hasActivity
     ? html`<span class="t-secondary">—</span>`
     : q < 0
@@ -172,17 +172,18 @@ export function resultsTable(days: DayResult[], totalLabel = '7 days', today = d
   <div class="p-table-wrap">
     <table class="p-table p-table--compact">
       <thead><tr>
-        <th>Day</th><th class="r">Sales</th><th class="r">Cost of goods</th><th class="r">Staff use</th><th class="r">Profit</th>
+        <th>Day</th><th class="r">Sales</th><th class="r">Cost of goods</th><th class="r">Staff use</th><th class="r">Treats</th><th class="r">Profit</th>
       </tr></thead>
       <tbody>
         ${days.map((d) => {
-          const active = d.revenue !== 0 || d.staffCost !== 0;
+          const active = d.revenue !== 0 || d.staffCost !== 0 || d.treatCost !== 0;
           return html`
         <tr class="${active ? '' : 'is-muted'}">
           <td class="t-headline">${d.date === today ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></td>
           <td class="r">${money(d.revenue)}</td>
           <td class="r t-secondary">${money(d.cost)}</td>
           <td class="r">${minus(d.staffCost)}</td>
+          <td class="r">${minus(d.treatCost)}</td>
           <td class="r">${resultCell(d.result, active)}</td>
         </tr>`;
         })}
@@ -191,6 +192,7 @@ export function resultsTable(days: DayResult[], totalLabel = '7 days', today = d
           <td class="r t-headline">${azn(total.revenue)}</td>
           <td class="r">${azn(total.cost)}</td>
           <td class="r">${minus(total.staffCost)}</td>
+          <td class="r">${minus(total.treatCost)}</td>
           <td class="r">${resultCell(total.result, total.revenue !== 0 || total.staffCost !== 0)}</td>
         </tr>
       </tbody>

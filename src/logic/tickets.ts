@@ -76,7 +76,8 @@ export interface ReceiptData {
   table: string;
   orderNo: string;
   cashier: string;
-  items: { name: string; qty: number; unitPrice: Qepik; total: Qepik }[];
+  /** treat = how many of the line are free (ikram) */
+  items: { name: string; qty: number; unitPrice: Qepik; total: Qepik; treat?: number }[];
   subtotal: Qepik;
   discount: Qepik;
   /** % chosen at payment (0 = none) */
@@ -103,6 +104,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       ...r.items.flatMap((i) => [
         t(twoCols(i.name, money(i.total), width)),
         ...(i.qty > 1 ? [t(`  ${i.qty} x ${money(i.unitPrice)}`)] : []),
+        ...(i.treat ? [t(`  ${i.treat} x treat - free`)] : []),
       ]),
       { rule: true },
       ...(r.discount ? [
@@ -144,6 +146,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
       { rule: true },
       ...z.byCashier.map((c) => row(`${c.name} (${c.orders})`, money(c.revenue))),
       ...(z.byCashier.length ? [{ rule: true } as Line] : []),
+      ...(z.treatItems ? [row('Treats (free)', `${z.treatItems} items`)] : []),
       row('Staff use (not sales)', `${z.staffItems} items`),
       row('Cancelled orders', `${z.voidOrders} / ${money(z.voidValue)}`),
       row('Open tables', String(z.openOrders)),

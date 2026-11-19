@@ -75,7 +75,8 @@ function productTile(base: string, p: Product, qty: number): SafeHtml {
 
 // ── Right side: order panel ───────────────────────────────────
 
-export function orderPanel(table: Table, order: OrderWithItems | null, barTickets = false): SafeHtml {
+/** oob = sent along with another answer (e.g. the Treat tab) to refresh the panel too */
+export function orderPanel(table: Table, order: OrderWithItems | null, barTickets = false, oob = false): SafeHtml {
   const unsent = barTickets ? unsentCount(order) : 0;
   const base = `/pos/tables/${table.id}`;
   const items = order?.items ?? [];
@@ -85,7 +86,7 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
   const subtitle = order ? `Order ${orderNo(order.day_no)} · opened ${since(order.created_at)} ago` : 'No open order';
 
   return html`
-<aside id="order" class="p-order">
+<aside id="order" class="p-order" ${oob ? html`hx-swap-oob="outerHTML"` : ''}>
   <div class="p-order__head">
     <div class="p-order__title">
       <h1 class="t-title1">${table.name}</h1>
@@ -111,7 +112,8 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
       <div class="p-row__main">
         <span class="t-headline">${item.name}</span>
         <span class="t-footnote t-secondary num">${azn(item.unit_price)}${barTickets && item.qty > item.sent_qty
-          ? html` · <span class="p-new">${item.qty - item.sent_qty} new</span>` : ''}</span>
+          ? html` · <span class="p-new">${item.qty - item.sent_qty} new</span>` : ''}${item.treat_qty
+          ? html` · <span class="p-badge p-badge--accent">${item.treat_qty} treat</span>` : ''}</span>
       </div>
       <div class="p-stepper">
         <button aria-label="Remove one ${item.name}" hx-post="/pos/items/${item.id}/dec" hx-target="#order" hx-swap="outerHTML">−</button>
@@ -138,12 +140,11 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
     ${isStaff
       ? html`<button class="p-btn p-btn--staff p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
           hx-post="${base}/staff">Record staff use</button>`
-      : html`<div class="p-order__pay">
-          <button class="p-btn p-btn--tinted p-btn--lg" ${isEmpty ? 'disabled' : ''}
-            hx-get="${base}/discount" hx-target="#sheet-root">${order?.discount ? 'Discount ✓' : 'Discount'}</button>
-          <button class="p-btn p-btn--filled p-btn--lg" ${isEmpty ? 'disabled' : ''}
-            hx-get="${base}/pay" hx-target="#sheet-root">Pay</button>
-        </div>`}
+      : html`
+        <button class="p-btn p-btn--tinted p-btn--block" ${isEmpty ? 'disabled' : ''}
+          hx-get="${base}/discount" hx-target="#sheet-root">Discount · Treat${order?.discount || items.some((i) => i.treat_qty) ? ' ✓' : ''}</button>
+        <button class="p-btn p-btn--filled p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
+          hx-get="${base}/pay" hx-target="#sheet-root">Pay</button>`}
   </div>
 
   ${cancelConfirm(table, order)}

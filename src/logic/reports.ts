@@ -102,7 +102,7 @@ export function salesSummary(db: Db, date: string): SalesSummary {
       coalesce(sum(card_amount), 0) AS card
     FROM orders WHERE status = 'paid' AND business_date = ?`, date)!;
   const costs = one<{ cost: number; missing: number }>(db, `
-    SELECT coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost,
+    SELECT coalesce(sum((oi.qty - oi.treat_qty) * coalesce(oi.unit_cost, 0)), 0) AS cost,
       coalesce(sum(CASE WHEN coalesce(oi.unit_cost, 0) = 0 THEN oi.qty END), 0) AS missing
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
     WHERE o.status = 'paid' AND o.business_date = ?`, date)!;
@@ -151,8 +151,8 @@ export interface TopProduct {
 /** Best-selling products of the day. */
 export function topProducts(db: Db, date: string, limit = 5): TopProduct[] {
   return all<TopProduct>(db, `
-    SELECT oi.name, sum(oi.qty) AS qty, sum(oi.qty * oi.unit_price) AS revenue,
-      sum(oi.qty * (oi.unit_price - coalesce(oi.unit_cost, 0))) AS profit
+    SELECT oi.name, sum(oi.qty - oi.treat_qty) AS qty, sum((oi.qty - oi.treat_qty) * oi.unit_price) AS revenue,
+      sum((oi.qty - oi.treat_qty) * oi.unit_price - oi.qty * coalesce(oi.unit_cost, 0)) AS profit
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
     WHERE o.status = 'paid' AND o.business_date = ?
     GROUP BY oi.product_id ORDER BY qty DESC, revenue DESC LIMIT ?`, date, limit);
@@ -258,15 +258,18 @@ export interface DayResult {
   waste: Qepik;
   /** Staff use at cost (what staff drank / ate) — never a sale, but it lowers the profit */
   staffCost: Qepik;
-  /** Profit of the day: grossProfit − staffCost. Below 0 = a loss */
+  /** Treats ("ikram") given to guests, at cost — not a sale, lowers the profit */
+  treatCost: Qepik;
+  /** Profit of the day: grossProfit − staffCost − treatCost. Below 0 = a loss */
   result: Qepik;
 }
 
 /** Profit or loss per day for the last N days, newest first. */
 export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
-  const sales = new Map(all<{ date: string; revenue: number; cost: number }>(db, `
+  const sales = new Map(all<{ date: string; revenue: number; cost: number; treats: number }>(db, `
     SELECT o.business_date AS date, sum(o.total) AS revenue,
-      coalesce(sum((SELECT sum(qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost
+      coalesce(sum((SELECT sum((qty - treat_qty) * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost,
+      coalesce(sum((SELECT sum(treat_qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS treats
     FROM orders o WHERE o.status = 'paid' AND o.business_date > date(?, ?) AND o.business_date <= ?
     GROUP BY o.business_date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r]));
   const staff = new Map(all<{ date: string; cost: number }>(db, `
@@ -290,7 +293,9 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
     const revenue = s?.revenue ?? 0;
     const cost = s?.cost ?? 0;
     const w = waste.get(date) ?? 0;
-    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, result: revenue - cost - (staff.get(date) ?? 0), staffCost: staff.get(date) ?? 0 });
+    const staffCost = staff.get(date) ?? 0;
+    const treatCost = s?.treats ?? 0;
+    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, staffCost, treatCost, result: revenue - cost - staffCost - treatCost });
   }
   return out;
 }
@@ -318,8 +323,8 @@ export function salesByHour(db: Db, endDate: string, days: number): HourSales[] 
 /** Best-selling products between two dates (inclusive). */
 export function topProductsBetween(db: Db, from: string, to: string, limit = 10): TopProduct[] {
   return all<TopProduct>(db, `
-    SELECT oi.name, sum(oi.qty) AS qty, sum(oi.qty * oi.unit_price) AS revenue,
-      sum(oi.qty * (oi.unit_price - coalesce(oi.unit_cost, 0))) AS profit
+    SELECT oi.name, sum(oi.qty - oi.treat_qty) AS qty, sum((oi.qty - oi.treat_qty) * oi.unit_price) AS revenue,
+      sum((oi.qty - oi.treat_qty) * oi.unit_price - oi.qty * coalesce(oi.unit_cost, 0)) AS profit
     FROM orders o JOIN order_items oi ON oi.order_id = o.id
     WHERE o.status = 'paid' AND o.business_date BETWEEN ? AND ?
     GROUP BY oi.product_id ORDER BY revenue DESC, qty DESC LIMIT ?`, from, to, limit);
@@ -332,14 +337,14 @@ export interface MonthReport {
   to: string;
   /** Every day of the month so far, newest first */
   days: DayResult[];
-  totals: { revenue: Qepik; cost: Qepik; grossProfit: Qepik; waste: Qepik; result: Qepik; staffCost: Qepik };
+  totals: { revenue: Qepik; cost: Qepik; grossProfit: Qepik; waste: Qepik; result: Qepik; staffCost: Qepik; treatCost: Qepik };
   orders: number;
   average: Qepik;
   /** Stock counts: value counted less than the system had (lost) and more (extra). */
   countLost: Qepik;
   countExtra: Qepik;
-  /** Goods that left without a sale: staff use at cost + waste + count difference (lost − extra) */
-  losses: { waste: Qepik; count: Qepik; staff: Qepik; total: Qepik };
+  /** Goods that left without a sale: staff use + treats (at cost) + waste + count difference (lost − extra) */
+  losses: { waste: Qepik; count: Qepik; staff: Qepik; treats: Qepik; total: Qepik };
   /** grossProfit − losses.total */
   goodsProfit: Qepik;
   /** Money spent this month: salaries paid, market, repairs, extra, other — by the day it was paid.
@@ -360,8 +365,8 @@ export function monthReport(db: Db, month: string): MonthReport {
   const days = to < from ? [] : dailyResults(db, to, Number(to.slice(8, 10)));
   const totals = days.reduce((t, d) => ({
     revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit,
-    waste: t.waste + d.waste, result: t.result + d.result, staffCost: t.staffCost + d.staffCost,
-  }), { revenue: 0, cost: 0, grossProfit: 0, waste: 0, result: 0, staffCost: 0 });
+    waste: t.waste + d.waste, result: t.result + d.result, staffCost: t.staffCost + d.staffCost, treatCost: t.treatCost + d.treatCost,
+  }), { revenue: 0, cost: 0, grossProfit: 0, waste: 0, result: 0, staffCost: 0, treatCost: 0 });
   const orders = one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'paid' AND business_date BETWEEN ? AND ?", from, to)!.n;
   const counts = one<{ lost: number; extra: number }>(db, `
     SELECT coalesce(sum(CASE WHEN qty_delta < 0 THEN cost END), 0) AS lost, coalesce(sum(CASE WHEN qty_delta > 0 THEN cost END), 0) AS extra
@@ -375,8 +380,8 @@ export function monthReport(db: Db, month: string): MonthReport {
     SELECT category, sum(amount) AS total FROM expenses
     WHERE category <> 'suppliers' AND date BETWEEN ? AND ? GROUP BY category ORDER BY total DESC`, from, lastDay);
   const spentTotal = spent.reduce((sum, c) => sum + c.total, 0);
-  const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, total: 0 };
-  losses.total = losses.waste + losses.count + losses.staff;
+  const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, treats: totals.treatCost, total: 0 };
+  losses.total = losses.waste + losses.count + losses.staff + losses.treats;
   const goodsProfit = totals.grossProfit - losses.total;
   return {
     month, from, to, days, totals, orders,

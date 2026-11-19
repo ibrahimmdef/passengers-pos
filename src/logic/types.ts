@@ -94,6 +94,8 @@ export interface OrderItem {
   unit_cost: Qepik | null;
   /** How many of this line the bar already got */
   sent_qty: number;
+  /** How many of this line are a treat (free for the guest, "ikram") */
+  treat_qty: number;
 }
 
 export interface OrderWithItems extends Order {
