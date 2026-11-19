@@ -168,16 +168,28 @@ export interface SaleRow {
   payment_method: 'cash' | 'card' | null;
   total: Qepik;
   item_count: number;
+  /** Who opened the order (or got it at a hand-over) */
+  opened_by_name: string | null;
+  /** Who paid / closed it (after "Switch user" this is the person who was logged in) */
+  closed_by_name: string | null;
 }
+
+const SALE_ROW = `
+  SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
+    (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
+    uo.name AS opened_by_name, uc.name AS closed_by_name
+  FROM orders o JOIN tables t ON t.id = o.table_id
+  LEFT JOIN users uo ON uo.id = o.user_id
+  LEFT JOIN users uc ON uc.id = o.closed_by`;
 
 /** All orders of a day (open, paid, staff, void) — for the Sales page. */
 export function ordersOnDate(db: Db, date: string): SaleRow[] {
-  return all<SaleRow>(db, `
-    SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
-      (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count
-    FROM orders o JOIN tables t ON t.id = o.table_id
-    WHERE o.business_date = ?
-    ORDER BY o.day_no DESC`, date);
+  return all<SaleRow>(db, `${SALE_ROW} WHERE o.business_date = ? ORDER BY o.day_no DESC`, date);
+}
+
+/** All orders of a shift, newest first — shows who sold what when users switched. */
+export function ordersInShift(db: Db, shiftId: number): SaleRow[] {
+  return all<SaleRow>(db, `${SALE_ROW} WHERE o.shift_id = ? ORDER BY o.id DESC`, shiftId);
 }
 
 /** Number of tables with an open order right now. */

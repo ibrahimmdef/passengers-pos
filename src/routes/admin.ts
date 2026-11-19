@@ -147,7 +147,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   app.get<FlashQuery>('/admin/products/new', (req, reply) => {
-    send(reply, productFormScreen(catalog.listCategories(db), null, null, flashFrom(req.query)));
+    send(reply, productFormScreen(catalog.listCategories(db), catalog.nextSkus(db), null, null, flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/products/:id', (req, reply) => {
@@ -155,7 +155,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const lines = ing.getRecipe(db, product.id);
     const inRecipe = new Set(lines.map((l) => l.ingredient_id));
     const available = ing.listIngredients(db).filter((i) => i.active && !inRecipe.has(i.id));
-    send(reply, productFormScreen(catalog.listCategories(db), product, { lines, available, cost: productCost(db, product.id) }, flashFrom(req.query)));
+    send(reply, productFormScreen(catalog.listCategories(db), catalog.nextSkus(db), product, { lines, available, cost: productCost(db, product.id) }, flashFrom(req.query)));
   });
 
   /** Optional money field: empty → null, "2.50" → 250, nonsense → error */
@@ -327,7 +327,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.get<IdParams & FlashQuery>('/admin/shifts/:id', (req, reply) => {
     const z = shiftsLogic.shiftSummary(db, Number(req.params.id));
-    send(reply, shiftDetailScreen(z, expenses.shiftCashOuts(db, z.shift.id), settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
+    send(reply, shiftDetailScreen(z, expenses.shiftCashOuts(db, z.shift.id), reports.ordersInShift(db, z.shift.id), settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
   });
 
   /** Z for a closed shift, X for the open one. Back to where the button was. */

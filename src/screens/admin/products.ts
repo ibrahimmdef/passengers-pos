@@ -91,7 +91,7 @@ interface RecipeData {
 
 /** New product or edit form. On edit, the recipe is shown below the form. */
 export function productFormScreen(
-  categories: Category[], product: Product | null, recipe: RecipeData | null, flash: Flash | null,
+  categories: Category[], nextCodes: Record<number, string>, product: Product | null, recipe: RecipeData | null, flash: Flash | null,
 ): SafeHtml {
   const isNew = product === null;
   const price = product ? (product.price / 100).toFixed(2) : '';
@@ -112,7 +112,7 @@ export function productFormScreen(
       <div class="p-form__row">
         <div class="p-field">
           <label for="category_id">Category</label>
-          <select class="p-select" id="category_id" name="category_id">
+          <select class="p-select" id="category_id" name="category_id" data-codes="${JSON.stringify(nextCodes)}">
             ${categories.map((c) => html`<option value="${c.id}" ${c.id === product?.category_id ? 'selected' : ''}>${c.name}</option>`)}
           </select>
         </div>
@@ -123,8 +123,10 @@ export function productFormScreen(
       </div>
 
       <div class="p-field">
-        <label for="sku">Code (optional)</label>
-        <input class="p-input num" id="sku" name="sku" value="${product?.sku ?? ''}" placeholder="KF-09">
+        <label for="sku">Code</label>
+        <input class="p-input num" id="sku" name="sku" value="${product ? product.sku ?? '' : nextCodes[categories[0]?.id ?? 0] ?? ''}"
+          placeholder="${product ? nextCodes[product.category_id] ?? '' : ''}" ${isNew ? 'data-auto-code' : ''}>
+        <span class="p-field__hint">Fills in by itself from the category (Coffee → KF-09). You can change it; left empty, it is made when you save.</span>
       </div>
 
       <label class="p-check">

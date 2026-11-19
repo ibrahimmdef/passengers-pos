@@ -85,6 +85,15 @@
     sizeLabel();
   });
 
+  // New product: the code follows the chosen category (KF-09 → DS-06) until you type your own
+  document.addEventListener('change', (e) => {
+    const select = e.target.closest('select[data-codes]');
+    const code = document.querySelector('input[data-auto-code]');
+    if (!select || !code) return;
+    const codes = JSON.parse(select.dataset.codes);
+    if (!code.value || Object.values(codes).includes(code.value)) code.value = codes[select.value] ?? '';
+  });
+
   // ── ERP page swaps (hx-boost) ──
   // A click inside the ERP loads the next page in the background and swaps it in,
   // instead of a full reload. When it is the same page again (a form saved, a

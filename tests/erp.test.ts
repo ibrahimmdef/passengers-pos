@@ -9,7 +9,7 @@ import * as orders from '../src/logic/orders.ts';
 import * as catalog from '../src/logic/catalog.ts';
 import * as stock from '../src/logic/stock.ts';
 import * as tablesAdmin from '../src/logic/tables-admin.ts';
-import { salesSummary, topProducts, dailySales } from '../src/logic/reports.ts';
+import { salesSummary, topProducts, dailySales, ordersInShift } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { UserError } from '../src/logic/errors.ts';
 
@@ -112,4 +112,38 @@ test('sales summary counts paid orders only, never staff use', () => {
   const week = dailySales(db, today, 7);
   assert.equal(week.length, 7);
   assert.equal(week[6]!.revenue, 1380);
+});
+
+// ── Product codes and who sold it ──
+
+test('product code fills in from the category and counts up', () => {
+  const { db, cat } = setup();
+  catalog.saveProduct(db, null, { name: 'Espresso', categoryId: cat, price: 300, sku: 'KF-07', trackStock: false, active: true });
+  // the category already uses KF → the next one is KF-08
+  const id = catalog.saveProduct(db, null, { name: 'Mocha', categoryId: cat, price: 650, sku: '', trackStock: false, active: true });
+  assert.equal(catalog.getProduct(db, id).sku, 'KF-08');
+  assert.equal(catalog.nextSku(db, cat), 'KF-09');
+
+  // a new category gets two letters of its name that nobody else uses, starting at 01
+  const tea = run(db, "INSERT INTO categories (name) VALUES ('Çay')").id;
+  assert.equal(catalog.nextSku(db, tea), 'CA-01');
+  const kek = run(db, "INSERT INTO categories (name) VALUES ('Kekslər')").id;
+  assert.equal(catalog.nextSku(db, kek), 'KE-01');
+  const kfc = run(db, "INSERT INTO categories (name) VALUES ('Kofe soyuq')").id;
+  catalog.saveProduct(db, null, { name: 'X', categoryId: kek, price: 100, sku: '', trackStock: false, active: true });
+  assert.equal(catalog.nextSku(db, kfc).length, 5);
+  assert.notEqual(catalog.nextSku(db, kfc).slice(0, 2), 'KF'); // KF belongs to Coffee
+  assert.notEqual(catalog.nextSku(db, kfc).slice(0, 2), 'KE'); // KE belongs to Kekslər
+});
+
+test('shift orders show who opened and who closed each sale', () => {
+  const { db, latte, table } = setup();
+  const murad = run(db, "INSERT INTO users (name, role) VALUES ('Murad', 'cashier')").id;
+  const aysel = run(db, "INSERT INTO users (name, role) VALUES ('Aysel', 'cashier')").id;
+  orders.addItem(db, table, latte, murad);
+  orders.pay(db, table, { method: 'cash', received: null }, aysel); // switched user, Aysel took the money
+  const shiftId = one<{ shift_id: number }>(db, 'SELECT shift_id FROM orders')!.shift_id;
+  const [row] = ordersInShift(db, shiftId);
+  assert.equal(row!.opened_by_name, 'Murad');
+  assert.equal(row!.closed_by_name, 'Aysel');
 });

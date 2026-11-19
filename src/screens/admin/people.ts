@@ -11,6 +11,8 @@ import type { User } from '../../logic/auth.ts';
 import type { Shift, ShiftSummary } from '../../logic/shifts.ts';
 import { statCard } from './layout.ts';
 import { categoryLabel, type Expense } from '../../logic/expenses.ts';
+import type { SaleRow } from '../../logic/reports.ts';
+import { ordersTable } from './sales.ts';
 
 export function usersScreen(users: User[], flash: Flash | null): SafeHtml {
   return adminPage({
@@ -127,7 +129,7 @@ export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number 
 }
 
 /** One shift: the full Z report (or X report while it is still open), with print buttons. */
-export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], canPrint: boolean, flash: Flash | null): SafeHtml {
+export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: SaleRow[], canPrint: boolean, flash: Flash | null): SafeHtml {
   const s = z.shift;
   const closed = Boolean(s.closed_at);
   const diff = closed ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
@@ -177,6 +179,14 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], canPrint
       <ul class="p-list">
         ${cashOuts.map((e) => row(`${e.created_at.slice(11, 16)} · ${e.note || categoryLabel(e.category)} · ${e.created_by_name ?? '—'}`, azn(e.amount)))}
       </ul>
-    </section>` : ''}`,
+    </section>` : ''}
+
+    <section class="p-section">
+      <h2>Orders · <span class="num">${orders.length}</span></h2>
+      ${orders.length === 0
+        ? emptyState('No orders in this shift', 'Orders taken in this shift will show up here.')
+        : ordersTable(orders)}
+      <p class="t-footnote t-secondary" style="margin:0">“By” is who closed the order. After “Switch user” each sale shows the person who was logged in; “A → B” = A opened it, B closed it.</p>
+    </section>`,
   });
 }

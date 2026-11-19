@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: SALES  (address: /admin/sales?date=2026-11-18)
-//   All orders of the chosen day. The totals on top count paid orders only.
+//   All orders of the chosen day with who sold them. The totals on top count paid orders only.
+//   ordersTable() is also used on a shift's page (ERP → Shifts → a shift).
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
@@ -57,10 +58,24 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
     ${orders.length === 0
       ? emptyState('No orders on this day', 'Orders from the POS will show up here.')
       : html`
+    ${ordersTable(orders)}
+    <p class="t-footnote t-secondary">Only paid orders count as sales. Staff use and cancelled orders are listed for reference. “By” is who closed the order; “A → B” means A opened it and B closed it.</p>`}`,
+  });
+}
+
+/** "Aysel" — or "Murad → Aysel" when one person opened the order and another closed it */
+function byText(o: SaleRow): string {
+  const closer = o.closed_by_name ?? o.opened_by_name ?? '—';
+  return o.opened_by_name && o.closed_by_name && o.opened_by_name !== o.closed_by_name ? `${o.opened_by_name} → ${o.closed_by_name}` : closer;
+}
+
+/** Orders with time, table, who sold it, status, payment and total. */
+export function ordersTable(orders: SaleRow[]): SafeHtml {
+  return html`
     <div class="p-table-wrap">
       <table class="p-table">
         <thead><tr>
-          <th>Order</th><th>Table</th><th>Opened</th><th>Closed</th><th>Status</th><th>Payment</th>
+          <th>Order</th><th>Table</th><th>Opened</th><th>Closed</th><th>By</th><th>Status</th><th>Payment</th>
           <th class="r">Items</th><th class="r">Total</th>
         </tr></thead>
         <tbody>
@@ -70,6 +85,7 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
             <td>${o.table_name}</td>
             <td class="num">${timeOf(o.created_at)}</td>
             <td class="num">${timeOf(o.paid_at)}</td>
+            <td>${byText(o)}</td>
             <td><span class="p-badge ${STATUS[o.status].badge}">${STATUS[o.status].label}</span></td>
             <td class="t-secondary">${o.payment_method === 'cash' ? 'Cash' : o.payment_method === 'card' ? 'Card' : '—'}</td>
             <td class="r">${o.item_count}</td>
@@ -77,7 +93,5 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
           </tr>`)}
         </tbody>
       </table>
-    </div>
-    <p class="t-footnote t-secondary">Only paid orders count as sales. Staff use and cancelled orders are listed for reference.</p>`}`,
-  });
+    </div>`;
 }
