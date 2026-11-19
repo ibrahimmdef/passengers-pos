@@ -3,6 +3,7 @@
 //
 //   GET  /admin                     Dashboard
 //   GET  /admin/sales?date=...      the day's orders
+//   GET  /admin/sales?month=...     the month, day by day
 //   GET  /admin/products            products + categories
 //   GET  /admin/products/new        new product form
 //   GET  /admin/products/:id        edit a product
@@ -54,7 +55,7 @@ import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
 import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
-import { salesScreen } from '../screens/admin/sales.ts';
+import { salesScreen, salesMonthScreen } from '../screens/admin/sales.ts';
 import { productsScreen, productFormScreen } from '../screens/admin/products.ts';
 import { stockScreen, countedNewScreen, countedItemScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
@@ -125,8 +126,21 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   // ── Sales ──
-  app.get<{ Querystring: { date?: string } }>('/admin/sales', (req, reply) => {
+  app.get<{ Querystring: { date?: string; month?: string } }>('/admin/sales', (req, reply) => {
     const today = businessDate();
+    // Month view: ?month=2026-11 — one row per day
+    if (req.query.month !== undefined) {
+      const month = monthFrom(req.query.month);
+      const r = reports.monthReport(db, month);
+      send(reply, salesMonthScreen({
+        month, days: r.days, today,
+        previousMonth: reports.shiftMonth(month, -1),
+        nextMonth: reports.shiftMonth(month, 1),
+        isCurrentMonth: month === reports.currentMonth(),
+      }));
+      return;
+    }
+    // Day view: ?date=2026-11-18 — every order of the day
     const asked = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') ? req.query.date! : today;
     const date = asked > today ? today : asked;
     const shiftDay = (delta: number) => {
@@ -140,6 +154,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       nextDay: shiftDay(1),
       isToday: date === today,
       summary: reports.salesSummary(db, date),
+      day: reports.dailyResults(db, date, 1)[0]!,
       orders: reports.ordersOnDate(db, date),
     }));
   });

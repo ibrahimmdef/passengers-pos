@@ -172,6 +172,12 @@ export interface SaleRow {
   discount_percent: number;
   total: Qepik;
   item_count: number;
+  /** Menu value before the discount (treats left out) */
+  subtotal: Qepik;
+  /** What the goods cost us: sold portions + treats (frozen when closed; 0 while open) */
+  cost: Qepik;
+  /** Part of `cost` that was treats ("ikram") */
+  treat_cost: Qepik;
   /** Who opened the order (or got it at a hand-over) */
   opened_by_name: string | null;
   /** Who paid / closed it (after "Switch user" this is the person who was logged in) */
@@ -187,6 +193,9 @@ const SALE_ROW = `
   SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
     o.cash_amount, o.card_amount, o.discount, o.discount_percent,
     (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
+    o.subtotal,
+    (SELECT coalesce(sum(qty * coalesce(unit_cost, 0)), 0) FROM order_items WHERE order_id = o.id) AS cost,
+    (SELECT coalesce(sum(treat_qty * coalesce(unit_cost, 0)), 0) FROM order_items WHERE order_id = o.id) AS treat_cost,
     uo.name AS opened_by_name, uc.name AS closed_by_name,
     o.shift_id, su.name AS shift_opened_by,
     (SELECT count(*) FROM shifts s2
@@ -249,6 +258,14 @@ export function salesByType(db: Db, date: string): DayByType {
 
 export interface DayResult {
   date: string;
+  /** Paid orders */
+  orders: number;
+  /** Menu value of the paid orders before discounts */
+  subtotal: Qepik;
+  /** Discounts given (subtotal − revenue) */
+  discount: Qepik;
+  cash: Qepik;
+  card: Qepik;
   revenue: Qepik;
   /** Cost of goods sold (paid orders) */
   cost: Qepik;
@@ -266,8 +283,9 @@ export interface DayResult {
 
 /** Profit or loss per day for the last N days, newest first. */
 export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
-  const sales = new Map(all<{ date: string; revenue: number; cost: number; treats: number }>(db, `
-    SELECT o.business_date AS date, sum(o.total) AS revenue,
+  const sales = new Map(all<{ date: string; orders: number; subtotal: number; discount: number; cash: number; card: number; revenue: number; cost: number; treats: number }>(db, `
+    SELECT o.business_date AS date, count(*) AS orders, sum(o.subtotal) AS subtotal, sum(o.discount) AS discount,
+      sum(o.cash_amount) AS cash, sum(o.card_amount) AS card, sum(o.total) AS revenue,
       coalesce(sum((SELECT sum((qty - treat_qty) * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS cost,
       coalesce(sum((SELECT sum(treat_qty * coalesce(unit_cost, 0)) FROM order_items WHERE order_id = o.id)), 0) AS treats
     FROM orders o WHERE o.status = 'paid' AND o.business_date > date(?, ?) AND o.business_date <= ?
@@ -295,7 +313,10 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
     const w = waste.get(date) ?? 0;
     const staffCost = staff.get(date) ?? 0;
     const treatCost = s?.treats ?? 0;
-    out.push({ date, revenue, cost, grossProfit: revenue - cost, waste: w, staffCost, treatCost, result: revenue - cost - staffCost - treatCost });
+    out.push({
+      date, orders: s?.orders ?? 0, subtotal: s?.subtotal ?? 0, discount: s?.discount ?? 0, cash: s?.cash ?? 0, card: s?.card ?? 0,
+      revenue, cost, grossProfit: revenue - cost, waste: w, staffCost, treatCost, result: revenue - cost - staffCost - treatCost,
+    });
   }
   return out;
 }

@@ -1,13 +1,17 @@
 // ─────────────────────────────────────────────────────────────
-// ERP SCREEN: SALES  (address: /admin/sales?date=2026-11-18)
-//   All orders of the chosen day with their shift (Shift 1, 2 … of the day) and who sold them. The totals on top count paid orders only.
-//   ordersTable() is also used on a shift's page (ERP → Shifts → a shift).
+// ERP SCREEN: SALES
+//   Day   /admin/sales?date=2026-11-18  every order of the day: menu value, discount,
+//         what was paid, what the goods cost us and the profit of each order.
+//   Month /admin/sales?month=2026-11    one row per day with the same numbers.
+//   Sales and profit count paid orders only. Staff use is never a sale; its cost is shown
+//   as a loss. Treats ("ikram") are free for the guest; their cost is in the order's cost.
+//   ordersTable() is also used on a shift's page and a person's page.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
-import { profitNote } from './dashboard.ts';
+import { monthName, monthSwitcher } from './month.ts';
 import { azn, orderNo } from '../../logic/money.ts';
-import type { SalesSummary, SaleRow } from '../../logic/reports.ts';
+import type { SalesSummary, SaleRow, DayResult } from '../../logic/reports.ts';
 
 interface SalesData {
   date: string;
@@ -15,7 +19,40 @@ interface SalesData {
   nextDay: string;
   isToday: boolean;
   summary: SalesSummary;
+  day: DayResult;
   orders: SaleRow[];
+}
+
+interface SalesMonthData {
+  month: string;
+  previousMonth: string;
+  nextMonth: string;
+  isCurrentMonth: boolean;
+  today: string;
+  /** Every day of the month so far, newest first */
+  days: DayResult[];
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "12%" of sales, or "—" */
+const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
+/** Money, or a grey dash for 0 */
+const money = (q: number) => (q ? azn(q) : html`<span class="t-secondary">—</span>`);
+/** "−1.20 ₼" in red, or a grey dash for 0 */
+const minus = (q: number) => (q ? html`<span class="p-delta--minus">−${azn(q)}</span>` : html`<span class="t-secondary">—</span>`);
+/** Profit: green, or red "Loss" below 0 */
+const profit = (q: number) => (q < 0
+  ? html`<span class="p-badge p-badge--danger">Loss ${azn(-q)}</span>`
+  : html`<span class="p-badge p-badge--ready">${azn(q)}</span>`);
+
+/** Day / Month switch at the top of the Sales page */
+function viewSwitch(active: 'day' | 'month', date: string): SafeHtml {
+  return html`
+    <div class="p-seg" role="tablist" aria-label="Show">
+      <a role="tab" class="p-seg__link" aria-selected="${active === 'day'}" href="/admin/sales?date=${date}">Day</a>
+      <a role="tab" class="p-seg__link" aria-selected="${active === 'month'}" href="/admin/sales?month=${date.slice(0, 7)}">Month</a>
+    </div>`;
 }
 
 const STATUS: Record<SaleRow['status'], { label: string; badge: string }> = {
@@ -34,12 +71,13 @@ function prettyDate(date: string): string {
 
 const timeOf = (dateTime: string | null) => (dateTime ? dateTime.slice(11, 16) : '—');
 
-export function salesScreen({ date, previousDay, nextDay, isToday, summary, orders }: SalesData): SafeHtml {
+export function salesScreen({ date, previousDay, nextDay, isToday, summary, day, orders }: SalesData): SafeHtml {
   return adminPage({
     title: 'Sales',
     section: 'sales',
     subtitle: prettyDate(date),
     actions: html`
+    ${viewSwitch('day', date)}
     <nav class="p-month" aria-label="Day">
       <a class="p-btn p-btn--tinted" href="/admin/sales?date=${previousDay}" aria-label="Previous day">‹</a>
       <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/sales">Today</a>
@@ -48,18 +86,82 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
         : html`<a class="p-btn p-btn--tinted" href="/admin/sales?date=${nextDay}" aria-label="Next day">›</a>`}
     </nav>`,
     body: html`
-    <div class="p-stats">
-      ${statCard('Sales', azn(summary.revenue), `${summary.orders} paid ${summary.orders === 1 ? 'order' : 'orders'} · avg ${azn(summary.average)}`)}
-      ${statCard('Gross profit', azn(summary.profit), profitNote(summary))}
-      ${statCard('Cash', azn(summary.cash))}
-      ${statCard('Card', azn(summary.card))}
-    </div>
+    ${moneyCards(day, summary.itemsWithoutCost)}
 
     ${orders.length === 0
       ? emptyState('No orders on this day', 'Orders from the POS will show up here.')
       : html`
     ${ordersTable(orders)}
-    <p class="t-footnote t-secondary">Only paid orders count as sales. Staff use and cancelled orders are listed for reference. “Shift 1, 2 …” is the shift of that day (tap it to see who opened it). “By” is who closed the order; “A → B” means A opened it and B closed it.</p>`}`,
+    <p class="t-footnote t-secondary">Only paid orders count as sales. “Before discount” is the menu price, “Paid” is what the guest paid. “Cost” is what the goods cost us (treats included); “Profit” = Paid − Cost. Staff use is not a sale, so its cost shows as a loss. Cancelled orders are for reference only. “A → B” means A opened the order and B closed it.</p>`}`,
+  });
+}
+
+/** Cards on top: sales, discounts, cost, profit, cash / card — for a day or a whole month */
+function moneyCards(t: Omit<DayResult, 'date'>, itemsWithoutCost = 0): SafeHtml {
+  const allCost = t.cost + t.staffCost + t.treatCost;
+  return html`
+    <div class="p-stats">
+      ${statCard('Sales', azn(t.revenue), `${t.orders} paid ${t.orders === 1 ? 'order' : 'orders'} · avg ${azn(t.orders ? Math.round(t.revenue / t.orders) : 0)}`)}
+      ${statCard('Discounts', t.discount ? `−${azn(t.discount)}` : azn(0), t.discount ? `${pct(t.discount, t.subtotal)} of ${azn(t.subtotal)} menu price` : 'No discounts')}
+      ${statCard('Cost of goods', azn(allCost), `${pct(t.cost, t.revenue)} of sales${t.staffCost ? ` · staff ${azn(t.staffCost)}` : ''}${t.treatCost ? ` · treats ${azn(t.treatCost)}` : ''}${itemsWithoutCost ? ` · ${itemsWithoutCost} without cost` : ''}`)}
+      <div class="p-stat">
+        <span class="t-footnote t-secondary">Profit</span>
+        <span class="p-stat__value num">${t.result < 0 ? html`<span class="p-delta--minus">−${azn(-t.result)}</span>` : azn(t.result)}</span>
+        <span class="t-footnote t-secondary num">${pct(t.result, t.revenue)} of sales · before expenses</span>
+      </div>
+      ${statCard('Cash · Card', `${azn(t.cash)} · ${azn(t.card)}`, 'Paid in cash · by card')}
+    </div>`;
+}
+
+/** Month view: one row per day — orders, menu price, discount, paid, cost, staff, treats, profit. */
+export function salesMonthScreen({ month, previousMonth, nextMonth, isCurrentMonth, today, days }: SalesMonthData): SafeHtml {
+  const total = days.reduce((t, d) => ({
+    orders: t.orders + d.orders, subtotal: t.subtotal + d.subtotal, discount: t.discount + d.discount, cash: t.cash + d.cash, card: t.card + d.card,
+    revenue: t.revenue + d.revenue, cost: t.cost + d.cost, grossProfit: t.grossProfit + d.grossProfit, waste: t.waste + d.waste,
+    staffCost: t.staffCost + d.staffCost, treatCost: t.treatCost + d.treatCost, result: t.result + d.result,
+  }), { orders: 0, subtotal: 0, discount: 0, cash: 0, card: 0, revenue: 0, cost: 0, grossProfit: 0, waste: 0, staffCost: 0, treatCost: 0, result: 0 });
+  const active = (d: Omit<DayResult, 'date'>) => d.revenue !== 0 || d.staffCost !== 0 || d.treatCost !== 0;
+  const row = (label: SafeHtml, d: Omit<DayResult, 'date'>, cls = '') => html`
+        <tr class="${cls}">
+          <td class="t-headline p-nowrap">${label}</td>
+          <td class="r">${d.orders || html`<span class="t-secondary">—</span>`}</td>
+          <td class="r t-secondary">${money(d.subtotal)}</td>
+          <td class="r">${minus(d.discount)}</td>
+          <td class="r t-headline">${money(d.revenue)}</td>
+          <td class="r t-secondary">${money(d.cash)}</td>
+          <td class="r t-secondary">${money(d.card)}</td>
+          <td class="r">${money(d.cost)}</td>
+          <td class="r t-secondary">${pct(d.grossProfit, d.revenue)}</td>
+          <td class="r">${minus(d.staffCost)}</td>
+          <td class="r">${minus(d.treatCost)}</td>
+          <td class="r">${active(d) ? profit(d.result) : html`<span class="t-secondary">—</span>`}</td>
+        </tr>`;
+
+  return adminPage({
+    title: 'Sales',
+    section: 'sales',
+    subtitle: `${monthName(month)}${isCurrentMonth ? ' · so far' : ''} · tap a day to see its orders`,
+    actions: html`${viewSwitch('month', isCurrentMonth ? today : `${month}-01`)}${monthSwitcher('/admin/sales', { month, previousMonth, nextMonth, isCurrentMonth })}`,
+    body: html`
+    ${moneyCards(total)}
+
+    ${days.length === 0
+      ? emptyState('Nothing in this month yet', 'Days appear here once the month has started.')
+      : html`
+    <div class="p-table-wrap">
+      <table class="p-table p-table--compact">
+        <thead><tr>
+          <th>Day</th><th class="r">Orders</th><th class="r">Before discount</th><th class="r">Discount</th><th class="r">Paid</th>
+          <th class="r">Cash</th><th class="r">Card</th><th class="r">Cost of goods</th><th class="r">Margin</th>
+          <th class="r">Staff use</th><th class="r">Treats</th><th class="r">Profit</th>
+        </tr></thead>
+        <tbody>
+          ${days.map((d) => row(html`<a class="p-link" href="/admin/sales?date=${d.date}">${d.date === today ? 'Today' : WEEKDAYS[new Date(`${d.date}T12:00:00Z`).getUTCDay()]} <span class="t-footnote t-secondary num">${d.date.slice(8, 10)}.${d.date.slice(5, 7)}</span></a>`, d, active(d) ? '' : 'is-muted'))}
+          ${row(html`${monthName(month)}`, total, 'p-table__total')}
+        </tbody>
+      </table>
+    </div>
+    <p class="t-footnote t-secondary">Paid = before discount − discount (paid orders only). Margin = (Paid − Cost of goods) ÷ Paid. Profit = Paid − Cost of goods − Staff use − Treats, before expenses. Expenses, waste and stock counts are in the <a class="p-link" href="/admin/month">Monthly report</a>.</p>`}`,
   });
 }
 
@@ -76,31 +178,65 @@ function byText(o: SaleRow): string {
   return o.opened_by_name && o.closed_by_name && o.opened_by_name !== o.closed_by_name ? `${o.opened_by_name} → ${o.closed_by_name}` : closer;
 }
 
-/** Orders with time, table, who sold it, status, payment and total. */
+/** Money of one order: [before discount, discount, paid, cost, profit]. Profit: paid − cost; staff use = −cost; open / cancelled = none. */
+function orderMoney(o: SaleRow): { paid: number; cost: number; profit: number | null } {
+  if (o.status === 'paid') return { paid: o.total, cost: o.cost, profit: o.total - o.cost };
+  if (o.status === 'staff') return { paid: 0, cost: o.cost, profit: -o.cost };
+  return { paid: 0, cost: 0, profit: null };
+}
+
+/** Orders with time, table, who sold it, status, payment and the money of each order, with a total row. */
 export function ordersTable(orders: SaleRow[]): SafeHtml {
+  const counted = orders.filter((o) => o.status === 'paid' || o.status === 'staff');
+  const total = counted.reduce((t, o) => {
+    const m = orderMoney(o);
+    const paid = o.status === 'paid';
+    return {
+      subtotal: t.subtotal + (paid ? o.subtotal : 0), discount: t.discount + (paid ? o.discount : 0),
+      paid: t.paid + m.paid, cost: t.cost + m.cost, profit: t.profit + (m.profit ?? 0),
+    };
+  }, { subtotal: 0, discount: 0, paid: 0, cost: 0, profit: 0 });
+
   return html`
     <div class="p-table-wrap">
-      <table class="p-table">
+      <table class="p-table p-table--compact">
         <thead><tr>
-          <th>Order</th><th>Table</th><th>Opened</th><th>Closed</th><th>Shift</th><th>By</th><th>Status</th><th>Payment</th>
-          <th class="r">Items</th><th class="r">Total</th>
+          <th>Order</th><th>Table</th><th>Time</th><th>Shift</th><th>By</th><th>Status</th><th>Payment</th>
+          <th class="r">Items</th><th class="r">Before discount</th><th class="r">Discount</th><th class="r">Paid</th>
+          <th class="r">Cost</th><th class="r">Profit</th>
         </tr></thead>
         <tbody>
-          ${orders.map((o) => html`
+          ${orders.map((o) => {
+            const m = orderMoney(o);
+            const paid = o.status === 'paid';
+            return html`
           <tr class="${o.status === 'void' ? 'is-muted' : ''}">
             <td class="t-headline num">${orderNo(o.day_no)}</td>
             <td>${o.table_name}</td>
-            <td class="num">${timeOf(o.created_at)}</td>
-            <td class="num">${timeOf(o.paid_at)}</td>
+            <td class="num p-nowrap">${timeOf(o.created_at)}${o.paid_at ? `–${timeOf(o.paid_at)}` : ''}</td>
             <td class="p-nowrap">${o.shift_id
               ? html`<a class="p-link" href="/admin/shifts/${o.shift_id}" title="Opened by ${o.shift_opened_by ?? '—'}">Shift ${o.shift_no}</a>`
               : html`<span class="t-secondary">—</span>`}</td>
             <td>${byText(o)}</td>
             <td><span class="p-badge ${STATUS[o.status].badge}">${STATUS[o.status].label}</span></td>
-            <td class="t-secondary">${paymentText(o)}${o.discount ? html` <span class="p-badge p-badge--accent">−${o.discount_percent ? `${o.discount_percent}%` : azn(o.discount)}</span>` : ''}</td>
+            <td class="t-secondary p-nowrap">${paymentText(o)}</td>
             <td class="r">${o.item_count}</td>
-            <td class="r">${o.status === 'paid' ? azn(o.total) : html`<span class="t-secondary">${azn(o.total)}</span>`}</td>
-          </tr>`)}
+            <td class="r t-secondary">${paid || o.status === 'open' ? money(o.subtotal) : html`<span class="t-secondary">—</span>`}</td>
+            <td class="r p-nowrap">${o.discount ? html`${minus(o.discount)}${o.discount_percent ? html` <span class="t-footnote t-secondary">${o.discount_percent}%</span>` : ''}` : html`<span class="t-secondary">—</span>`}</td>
+            <td class="r t-headline">${paid ? azn(o.total) : o.status === 'open' ? html`<span class="t-secondary">${azn(o.total)}</span>` : html`<span class="t-secondary">—</span>`}</td>
+            <td class="r p-nowrap">${m.cost ? azn(m.cost) : html`<span class="t-secondary">—</span>`}${o.treat_cost ? html` <span class="t-footnote t-secondary">treat ${azn(o.treat_cost)}</span>` : ''}</td>
+            <td class="r">${m.profit === null ? html`<span class="t-secondary">—</span>` : profit(m.profit)}</td>
+          </tr>`;
+          })}
+          ${counted.length ? html`
+          <tr class="p-table__total">
+            <td class="t-headline" colspan="8">Total · ${counted.filter((o) => o.status === 'paid').length} paid</td>
+            <td class="r">${money(total.subtotal)}</td>
+            <td class="r">${minus(total.discount)}</td>
+            <td class="r t-headline">${azn(total.paid)}</td>
+            <td class="r">${azn(total.cost)}</td>
+            <td class="r">${profit(total.profit)}</td>
+          </tr>` : ''}
         </tbody>
       </table>
     </div>`;
