@@ -11,7 +11,7 @@ import * as expenses from '../src/logic/expenses.ts';
 import * as suppliers from '../src/logic/suppliers.ts';
 import * as payroll from '../src/logic/payroll.ts';
 import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
-import { dailyResults, currentMonth, monthReport } from '../src/logic/reports.ts';
+import { dailyResults, currentMonth, monthReport, shiftMonth } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { shiftReportTicket } from '../src/logic/tickets.ts';
 
@@ -205,6 +205,28 @@ test('monthly bills: only a plan until paid, then an expense under the bill name
   const util = payroll.savePerson(db, null, 'Utilities', 30000, 'bill');
   payroll.paySalary(db, util, 25794, 'bank', today, '', user);
   assert.equal(expenses.monthMoney(db, currentMonth()).stillToPay, 80000);
+});
+
+test('a raise counts from this month; a late payment can be dated into last month', () => {
+  const { db, user } = setup();
+  const month = currentMonth();
+  const last = shiftMonth(month, -1);
+  const aysel = payroll.savePerson(db, null, 'Aysel', 70000);
+  run(db, "UPDATE payroll_amounts SET from_month = '2000-01' WHERE payroll_id = ?", aysel); // on the list for a long time
+  payroll.savePerson(db, aysel, 'Aysel', 75000); // raise
+  assert.equal(payroll.payrollForMonth(db, month)[0]!.monthly, 75000);
+  assert.equal(payroll.payrollForMonth(db, last)[0]!.monthly, 70000, 'last month keeps the old salary');
+
+  // last month's salary paid late, dated on its last day → it counts in last month
+  const lastDay = new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  payroll.paySalary(db, aysel, 70000, 'cash', lastDay, '', user);
+  assert.equal(payroll.payrollForMonth(db, last)[0]!.left, 0);
+  assert.equal(expenses.monthMoney(db, last).moneyOut, 70000);
+  assert.equal(expenses.monthMoney(db, month).stillToPay, 75000);
+
+  // a payment added this month is not on the list in earlier months
+  payroll.savePerson(db, null, 'Internet', 4000, 'bill');
+  assert.equal(payroll.payrollForMonth(db, last).length, 1);
 });
 
 test('own expense types can be added, used on the POS and in the ERP, and hidden', () => {

@@ -40,6 +40,34 @@ const less = (q: number) => (q > 0 ? `−${azn(q)}` : q < 0 ? `+${azn(-q)}` : '�
 const signed = (q: number) => html`<span class="${q < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${q < 0 ? '−' : ''}${azn(Math.abs(q))}</span>`;
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
 
+/**
+ * Why "Left this month" and "Net profit" are not the same number:
+ * profit counts goods when they are USED (cost of goods + losses),
+ * money out counts them when the supplier is PAID.
+ *   Left = Net profit + goods used − paid to suppliers
+ */
+function leftVsProfit(r: MonthReport, money: MonthMoney): SafeHtml {
+  const used = r.totals.cost + r.losses.total;
+  const paidSuppliers = money.byCategory.find((c) => c.category === 'suppliers')?.total ?? 0;
+  const diff = paidSuppliers - used;
+  return html`
+        <details class="p-job">
+          <summary><span class="t-headline">Why is “Left” not the same as Net profit?</span><span class="num t-secondary">${diff === 0 ? 'same' : `${diff > 0 ? '−' : '+'}${azn(Math.abs(diff))}`}</span></summary>
+          <table class="p-table p-table--compact p-pl" style="margin-top:var(--s2)">
+            <tbody>
+              <tr><td>Net profit</td><td class="r">${signed(r.netProfit)}</td></tr>
+              <tr><td class="t-secondary">+ goods used (cost of goods sold + losses) — profit took them off when used</td><td class="r t-secondary">+${azn(used)}</td></tr>
+              <tr><td class="t-secondary">− paid to suppliers this month — money out takes it off when paid</td><td class="r t-secondary">${less(paidSuppliers)}</td></tr>
+              <tr class="p-pl__sum"><td>= Left this month</td><td class="r">${signed(r.netProfit + used - paidSuppliers)}</td></tr>
+            </tbody>
+          </table>
+          <p class="t-footnote t-secondary" style="margin:var(--s2) 0 0">${diff > 0
+            ? `You paid suppliers ${azn(diff)} more than the goods used this month: those goods are still in stock (or an old debt was paid).`
+            : diff < 0 ? `Goods worth ${azn(-diff)} were used but not paid this month: they came from earlier stock or are still owed to suppliers.`
+            : 'Paid to suppliers exactly what was used.'}</p>
+        </details>`;
+}
+
 export function monthReportScreen(d: MonthReportData): SafeHtml {
   const { report: r, money } = d;
   const t = r.totals;
@@ -65,6 +93,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
           ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
         </div>` : ''}
         <p class="t-footnote t-secondary" style="margin:0">Cash view: money in = paid sales, money out = every expense, supplier payments too. “Left” is not profit — part of it may be goods still in stock or debt to suppliers.</p>
+        ${leftVsProfit(r, money)}
       </section>
 
 

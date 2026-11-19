@@ -238,12 +238,17 @@ export function monthMoney(db: Db, month: string): MonthMoney {
 /** For grouping spending: a bill payment is shown under the bill's name (Rent, Utilities …) */
 export const SPENT_KEY = "CASE WHEN e.category = 'bills' THEN coalesce(pr.name, 'bills') ELSE e.category END";
 
+/** SQL: a monthly payment's amount in the month given as the first parameter (0 = not on the list yet) */
+export const AMOUNT_IN_MONTH = `coalesce((SELECT a.monthly FROM payroll_amounts a
+  WHERE a.payroll_id = p.id AND a.from_month <= ? ORDER BY a.from_month DESC LIMIT 1), 0)`;
+/** SQL: what was paid of it in the month given as the parameter */
+export const PAID_IN_MONTH = `coalesce((SELECT sum(amount) FROM expenses e WHERE e.payroll_id = p.id AND substr(e.date, 1, 7) = ?), 0)`;
+
 /** What is left to pay of the monthly payments in `month` (a bill with any payment that month is settled) */
 export function stillToPay(db: Db, month: string): Qepik {
   return one<{ left: number }>(db, `
-    SELECT coalesce(sum(CASE WHEN p.kind = 'bill' AND paid > 0 THEN 0 ELSE max(p.monthly - paid, 0) END), 0) AS left
-    FROM (SELECT p.*, coalesce((SELECT sum(amount) FROM expenses e WHERE e.payroll_id = p.id AND substr(e.date, 1, 7) = ?), 0) AS paid
-      FROM payroll p WHERE p.active = 1) p`, month)!.left;
+    SELECT coalesce(sum(CASE WHEN p.kind = 'bill' AND paid > 0 THEN 0 ELSE max(amount - paid, 0) END), 0) AS left
+    FROM (SELECT p.kind, ${AMOUNT_IN_MONTH} AS amount, ${PAID_IN_MONTH} AS paid FROM payroll p WHERE p.active = 1) p`, month, month)!.left;
 }
 
 /** What we still owe all suppliers together (only positive balances count). */

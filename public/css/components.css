@@ -336,3 +336,4 @@
 .p-low__ok{background:rgba(255,255,255,.2);color:inherit}
 .p-low--inline{position:static;transform:none;width:100%;animation:none;box-shadow:none}
 @keyframes p-up-low{from{opacity:0;transform:translate(-50%,24px)}}
+.p-notice{padding:var(--s4);border-radius:var(--r-card);box-shadow:inset 0 0 0 1.5px var(--warning);background:color-mix(in srgb, var(--warning) 8%, transparent)}

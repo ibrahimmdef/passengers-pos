@@ -2,12 +2,13 @@
 // ERP SCREEN: EXPENSES  (address: /admin/expenses?month=2026-11)
 //
 //   • Top: spent this month, still to pay, monthly payments paid, owed to suppliers.
-//   • "To pay this month": salaries and fixed bills (rent, utilities …) not paid yet,
-//     shown in red with a "Pay" button. They are only a plan: nothing is money out
-//     until "Pay" writes the expense down.
+//   • Early in a month: a reminder of last month's salaries / bills not paid yet.
+//   • "Monthly payments": ONE table of salaries and fixed bills (rent, utilities …):
+//     amount, paid, left (red) · Pay (amount, date, cash / bank) · Edit · + Add.
+//     They are only a plan: nothing is money out until "Pay" writes the expense down,
+//     in the month of the date you pick (so a late payment can go into last month).
 //   • "New expense": Market · Repairs · Extra · Other + your own types (add / remove below the form).
 //   • The month's list: POS cash outs, salary, bill and supplier payments too.
-//   • Bottom: "Monthly payments" — the full list of salaries and bills (add, change, remove).
 // Expenses count on the day they were paid (monthly report → net profit).
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -22,6 +23,8 @@ interface ExpensesData {
   list: Expense[];
   /** Monthly payments: salaries and bills */
   payroll: PayrollPerson[];
+  /** Last month's salaries / bills not paid yet (only on the current month) */
+  lastMonthUnpaid: PayrollPerson[];
   /** What can be chosen for a new expense */
   choices: { id: string; label: string }[];
   /** Your own expense types */
@@ -39,7 +42,10 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
   const { money, list, payroll } = d;
   const planned = payroll.filter((p) => p.active).reduce((sum, p) => sum + p.monthly, 0);
   const paid = payroll.reduce((sum, p) => sum + p.paid, 0);
-  const toPay = payroll.filter((p) => p.active && p.left > 0);
+  const month = money.month;
+  // a payment from this page goes in on this date: today, or the last day of an earlier month
+  const payDate = d.isCurrentMonth ? d.today : lastDay(month);
+  const lastMonth = shiftMonthText(month, -1);
 
   return adminPage({
     title: 'Expenses',
@@ -55,7 +61,7 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
         <span class="p-stat__value num ${money.stillToPay ? 'p-delta--minus' : 'p-delta--plus'}">${money.stillToPay ? `−${azn(money.stillToPay)}` : 'All paid'}</span>
         <span class="t-footnote t-secondary">Salaries and bills · not money out yet</span>
       </div>
-      ${statCard('Monthly payments paid', azn(paid), planned ? `of ${azn(planned)} this month` : 'Add them at the bottom')}
+      ${statCard('Monthly payments paid', azn(paid), planned ? `of ${azn(planned)} this month` : 'Add them below')}
       <div class="p-stat">
         <span class="t-footnote t-secondary">Owed to suppliers</span>
         <span class="p-stat__value num ${money.owedToSuppliers ? 'p-delta--minus' : ''}">${azn(money.owedToSuppliers)}</span>
@@ -63,13 +69,20 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
       </div>
     </div>
 
+    ${d.lastMonthUnpaid.length ? html`
+    <section class="p-section p-notice">
+      <h2>${monthName(lastMonth)} not paid yet · <span class="num p-delta--minus">−${azn(d.lastMonthUnpaid.reduce((t, p) => t + p.left, 0))}</span></h2>
+      ${paymentsTable(d.lastMonthUnpaid, lastDay(lastMonth), d.today, month, false)}
+      <p class="t-footnote t-secondary" style="margin:0">Paying here puts the date on the last day of ${monthName(lastMonth)}, so it counts in that month.</p>
+    </section>` : ''}
+
     <section class="p-section">
-      <h2>To pay this month${money.stillToPay ? html` · <span class="num p-delta--minus">−${azn(money.stillToPay)}</span>` : ''}</h2>
+      <h2>Monthly payments · ${monthName(month)}${money.stillToPay ? html` · <span class="num p-delta--minus">−${azn(money.stillToPay)} left</span>` : ''}</h2>
       ${payroll.length === 0
-        ? emptyState('No monthly payments yet', 'Add rent, utilities and salaries under “Monthly payments” at the bottom.')
-        : toPay.length === 0
-          ? emptyState('Everything is paid this month', 'Salaries and bills of this month are all paid.')
-          : toPayTable(toPay, d.isCurrentMonth)}
+        ? emptyState('No monthly payments yet', 'Add what you pay every month: rent, utilities, internet, salaries.')
+        : paymentsTable(payroll, payDate, d.today, month, d.isCurrentMonth)}
+      ${addPaymentForm()}
+      <p class="t-footnote t-secondary" style="margin:0">Only a plan: nothing is money out until you press “Pay”. The payment counts in the month of its date. “Edit” changes the amount from this month on — earlier months keep the old amount.</p>
     </section>
 
     <section class="p-section">
@@ -83,42 +96,75 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
       ${list.length === 0
         ? emptyState('No expenses this month', 'Expenses, salary and bill payments and POS cash outs will be listed here.')
         : expenseTable(list)}
-    </section>
-
-    <section class="p-section">
-      <h2>Monthly payments · <span class="num">${azn(planned)}</span> a month</h2>
-      ${monthlyList(payroll)}
     </section>`,
   });
 }
 
-/** Salaries and bills not paid yet this month: amount left in red + Pay */
-function toPayTable(rows: PayrollPerson[], canPay: boolean): SafeHtml {
+/** "2026-10" → "2026-10-31" */
+function lastDay(month: string): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+}
+
+/** ("2026-01", -1) → "2025-12" */
+function shiftMonthText(month: string, delta: number): string {
+  const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + delta, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** Salaries and bills: amount, paid, left · Pay (amount, date, cash / bank) · Edit (only for this month) */
+function paymentsTable(rows: PayrollPerson[], payDate: string, today: string, month: string, canEdit: boolean): SafeHtml {
   return html`
   <div class="p-table-wrap">
     <table class="p-table p-table--compact">
-      <thead><tr><th>What</th><th>Type</th><th class="r">Per month</th><th class="r">Paid</th><th class="r">Left</th><th>${canPay ? 'Pay now' : ''}</th></tr></thead>
+      <thead><tr><th>What</th><th>Type</th><th class="r">Per month</th><th class="r">Paid</th><th class="r">Left</th><th>Pay</th>${canEdit ? html`<th></th>` : ''}</tr></thead>
       <tbody>
         ${rows.map((p) => html`
-        <tr>
+        <tr class="${p.active ? '' : 'is-muted'}">
           <td class="t-headline">${p.name}</td>
           <td><span class="p-badge">${kindText(p)}</span></td>
           <td class="r num">${azn(p.monthly)}</td>
           <td class="r num t-secondary">${p.paid ? azn(p.paid) : '—'}</td>
-          <td class="r num p-delta--minus">−${azn(p.left)}</td>
+          <td class="r num ${p.left ? 'p-delta--minus' : 'p-delta--plus'}">${p.left ? `−${azn(p.left)}` : p.paid ? '✓ Paid' : '—'}</td>
           <td>
-            ${canPay ? html`
+            ${p.active ? html`
             <form class="p-inline" method="post" action="/admin/salaries/${p.id}/pay">
-              <input class="p-input p-input--sm num p-qty" name="amount" value="${money2(p.left)}" inputmode="decimal" aria-label="Amount for ${p.name}" required>
+              <input type="hidden" name="back" value="${month}">
+              <input class="p-input p-input--sm num p-qty" name="amount" value="${p.left ? money2(p.left) : ''}" inputmode="decimal" placeholder="0.00" aria-label="Amount for ${p.name}" required>
+              <input class="p-input p-input--sm num" type="date" name="date" value="${payDate}" max="${today}" aria-label="Date paid" required style="width:auto">
               <select class="p-select p-input--sm" name="paid_from" aria-label="Paid from"><option value="cash">Cash</option><option value="bank">Bank</option></select>
               <button class="p-btn p-btn--filled p-btn--sm">Pay</button>
-            </form>` : ''}
+            </form>` : html`<span class="t-footnote t-secondary">Removed from the list</span>`}
           </td>
+          ${canEdit ? html`
+          <td>
+            ${p.active ? html`
+            <details>
+              <summary class="p-btn p-btn--tinted p-btn--sm">Edit</summary>
+              <form class="p-inline" method="post" action="/admin/salaries/${p.id}" style="margin-top:var(--s2)">
+                <input class="p-input p-input--sm" name="name" value="${p.name}" aria-label="Name" required>
+                <input class="p-input p-input--sm num p-qty" name="monthly" value="${money2(p.monthly)}" inputmode="decimal" aria-label="Amount per month">
+                <button class="p-btn p-btn--filled p-btn--sm">Save</button>
+              </form>
+              <form method="post" action="/admin/salaries/${p.id}/remove" data-ask="Take ${p.name} off the monthly payments? Payments already made stay.">
+                <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove from list</button>
+              </form>
+            </details>` : ''}
+          </td>` : ''}
         </tr>`)}
       </tbody>
     </table>
-  </div>
-  <p class="t-footnote t-secondary" style="margin:0">Not money out yet. “Pay” writes it down as an expense today; only then it counts in Money out and the monthly report.</p>`;
+  </div>`;
+}
+
+/** + Add: Bill or Salary, name, amount per month */
+function addPaymentForm(): SafeHtml {
+  return html`
+  <form class="p-inline" method="post" action="/admin/salaries" style="flex-wrap:wrap">
+    <select class="p-select" name="kind" aria-label="Type" style="max-width:140px"><option value="bill">Bill</option><option value="salary">Salary</option></select>
+    <input class="p-input" name="name" placeholder="e.g. Rent · Utilities · Aysel" aria-label="Name" required style="max-width:260px">
+    <input class="p-input num" name="monthly" inputmode="decimal" placeholder="Per month, ₼" aria-label="Amount per month" required style="max-width:180px">
+    <button class="p-btn p-btn--tinted">+ Add</button>
+  </form>`;
 }
 
 /** Money in / money out / left / owed — used on the dashboard and the monthly report. */

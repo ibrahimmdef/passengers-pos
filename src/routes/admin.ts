@@ -100,7 +100,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       return reply.redirect(`${backTo}${backTo.includes('?') ? '&' : '?'}saved=${encodeURIComponent(message)}`, 303);
     } catch (err) {
       if (!(err instanceof UserError)) throw err;
-      return reply.redirect(`${errorBackTo}?error=${encodeURIComponent(err.message)}`, 303);
+      return reply.redirect(`${errorBackTo}${errorBackTo.includes('?') ? '&' : '?'}error=${encodeURIComponent(err.message)}`, 303);
     }
   }
 
@@ -414,6 +414,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       money: expenses.monthMoney(db, month),
       list: expenses.expensesInMonth(db, month),
       payroll: payroll.payrollForMonth(db, month),
+      lastMonthUnpaid: month === reports.currentMonth()
+        ? payroll.payrollForMonth(db, reports.shiftMonth(month, -1)).filter((p) => p.left > 0)
+        : [],
       choices: expenses.expenseChoices(db),
       types: expenses.listExpenseTypes(db),
       today: businessDate(),
@@ -434,6 +437,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       return `Expense ${azn(amount ?? 0)} added`;
     });
   });
+
+  /** After paying from an earlier month's page, go back to that month */
+  const backToMonth = (month: string | undefined) => (/^\d{4}-\d{2}$/.test(month ?? '') ? `/admin/expenses?month=${month}` : '/admin/expenses');
 
   // ── Your own expense types ──
   app.post<{ Body: Form }>('/admin/expense-types', (req, reply) => {
@@ -473,10 +479,11 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   app.post<IdParams & { Body: Form }>('/admin/salaries/:id/pay', (req, reply) => {
-    handleForm(reply, '/admin/expenses', () => {
+    handleForm(reply, backToMonth(req.body.back), () => {
       const amount = parseAzn(req.body.amount);
-      payroll.paySalary(db, Number(req.params.id), amount, req.body.paid_from ?? '', businessDate(), '', req.user?.id ?? null);
-      return `${azn(amount ?? 0)} paid`;
+      const date = req.body.date || businessDate();
+      payroll.paySalary(db, Number(req.params.id), amount, req.body.paid_from ?? '', date, '', req.user?.id ?? null);
+      return `${azn(amount ?? 0)} paid on ${date.slice(8, 10)}.${date.slice(5, 7)}`;
     });
   });
 
