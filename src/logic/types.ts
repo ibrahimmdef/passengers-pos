@@ -75,6 +75,11 @@ export interface Order {
   payment_method: PaymentMethod | null;
   cash_received: Qepik | null;
   change_given: Qepik | null;
+  /** Discount chosen at payment, in % (0 = none). `discount` is the amount in qepik. */
+  discount_percent: number;
+  /** Part of the total paid in cash / by card (both > 0 = "Cash + Card") */
+  cash_amount: Qepik;
+  card_amount: Qepik;
 }
 
 export interface OrderItem {

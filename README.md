@@ -57,7 +57,7 @@ src/
 │   ├── shift.ts         Smena aç / bağla / Z-hesabat
 │   ├── tables.ts        KASSA: masalar ekranı
 │   ├── order.ts         KASSA: masanın sifariş ekranı (məhsullar + sifariş paneli)
-│   ├── payment.ts       KASSA: ödəniş pəncərəsi (Cash / Card, numpad)
+│   ├── payment.ts       KASSA: ödəniş pəncərəsi (endirim, Cash / Card / Cash + Card, numpad)
 │   ├── cash-out.ts      KASSA: "Cash out" pəncərəsi (kassadan pul götürüb xərc)
 │   └── admin/           ERP PANELİ
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
@@ -133,6 +133,8 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Hansı smena**: ERP → Sales-də hər çekin yanında "Shift 1", "Shift 2" … — həmin iş gününün neçənci smenası (basanda smena səhifəsi açılır, kim açıb orada görünür).
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Counted items** (ədədlə satılan: desert, Coca-Cola …): siyahıda ad, kim gətirir, qiymət, maya dəyəri, stok. **New counted item**: ad, kateqoriya, qiymət, maya dəyəri, indi neçə var, kim gətirir (tədarikçinin sifariş formunda çıxır). Mala basanda: **Count** (indi neçə var), **Waste** (neçə xarab oldu, niyə), detallar və həmin malın tarixçəsi.
+- **Endirim**: ödəniş pəncərəsinin yuxarısında −5% … −50%. Cəm dərhal azalır; satış və mənfəət endirimdən sonrakı məbləğlə hesablanır. Çekdə "Subtotal / Discount 10% / TOTAL", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%".
+- **Cash + Card** (hissəli ödəniş): kartla ödənən hissəni numpad-la yazırsınız, qalanı nağddır. Kassada gözlənilən pula yalnız nağd hissə düşür; hesabatlarda nağd və kart ayrıca sayılır.
 - **Böyük monitor**: ERP menyusunun altında "Larger text" — həmin kompüterdə ERP 30% böyük görünür (notebook-da normal qalır). Geri: "Normal text".
 - **ERP → Monthly report**: istənilən ay (‹ ›). Yuxarıda: satış, ümumi mənfəət (marja), itkilər, xərclər və **xalis mənfəət**. İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Mənfəət/zərər addım-addım: satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − bu ay ödənilən xərclər (maaş, market, təmir, extra, other… tədarikçi ödənişi YOX) = xalis mənfəət. Yanında pul (nağd baxış): gələn/gedən/qalan, borc, anbardakı malın dəyəri. Altda gün-gün mənfəət və ən çox satılanlar.
 - **Tədarikçidən alınan mal mənfəətə necə düşür**: alınan mal əvvəl anbara girir (pul hələ itməyib, mal şəklində durur). Mənfəətə yalnız satılanda (maya dəyəri), xarab olanda (waste), staff istifadə edəndə və ya sayımda əskik çıxanda düşür. Ona görə tədarikçi ödənişi xalis mənfəətdə yoxdur — yoxsa eyni mal iki dəfə çıxılardı. "Left this month" (qalan pul) isə mənfəət deyil: onun bir hissəsi anbardakı maldır və ya borcdur.

@@ -79,8 +79,13 @@ export interface ReceiptData {
   items: { name: string; qty: number; unitPrice: Qepik; total: Qepik }[];
   subtotal: Qepik;
   discount: Qepik;
+  /** % chosen at payment (0 = none) */
+  discountPercent: number;
   total: Qepik;
-  method: 'cash' | 'card';
+  /** Paid in cash / by card (both = "Cash + Card") */
+  cash: Qepik;
+  card: Qepik;
+  /** Cash handed over (cash payments) */
   received: Qepik | null;
   change: Qepik | null;
   paidAt?: Date;
@@ -100,11 +105,15 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
         ...(i.qty > 1 ? [t(`  ${i.qty} x ${money(i.unitPrice)}`)] : []),
       ]),
       { rule: true },
-      ...(r.discount ? [t(twoCols('Subtotal', money(r.subtotal), width)), t(twoCols('Discount', money(-r.discount), width))] : []),
+      ...(r.discount ? [
+        t(twoCols('Subtotal', money(r.subtotal), width)),
+        t(twoCols(r.discountPercent ? `Discount ${r.discountPercent}%` : 'Discount', money(-r.discount), width)),
+      ] : []),
       // big text is double width, so the line holds half the characters
       t(twoCols('TOTAL AZN', money(r.total), Math.floor(width / 2)), { bold: true, big: true }),
-      t(twoCols(r.method === 'cash' ? 'Cash' : 'Card', money(r.method === 'cash' ? (r.received ?? r.total) : r.total), width)),
-      ...(r.method === 'cash' && r.change ? [t(twoCols('Change', money(r.change), width))] : []),
+      ...(r.cash ? [t(twoCols('Cash', money(r.card ? r.cash : (r.received ?? r.cash)), width))] : []),
+      ...(r.card ? [t(twoCols('Card', money(r.card), width))] : []),
+      ...(r.change ? [t(twoCols('Change', money(r.change), width))] : []),
       { rule: true },
       ...r.footer.split('\n').filter((x) => x.trim()).map((f) => t(f, { align: 'center' })),
       { feed: 3 },
@@ -131,6 +140,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
       row('SALES AZN', money(z.revenue), true),
       row('  Cash', money(z.cash)),
       row('  Card', money(z.card)),
+      ...(z.discount ? [row(`Discounts (${z.discountOrders})`, `-${money(z.discount)}`)] : []),
       { rule: true },
       ...z.byCashier.map((c) => row(`${c.name} (${c.orders})`, money(c.revenue))),
       ...(z.byCashier.length ? [{ rule: true } as Line] : []),

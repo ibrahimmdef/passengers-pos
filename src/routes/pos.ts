@@ -180,10 +180,14 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     send(reply, paymentSheet(table, order));
   });
 
-  app.post<IdParams & { Body: { method: string; received?: string } }>('/pos/tables/:id/pay', (req, reply) => {
-    const received = req.body.received ? parseAzn(req.body.received) : null;
-    if (req.body.received && received === null) throw new orders.UserError('Cash received is not a valid amount.');
-    const result = orders.pay(db, Number(req.params.id), { method: req.body.method, received }, userId(req));
+  /** method = cash | card | split; received = cash handed over; card_part = split's card amount; discount = % */
+  app.post<IdParams & { Body: { method: string; received?: string; card_part?: string; discount?: string } }>('/pos/tables/:id/pay', (req, reply) => {
+    const received = req.body.method === 'cash' && req.body.received ? parseAzn(req.body.received) : null;
+    if (req.body.method === 'cash' && req.body.received && received === null) throw new orders.UserError('Cash received is not a valid amount.');
+    const cardPart = req.body.method === 'split' ? parseAzn(req.body.card_part) : null;
+    const result = orders.pay(db, Number(req.params.id), {
+      method: req.body.method, received, cardPart, discountPercent: Number(req.body.discount || 0),
+    }, userId(req));
     backToTables(reply, result.orderId);
   });
 
@@ -199,7 +203,8 @@ function finishedMessage(order: ReturnType<typeof orders.getOrder>): string | nu
   const no = orderNo(order.day_no);
   switch (order.status) {
     case 'paid':
-      return order.payment_method === 'cash' ? `${no} paid · Change ${azn(order.change_given ?? 0)}` : `${no} paid by card`;
+      if (order.cash_amount && order.card_amount) return `${no} paid · Cash ${azn(order.cash_amount)} + Card ${azn(order.card_amount)}`;
+      return order.card_amount ? `${no} paid by card` : `${no} paid · Change ${azn(order.change_given ?? 0)}`;
     case 'staff':
       return `${no} recorded as staff use`;
     case 'void':

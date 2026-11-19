@@ -63,6 +63,7 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - Kassada user dəyişmək: yuxarı zolaqda ad düyməsi (`.p-user-btn`) → `switchUserSheet()` (eyni `pinPad`, `htmx`), uğurlu olanda `HX-Refresh`. Sinif adı `.p-switch-user` — `.p-switch` toggle üçündür, toqquşmasın.
 - Digər qaranlıq ekranlar (`/setup`, smena) `.p-auth` konteynerdədir. Fiziki klaviatura PIN-də işləyir.
 - Smena aç: böyük `.p-input--xl` məbləğ sahəsi. Bağla: Z-hesabat kartları + "Expected / Counted / Difference" (fərq canlı, 0 → yaşıl "Exact", əks halda qırmızı).
+- Ödəniş pəncərəsi (`screens/payment.ts`): üstdə endirim seg (No discount, −5% … −50%), cəm, sonra Cash / Card / Cash + Card seg, numpad (Cash: alınan pul → qalıq; Cash + Card: kart hissəsi → nağd hissə).
 - POS yuxarı zolağı: `ERP` (yalnız admin) · `Cash out` (sheet, `screens/cash-out.ts`) · `Reports` · `Close shift` · (çap xətası varsa qırmızı `Printer: N not printed · Retry`) · `Shift #N` badge · ad (toxunanda user dəyişmək) · `Lock` · saat.
 - Sifariş paneli: bara göndərilməmiş sətirdə `--warning` rəngli "N new"; Pay-in üstündə tinted "Send to bar · N new". Açıq masa kartında sahibinin adı.
 - Close shift: yuxarıda "Print X report", açıq masalar üçün `.p-note` ("will move to the next shift"), altda iki düymə: `Close shift` (tinted) və `Hand over ›` (filled). Hand over ekranı: solda adlar, sağda `pinPad`.

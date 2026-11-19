@@ -325,3 +325,4 @@
    normal size. The sidebar height is divided by the same factor so it still fits. */
 .is-large .p-admin__main,.is-large .p-sidebar{zoom:1.3}
 .is-large .p-sidebar{height:calc(100vh / 1.3)}
+.p-pay .p-seg--full button{padding:0 var(--s2)}

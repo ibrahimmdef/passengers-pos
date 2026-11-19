@@ -23,7 +23,7 @@ import { getSettings } from './settings.ts';
 import { enqueue } from './printing.ts';
 import { barTicket, receiptTicket, type BarLine } from './tickets.ts';
 import { orderNo as formatOrderNo } from './money.ts';
-import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, PaymentMethod, Qepik } from './types.ts';
+import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, Qepik } from './types.ts';
 
 
 export { UserError }; // routes and tests use it as orders.UserError
@@ -124,34 +124,67 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1, userId: number 
 
 // ══ Closing an order ═════════════════════════════════════════
 
-/** Payment. Returns the change (qepik) for cash. */
-export function pay(db: Db, tableId: number, input: { method: string; received: Qepik | null }, userId: number | null = null) {
+export interface PayInput {
+  /** cash · card · split (part cash, part card) */
+  method: string;
+  /** Cash handed over (cash only); null = exact amount */
+  received: Qepik | null;
+  /** Discount in % of the order, 0–100 (0 = none) */
+  discountPercent?: number;
+  /** Split: the part paid by card; the rest is cash */
+  cardPart?: Qepik | null;
+}
+
+/**
+ * Payment, with an optional discount (%) and "Cash + Card".
+ * The discount lowers the total, so sales and profit are counted after it.
+ * Returns the change (qepik) for cash.
+ */
+export function pay(db: Db, tableId: number, input: PayInput, userId: number | null = null) {
   return tx(db, () => {
     const table = getTable(db, tableId);
     if (table.kind === 'staff') throw new UserError('Staff orders are not paid. Use "Record staff use".');
 
-    const order = openOrder(db, tableId);
+    let order = openOrder(db, tableId);
     if (!order || order.items.length === 0) throw new UserError('Nothing to pay: the order is empty.');
-    if (!isPaymentMethod(input.method)) throw new UserError('Choose a payment method.');
+    if (!['cash', 'card', 'split'].includes(input.method)) throw new UserError('Choose a payment method.');
+    const percent = input.discountPercent ?? 0;
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new UserError('Choose a discount between 0 and 100%.');
     sendNewItems(db, order.id, userId);
 
+    // discount first: the total to pay is after it
+    run(db, 'UPDATE orders SET discount = ?, discount_percent = ? WHERE id = ?', Math.round((order.subtotal * percent) / 100), percent, order.id);
+    recalculateTotals(db, order.id);
+    order = openOrder(db, tableId)!;
+    const total = order.total;
+
+    let cash = 0;
+    let card = 0;
     let received: Qepik | null = null;
     let change: Qepik = 0;
     if (input.method === 'cash') {
-      received = input.received ?? order.total; // nothing typed → exact amount
-      if (received < order.total) throw new UserError('Cash received is less than the total.');
-      change = received - order.total;
+      received = input.received ?? total; // nothing typed → exact amount
+      if (received < total) throw new UserError('Cash received is less than the total.');
+      change = received - total;
+      cash = total;
+    } else if (input.method === 'card') {
+      card = total;
+    } else {
+      card = input.cardPart ?? 0;
+      if (!Number.isInteger(card) || card <= 0 || card >= total) throw new UserError('Enter the card part: more than 0 and less than the total.');
+      cash = total - card;
+      received = cash;
     }
 
     run(db, `
       UPDATE orders SET status = 'paid', paid_at = datetime('now','localtime'),
-        payment_method = ?, cash_received = ?, change_given = ?, closed_by = ?
+        payment_method = ?, cash_received = ?, change_given = ?, cash_amount = ?, card_amount = ?, closed_by = ?
       WHERE id = ?`,
-      input.method, received, input.method === 'cash' ? change : null, userId, order.id);
+      card > 0 ? 'card' : 'cash', received, input.method === 'cash' ? change : null, cash, card, userId, order.id);
     takeFromStock(db, order.id, 'sale');
     printReceipt(db, order.id, table.name, userId);
 
-    return { orderId: order.id, dayNo: order.day_no, total: order.total, change, method: input.method };
+    return { orderId: order.id, dayNo: order.day_no, total, change, method: input.method, cash, card };
   });
 }
 
@@ -245,7 +278,9 @@ function printReceipt(db: Db, orderId: number, tableName: string, userId: number
     subtotal: order.subtotal,
     discount: order.discount,
     total: order.total,
-    method: order.payment_method ?? 'cash',
+    discountPercent: order.discount_percent,
+    cash: order.cash_amount,
+    card: order.card_amount,
     received: order.cash_received,
     change: order.change_given,
   }, settings.paperChars));
@@ -298,6 +333,3 @@ function takeFromStock(db: Db, orderId: number, reason: 'sale' | 'staff'): void 
   useIngredientsForOrder(db, orderId, reason);
 }
 
-function isPaymentMethod(value: string): value is PaymentMethod {
-  return value === 'cash' || value === 'card';
-}

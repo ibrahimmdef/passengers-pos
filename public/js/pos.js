@@ -220,40 +220,69 @@
     if (form) initPay(form);
   });
 
+  // Payment sheet: discount %, Cash / Card / Cash + Card, numpad.
+  //   Cash: the numpad types the cash handed over → change.
+  //   Cash + Card: the numpad types the card part → the rest is cash.
   function initPay(form) {
-    const total = Number(form.dataset.total);
-    const methodInput = form.elements.method;
-    const receivedInput = form.elements.received;
+    const subtotal = Number(form.dataset.subtotal);
+    const f = form.elements;
     const out = form.querySelector('[data-received]');
+    const totalEl = form.querySelector('[data-total]');
+    const noteEl = form.querySelector('[data-discount-note]');
+    const screenLabel = form.querySelector('[data-screen-label]');
+    const changeLabel = form.querySelector('[data-change-label]');
     const changeEl = form.querySelector('[data-change]');
     const cashBox = form.querySelector('[data-cash]');
+    const quickRow = form.querySelector('[data-quick-row]');
     const submit = form.querySelector('[data-submit]');
-    let typed = ''; // amount typed by the cashier, e.g. "20" or "12.5"
+    let typed = ''; // amount typed on the numpad, e.g. "20" or "12.5"
 
-    const receivedQ = () => {
-      if (!typed) return total;
+    // same rounding as the server (orders.pay)
+    const total = () => subtotal - Math.round((subtotal * Number(f.discount.value)) / 100);
+    const typedQ = () => {
       const n = Number(typed);
-      return Number.isFinite(n) ? Math.round(n * 100) : 0;
+      return typed && Number.isFinite(n) ? Math.round(n * 100) : null;
     };
     function update() {
-      const change = receivedQ() - total;
-      out.textContent = azn(receivedQ());
-      changeEl.textContent = azn(change);
-      changeEl.classList.toggle('is-short', change < 0);
-      receivedInput.value = typed;
-      submit.disabled = methodInput.value === 'cash' && change < 0;
+      const t = total();
+      const pct = Number(f.discount.value);
+      totalEl.textContent = azn(t);
+      noteEl.textContent = pct ? `· −${pct}% (${azn(subtotal - t)})` : '';
+      const split = f.method.value === 'split';
+      cashBox.hidden = f.method.value === 'card';
+      quickRow.hidden = split;
+      if (split) {
+        const card = typedQ() ?? 0;
+        screenLabel.textContent = 'Card part';
+        out.textContent = azn(card);
+        changeLabel.textContent = 'Cash part';
+        changeEl.textContent = azn(t - card);
+        const ok = card > 0 && card < t;
+        changeEl.classList.toggle('is-short', !ok);
+        f.card_part.value = typed;
+        f.received.value = '';
+        submit.disabled = !ok;
+      } else {
+        const received = typedQ() ?? t;
+        screenLabel.textContent = 'Received';
+        out.textContent = azn(received);
+        changeLabel.textContent = 'Change';
+        changeEl.textContent = azn(received - t);
+        changeEl.classList.toggle('is-short', received < t);
+        f.received.value = typed;
+        f.card_part.value = '';
+        submit.disabled = f.method.value === 'cash' && received < t;
+      }
     }
+    const pick = (attr, el) => form.querySelectorAll(`[${attr}]`).forEach((b) => b.setAttribute('aria-selected', String(b === el)));
 
     form.addEventListener('click', (e) => {
       const m = e.target.closest('[data-method]');
-      if (m) {
-        methodInput.value = m.dataset.method;
-        form.querySelectorAll('[data-method]').forEach((b) => b.setAttribute('aria-selected', String(b === m)));
-        cashBox.hidden = m.dataset.method !== 'cash';
-        update();
-      }
+      if (m) { f.method.value = m.dataset.method; pick('data-method', m); typed = ''; update(); }
+      const d = e.target.closest('[data-discount]');
+      if (d) { f.discount.value = d.dataset.discount; pick('data-discount', d); update(); }
       const q = e.target.closest('[data-quick]');
-      if (q) { typed = (Number(q.dataset.quick) / 100).toFixed(2); update(); }
+      if (q) { typed = ((q.dataset.quick === 'exact' ? total() : Number(q.dataset.quick)) / 100).toFixed(2); update(); }
       const k = e.target.closest('[data-key]');
       if (k) {
         const key = k.dataset.key;

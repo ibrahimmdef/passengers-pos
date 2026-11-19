@@ -78,6 +78,9 @@ export interface ShiftSummary {
   revenue: Qepik;
   cash: Qepik;
   card: Qepik;
+  /** Discounts given in the shift (already taken off the sales) */
+  discount: Qepik;
+  discountOrders: number;
   /** Cash taken from the drawer for expenses (POS "Cash out") */
   cashOut: Qepik;
   cashOutCount: number;
@@ -98,10 +101,12 @@ export interface ShiftSummary {
 /** Z report: everything that happened in a shift. */
 export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
   const shift = getShift(db, shiftId);
-  const paid = one<{ orders: number; revenue: number; cash: number; card: number }>(db, `
+  const paid = one<{ orders: number; revenue: number; cash: number; card: number; discount: number; discountOrders: number }>(db, `
     SELECT count(*) AS orders, coalesce(sum(total), 0) AS revenue,
-      coalesce(sum(CASE WHEN payment_method = 'cash' THEN total END), 0) AS cash,
-      coalesce(sum(CASE WHEN payment_method = 'card' THEN total END), 0) AS card
+      coalesce(sum(cash_amount), 0) AS cash,
+      coalesce(sum(card_amount), 0) AS card,
+      coalesce(sum(discount), 0) AS discount,
+      count(CASE WHEN discount > 0 THEN 1 END) AS discountOrders
     FROM orders WHERE shift_id = ? AND status = 'paid'`, shiftId)!;
   const staff = one<{ orders: number; items: number }>(db, `
     SELECT count(DISTINCT o.id) AS orders, coalesce(sum(oi.qty), 0) AS items

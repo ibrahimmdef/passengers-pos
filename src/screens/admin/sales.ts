@@ -63,6 +63,13 @@ export function salesScreen({ date, previousDay, nextDay, isToday, summary, orde
   });
 }
 
+/** "Cash", "Card", "Cash + Card" (paid orders), "—" otherwise */
+function paymentText(o: SaleRow): string {
+  if (o.status !== 'paid') return '—';
+  if (o.cash_amount && o.card_amount) return 'Cash + Card';
+  return o.card_amount ? 'Card' : 'Cash';
+}
+
 /** "Aysel" — or "Murad → Aysel" when one person opened the order and another closed it */
 function byText(o: SaleRow): string {
   const closer = o.closed_by_name ?? o.opened_by_name ?? '—';
@@ -90,7 +97,7 @@ export function ordersTable(orders: SaleRow[]): SafeHtml {
               : html`<span class="t-secondary">—</span>`}</td>
             <td>${byText(o)}</td>
             <td><span class="p-badge ${STATUS[o.status].badge}">${STATUS[o.status].label}</span></td>
-            <td class="t-secondary">${o.payment_method === 'cash' ? 'Cash' : o.payment_method === 'card' ? 'Card' : '—'}</td>
+            <td class="t-secondary">${paymentText(o)}${o.discount ? html` <span class="p-badge p-badge--accent">−${o.discount_percent ? `${o.discount_percent}%` : azn(o.discount)}</span>` : ''}</td>
             <td class="r">${o.item_count}</td>
             <td class="r">${o.status === 'paid' ? azn(o.total) : html`<span class="t-secondary">${azn(o.total)}</span>`}</td>
           </tr>`)}

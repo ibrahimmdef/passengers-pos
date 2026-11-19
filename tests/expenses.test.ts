@@ -215,3 +215,32 @@ test('what a supplier brings is set in one go (tick boxes)', () => {
   assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => i.name), ['Syrup']);
   assert.equal(suppliers.allItems(db).length, 2);
 });
+
+// ── Discount and Cash + Card ──
+
+test('a discount lowers the total, the sales and the profit; it shows on the receipt and the Z report', () => {
+  const { db, shift, user, latte, table } = setup();             // Latte 5.80
+  orders.addItem(db, table, latte);
+  orders.addItem(db, table, latte);                                // 11.60
+  assert.throws(() => orders.pay(db, table, { method: 'cash', received: null, discountPercent: 120 }, user), /0 and 100/);
+  const r = orders.pay(db, table, { method: 'cash', received: 2000, discountPercent: 10 }, user);
+  assert.equal(r.total, 1044);                                     // 11.60 − 1.16
+  assert.equal(r.change, 956);
+  const order = orders.getOrder(db, r.orderId)!;
+  assert.deepEqual([order.subtotal, order.discount, order.discount_percent, order.cash_amount], [1160, 116, 10, 1044]);
+  const z = shiftSummary(db, shift.id);
+  assert.deepEqual([z.revenue, z.cash, z.discount, z.discountOrders], [1044, 1044, 116, 1]);
+});
+
+test('cash + card: the card part goes to card, the rest to the drawer', () => {
+  const { db, shift, user, latte, table } = setup();
+  orders.addItem(db, table, latte);                                // 5.80
+  assert.throws(() => orders.pay(db, table, { method: 'split', received: null, cardPart: 580 }, user), /card part/);
+  const r = orders.pay(db, table, { method: 'split', received: null, cardPart: 300 }, user);
+  assert.deepEqual([r.card, r.cash], [300, 280]);
+  const z = shiftSummary(db, shift.id);
+  assert.deepEqual([z.revenue, z.cash, z.card], [580, 280, 300]);
+  assert.equal(z.expectedCash, z.shift.opening_cash + 280);       // only the cash part is in the drawer
+  const month = expenses.monthMoney(db, currentMonth());
+  assert.deepEqual([month.cashIn, month.cardIn], [280, 300]);
+});

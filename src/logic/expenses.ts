@@ -162,8 +162,8 @@ export interface MonthMoney {
 export function monthMoney(db: Db, month: string): MonthMoney {
   const sales = one<{ total: number; cash: number; card: number; orders: number }>(db, `
     SELECT coalesce(sum(total), 0) AS total, count(*) AS orders,
-      coalesce(sum(CASE WHEN payment_method = 'cash' THEN total END), 0) AS cash,
-      coalesce(sum(CASE WHEN payment_method = 'card' THEN total END), 0) AS card
+      coalesce(sum(cash_amount), 0) AS cash,
+      coalesce(sum(card_amount), 0) AS card
     FROM orders WHERE status = 'paid' AND substr(business_date, 1, 7) = ?`, month)!;
   const rows = all<{ category: ExpenseCategory; total: number; count: number }>(db, `
     SELECT category, sum(amount) AS total, count(*) AS count FROM expenses

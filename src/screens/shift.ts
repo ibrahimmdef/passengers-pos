@@ -62,6 +62,7 @@ function summaryBlock(z: ShiftSummary): SafeHtml {
     <li class="p-row"><div class="p-row__main">Cash at start</div><span class="p-row__end num">${azn(z.shift.opening_cash)}</span></li>
     ${z.byCashier.map((c) => html`
     <li class="p-row"><div class="p-row__main">${c.name}</div><span class="t-subhead t-secondary num">${c.orders} ${c.orders === 1 ? 'order' : 'orders'}</span><span class="p-row__end num">${azn(c.revenue)}</span></li>`)}
+    ${z.discount ? html`<li class="p-row"><div class="p-row__main">Discounts <span class="t-footnote t-secondary">already off the sales</span></div><span class="t-subhead t-secondary num">${z.discountOrders}</span><span class="p-row__end num">−${azn(z.discount)}</span></li>` : ''}
     <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}</span></li>
     ${z.cashOut ? html`<li class="p-row"><div class="p-row__main">Cash out <span class="t-footnote t-secondary">taken from the drawer</span></div><span class="t-subhead t-secondary num">${z.cashOutCount}</span><span class="p-row__end num p-delta--minus">−${azn(z.cashOut)}</span></li>` : ''}
     <li class="p-row"><div class="p-row__main">Cancelled orders</div><span class="p-row__end num">${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}</span></li>

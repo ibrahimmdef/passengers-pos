@@ -98,8 +98,8 @@ export function salesSummary(db: Db, date: string): SalesSummary {
   const row = one<Omit<SalesSummary, 'average' | 'cost' | 'profit' | 'itemsWithoutCost'>>(db, `
     SELECT count(*) AS orders,
       coalesce(sum(total), 0) AS revenue,
-      coalesce(sum(CASE WHEN payment_method = 'cash' THEN total END), 0) AS cash,
-      coalesce(sum(CASE WHEN payment_method = 'card' THEN total END), 0) AS card
+      coalesce(sum(cash_amount), 0) AS cash,
+      coalesce(sum(card_amount), 0) AS card
     FROM orders WHERE status = 'paid' AND business_date = ?`, date)!;
   const costs = one<{ cost: number; missing: number }>(db, `
     SELECT coalesce(sum(oi.qty * coalesce(oi.unit_cost, 0)), 0) AS cost,
@@ -166,6 +166,10 @@ export interface SaleRow {
   created_at: string;
   paid_at: string | null;
   payment_method: 'cash' | 'card' | null;
+  cash_amount: Qepik;
+  card_amount: Qepik;
+  discount: Qepik;
+  discount_percent: number;
   total: Qepik;
   item_count: number;
   /** Who opened the order (or got it at a hand-over) */
@@ -181,6 +185,7 @@ export interface SaleRow {
 
 const SALE_ROW = `
   SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
+    o.cash_amount, o.card_amount, o.discount, o.discount_percent,
     (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
     uo.name AS opened_by_name, uc.name AS closed_by_name,
     o.shift_id, su.name AS shift_opened_by,
