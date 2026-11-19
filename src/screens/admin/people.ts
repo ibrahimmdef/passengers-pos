@@ -90,41 +90,57 @@ export function userFormScreen(u: User, flash: Flash | null): SafeHtml {
 
 const when = (dt: string | null) => (dt ? `${dt.slice(8, 10)}.${dt.slice(5, 7)} ${dt.slice(11, 16)}` : '—');
 
-export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number })[], canPrint: boolean, flash: Flash | null = null): SafeHtml {
+type ShiftRow = Shift & { revenue: number; orders: number };
+
+/** "2026-11-18" → "Wednesday, 18 November" */
+const dayTitle = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+/** All shifts grouped by working day (the day ends at 02:00), newest day first: Shift 1, Shift 2 … */
+export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash | null = null): SafeHtml {
+  const days = new Map<string, ShiftRow[]>();
+  for (const s of shifts) days.set(s.work_day, [...(days.get(s.work_day) ?? []), s]);
+
   return adminPage({
     title: 'Shifts',
     section: 'shifts',
-    subtitle: 'Every shift with its sales and cash difference. Open one to see or print its Z report — any time later.',
+    subtitle: 'Day by day. A working day ends at 02:00. Open a shift to see or print its Z report — any time later.',
     flash,
     body: shifts.length === 0
       ? emptyState('No shifts yet', 'Shifts are opened on the POS before selling.')
-      : html`
-    <div class="p-table-wrap">
-      <table class="p-table p-table--compact">
-        <thead><tr><th>Shift</th><th>Time</th><th class="r">Sales</th><th class="r">Cash difference</th><th class="r">Report</th></tr></thead>
-        <tbody>
-          ${shifts.map((s) => {
-            const diff = s.closed_at && s.counted_cash !== null ? s.counted_cash - (s.expected_cash ?? 0) : null;
-            return html`
-          <tr>
-            <td><a class="t-headline p-link num" href="/admin/shifts/${s.id}">#${s.id}</a></td>
-            <td class="num">
-              ${when(s.opened_at)} – ${s.closed_at ? when(s.closed_at).slice(6) : html`<span class="p-badge p-badge--ready">open</span>`}
-              <div class="t-footnote t-secondary">${s.opened_by_name}${s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}</div>
-            </td>
-            <td class="r">${azn(s.revenue)} <span class="t-secondary">· ${s.orders}</span></td>
-            <td class="r">${diff === null ? '—' : diff === 0
-              ? html`<span class="p-badge p-badge--ready">Exact</span>`
-              : html`<span class="p-badge p-badge--danger">${diff > 0 ? '+' : ''}${azn(diff)}</span>`}</td>
-            <td class="r p-nowrap">
-              <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/shifts/${s.id}">${s.closed_at ? 'Z report' : 'X report'}</a>
-              ${canPrint && s.closed_at ? html`<form method="post" action="/admin/shifts/${s.id}/print" style="display:inline"><button class="p-btn p-btn--plain p-btn--sm">Print Z</button></form>` : ''}
-            </td>
-          </tr>`;
-          })}
-        </tbody>
-      </table>
-    </div>`,
+      : html`${[...days].map(([day, list]) => {
+        const revenue = list.reduce((sum, s) => sum + s.revenue, 0);
+        const orders = list.reduce((sum, s) => sum + s.orders, 0);
+        return html`
+    <section class="p-section">
+      <h2>${dayTitle(day)} · <span class="num">${azn(revenue)}</span> <span class="t-subhead t-secondary">${orders} ${orders === 1 ? 'order' : 'orders'} · ${list.length} ${list.length === 1 ? 'shift' : 'shifts'}</span></h2>
+      <div class="p-table-wrap">
+        <table class="p-table p-table--compact">
+          <thead><tr><th>Shift</th><th>Time</th><th>Who</th><th class="r">Sales</th><th class="r">Cash difference</th><th class="r">Report</th></tr></thead>
+          <tbody>
+            ${[...list].reverse().map((s) => {
+              const diff = s.closed_at && s.counted_cash !== null ? s.counted_cash - (s.expected_cash ?? 0) : null;
+              return html`
+            <tr>
+              <td><a class="t-headline p-link" href="/admin/shifts/${s.id}">Shift ${s.shift_no}</a> <span class="t-footnote t-secondary num">#${s.id}</span></td>
+              <td class="num p-nowrap">${s.opened_at.slice(11, 16)} – ${s.closed_at ? s.closed_at.slice(11, 16) : html`<span class="p-badge p-badge--ready">open</span>`}</td>
+              <td>${s.opened_by_name}${s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}${s.closed_at && !s.closed_by_name ? html` <span class="t-footnote t-secondary">· closed by itself</span>` : ''}</td>
+              <td class="r">${azn(s.revenue)} <span class="t-secondary">· ${s.orders}</span></td>
+              <td class="r">${!s.closed_at ? '—' : diff === null
+                ? html`<span class="t-secondary">Not counted</span>`
+                : diff === 0
+                  ? html`<span class="p-badge p-badge--ready">Exact</span>`
+                  : html`<span class="p-badge p-badge--danger">${diff > 0 ? '+' : ''}${azn(diff)}</span>`}</td>
+              <td class="r p-nowrap">
+                <a class="p-btn p-btn--tinted p-btn--sm" href="/admin/shifts/${s.id}">${s.closed_at ? 'Z report' : 'X report'}</a>
+                ${canPrint && s.closed_at ? html`<form method="post" action="/admin/shifts/${s.id}/print" style="display:inline"><button class="p-btn p-btn--plain p-btn--sm">Print Z</button></form>` : ''}
+              </td>
+            </tr>`;
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>`;
+      })}`,
   });
 }
 
@@ -136,7 +152,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
   const row = (label: string, value: string | SafeHtml) => html`<li class="p-row"><div class="p-row__main">${label}</div><span class="p-row__end num">${value}</span></li>`;
 
   return adminPage({
-    title: `Shift #${s.id}`,
+    title: `Shift ${s.shift_no} · ${dayTitle(s.work_day)}`,
     section: 'shifts',
     subtitle: closed ? `Z report · ${when(s.opened_at)} – ${when(s.closed_at)}` : `X report · open since ${when(s.opened_at)}`,
     flash,

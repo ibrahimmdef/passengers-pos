@@ -31,10 +31,17 @@ export interface Shift {
   expected_cash: Qepik | null;
   counted_cash: Qepik | null;
   note: string | null;
+  /** Working day the shift belongs to (the day ends at 02:00): "2026-11-18" */
+  work_day: string;
+  /** 1 = first shift of that working day, 2 = second … */
+  shift_no: number;
 }
 
 const SHIFT_SELECT = `
-  SELECT s.*, uo.name AS opened_by_name, uc.name AS closed_by_name
+  SELECT s.*, uo.name AS opened_by_name, uc.name AS closed_by_name,
+    date(s.opened_at, '-${DAY_ENDS_AT_HOUR} hours') AS work_day,
+    (SELECT count(*) FROM shifts s2
+      WHERE date(s2.opened_at, '-${DAY_ENDS_AT_HOUR} hours') = date(s.opened_at, '-${DAY_ENDS_AT_HOUR} hours') AND s2.id <= s.id) AS shift_no
   FROM shifts s
   JOIN users uo ON uo.id = s.opened_by
   LEFT JOIN users uc ON uc.id = s.closed_by`;

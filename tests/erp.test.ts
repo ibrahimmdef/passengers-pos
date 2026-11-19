@@ -10,7 +10,7 @@ import * as catalog from '../src/logic/catalog.ts';
 import * as stock from '../src/logic/stock.ts';
 import * as tablesAdmin from '../src/logic/tables-admin.ts';
 import { salesSummary, topProducts, dailySales, ordersInShift, ordersOnDate } from '../src/logic/reports.ts';
-import { handOver, closeOverdueShift, openShift } from '../src/logic/shifts.ts';
+import { handOver, closeOverdueShift, openShift, listShifts } from '../src/logic/shifts.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { UserError } from '../src/logic/errors.ts';
 
@@ -201,4 +201,7 @@ test('a shift left open after 02:00 closes by itself and stays in its day; shift
   orders.addItem(db, table, latte, userId);
   orders.pay(db, table, { method: 'cash', received: null }, userId);
   assert.equal(ordersInShift(db, next.id)[0]!.shift_no, 1);
+  // the Shifts page groups them by working day
+  const days = listShifts(db).map((s) => [s.work_day, s.shift_no]);
+  assert.deepEqual(days, [['2026-11-19', 1], ['2026-11-18', 1]]);
 });
