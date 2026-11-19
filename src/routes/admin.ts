@@ -146,6 +146,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, productsScreen(catalog.listCategories(db), catalog.listProducts(db), ing.recipeCounts(db), allProductCosts(db), flashFrom(req.query)));
   });
 
+  app.post('/admin/products/renumber-codes', (_req, reply) => {
+    handleForm(reply, '/admin/products', () => `${catalog.renumberCodes(db)} codes updated`);
+  });
+
   app.get<FlashQuery>('/admin/products/new', (req, reply) => {
     send(reply, productFormScreen(catalog.listCategories(db), catalog.nextSkus(db), null, null, flashFrom(req.query)));
   });

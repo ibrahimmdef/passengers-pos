@@ -21,7 +21,13 @@ export function productsScreen(
     title: 'Products',
     section: 'products',
     subtitle: `${products.filter((p) => p.active).length} on the menu · ${products.filter((p) => !p.active).length} hidden`,
-    actions: html`<a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>`,
+    actions: html`
+    <div class="p-inline">
+      <form method="post" action="/admin/products/renumber-codes" data-ask="Give every product a new code from its category (Coffee → CF-01, CF-02 …)? Old codes will be replaced.">
+        <button class="p-btn p-btn--plain">Renumber codes</button>
+      </form>
+      <a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>
+    </div>`,
     flash,
     body: html`
     ${categories.map((c) => {
@@ -126,7 +132,7 @@ export function productFormScreen(
         <label for="sku">Code</label>
         <input class="p-input num" id="sku" name="sku" value="${product ? product.sku ?? '' : nextCodes[categories[0]?.id ?? 0] ?? ''}"
           placeholder="${product ? nextCodes[product.category_id] ?? '' : ''}" ${isNew ? 'data-auto-code' : ''}>
-        <span class="p-field__hint">Fills in by itself from the category (Coffee → KF-09). You can change it; left empty, it is made when you save.</span>
+        <span class="p-field__hint">Fills in by itself from the category (Coffee → CF-09). You can change it; left empty, it is made when you save.</span>
       </div>
 
       <label class="p-check">

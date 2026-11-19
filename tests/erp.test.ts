@@ -116,24 +116,29 @@ test('sales summary counts paid orders only, never staff use', () => {
 
 // ── Product codes and who sold it ──
 
-test('product code fills in from the category and counts up', () => {
-  const { db, cat } = setup();
-  catalog.saveProduct(db, null, { name: 'Espresso', categoryId: cat, price: 300, sku: 'KF-07', trackStock: false, active: true });
-  // the category already uses KF → the next one is KF-08
+test('product code takes letters from the English category name and counts up', () => {
+  const { db, cat } = setup(); // Coffee
+  catalog.saveProduct(db, null, { name: 'Espresso', categoryId: cat, price: 300, sku: 'CF-07', trackStock: false, active: true });
   const id = catalog.saveProduct(db, null, { name: 'Mocha', categoryId: cat, price: 650, sku: '', trackStock: false, active: true });
-  assert.equal(catalog.getProduct(db, id).sku, 'KF-08');
-  assert.equal(catalog.nextSku(db, cat), 'KF-09');
+  assert.equal(catalog.getProduct(db, id).sku, 'CF-08');
+  assert.equal(catalog.nextSku(db, cat), 'CF-09');
 
-  // a new category gets two letters of its name that nobody else uses, starting at 01
-  const tea = run(db, "INSERT INTO categories (name) VALUES ('Çay')").id;
-  assert.equal(catalog.nextSku(db, tea), 'CA-01');
-  const kek = run(db, "INSERT INTO categories (name) VALUES ('Kekslər')").id;
-  assert.equal(catalog.nextSku(db, kek), 'KE-01');
-  const kfc = run(db, "INSERT INTO categories (name) VALUES ('Kofe soyuq')").id;
-  catalog.saveProduct(db, null, { name: 'X', categoryId: kek, price: 100, sku: '', trackStock: false, active: true });
-  assert.equal(catalog.nextSku(db, kfc).length, 5);
-  assert.notEqual(catalog.nextSku(db, kfc).slice(0, 2), 'KF'); // KF belongs to Coffee
-  assert.notEqual(catalog.nextSku(db, kfc).slice(0, 2), 'KE'); // KE belongs to Kekslər
+  const add = (name: string) => run(db, 'INSERT INTO categories (name, sort) VALUES (?, 9)', name).id;
+  assert.equal(catalog.nextSku(db, add('Cold')), 'CL-01');
+  assert.equal(catalog.nextSku(db, add('Cocktails')), 'CK-01');
+  assert.equal(catalog.nextSku(db, add('Desserts')), 'DS-01');
+  assert.equal(catalog.nextSku(db, add('Tea')), 'TE-01');
+});
+
+test('renumber codes gives every product a code in menu order', () => {
+  const { db, cat, latte, cake } = setup(); // Latte, Cake in Coffee, no codes
+  run(db, "UPDATE products SET sku = 'KF-04' WHERE id = ?", latte);
+  const dessert = run(db, "INSERT INTO categories (name, sort) VALUES ('Desserts', 5)").id;
+  const brownie = run(db, "INSERT INTO products (category_id, name, price, sku) VALUES (?, 'Brownie', 600, 'DS-02')", dessert).id;
+  catalog.renumberCodes(db);
+  const sku = (id: number) => catalog.getProduct(db, id).sku;
+  assert.deepEqual([sku(latte), sku(cake), sku(brownie)], ['CF-01', 'CF-02', 'DS-01']);
+  assert.equal(catalog.nextSku(db, cat), 'CF-03');
 });
 
 test('shift orders show who opened and who closed each sale', () => {

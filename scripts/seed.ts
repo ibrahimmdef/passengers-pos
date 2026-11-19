@@ -3,7 +3,7 @@
 //
 //   1. Menu, tables, users      — only if there are no products yet
 //   2. Ingredients and recipes  — only if there are no ingredients yet
-//      (recipes are matched to products by their code, e.g. KF-04 = Latte)
+//      (recipes are matched to products by their code, e.g. CF-04 = Latte)
 //
 // It never overwrites or changes existing data, so it is safe to run again.
 // Prices are in qepik: 300 = 3.00 ₼. Ingredient amounts are in g / ml / pcs.
@@ -13,16 +13,16 @@ import { costFromInput, type Unit } from '../src/logic/units.ts';
 
 const MENU: Record<string, [name: string, sku: string, price: number][]> = {
   Coffee: [
-    ['Espresso', 'KF-01', 300], ['Americano', 'KF-02', 400], ['Cappuccino', 'KF-03', 550],
-    ['Latte', 'KF-04', 580], ['Flat White', 'KF-05', 600], ['Raf', 'KF-06', 650],
-    ['Mocha', 'KF-07', 650], ['Filter coffee', 'KF-08', 500],
+    ['Espresso', 'CF-01', 300], ['Americano', 'CF-02', 400], ['Cappuccino', 'CF-03', 550],
+    ['Latte', 'CF-04', 580], ['Flat White', 'CF-05', 600], ['Raf', 'CF-06', 650],
+    ['Mocha', 'CF-07', 650], ['Filter coffee', 'CF-08', 500],
   ],
   Cold: [
-    ['Ice Latte', 'SY-01', 650], ['Ice Americano', 'SY-02', 500], ['Espresso Tonic', 'SY-03', 700],
-    ['Lemonade', 'SY-04', 600], ['Matcha Ice', 'SY-05', 750],
+    ['Ice Latte', 'CL-01', 650], ['Ice Americano', 'CL-02', 500], ['Espresso Tonic', 'CL-03', 700],
+    ['Lemonade', 'CL-04', 600], ['Matcha Ice', 'CL-05', 750],
   ],
   Cocktails: [
-    ['Cosmic Blue', 'KT-01', 1200], ['Espresso Martini', 'KT-02', 1400], ['Mojito', 'KT-03', 1100],
+    ['Cosmic Blue', 'CK-01', 1200], ['Espresso Martini', 'CK-02', 1400], ['Mojito', 'CK-03', 1100],
   ],
   Desserts: [
     ['San Sebastian', 'DS-01', 800], ['Brownie', 'DS-02', 600], ['Croissant', 'DS-03', 450],
@@ -50,18 +50,18 @@ const DESSERT_COSTS: Record<string, number> = { 'DS-01': 320, 'DS-02': 220, 'DS-
 
 // product code → [ingredient, amount per portion]
 const RECIPES: Record<string, [ingredient: string, qty: number][]> = {
-  'KF-01': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
-  'KF-02': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
-  'KF-03': [['Coffee beans', 18], ['Milk', 150], ['Hot cup 250 ml', 1]],
-  'KF-04': [['Coffee beans', 18], ['Milk', 220], ['Hot cup 250 ml', 1]],
-  'KF-05': [['Coffee beans', 18], ['Milk', 130], ['Hot cup 250 ml', 1]],
-  'KF-06': [['Coffee beans', 18], ['Milk', 180], ['Hot cup 250 ml', 1]],
-  'KF-07': [['Coffee beans', 18], ['Milk', 180], ['Chocolate sauce', 30], ['Hot cup 250 ml', 1]],
-  'KF-08': [['Coffee beans', 15], ['Hot cup 250 ml', 1]],
-  'SY-01': [['Coffee beans', 18], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
-  'SY-02': [['Coffee beans', 18], ['Ice', 150], ['Cold cup 400 ml', 1]],
-  'SY-03': [['Coffee beans', 18], ['Tonic water', 150], ['Ice', 150], ['Cold cup 400 ml', 1]],
-  'SY-05': [['Matcha powder', 4], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'CF-01': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
+  'CF-02': [['Coffee beans', 18], ['Hot cup 250 ml', 1]],
+  'CF-03': [['Coffee beans', 18], ['Milk', 150], ['Hot cup 250 ml', 1]],
+  'CF-04': [['Coffee beans', 18], ['Milk', 220], ['Hot cup 250 ml', 1]],
+  'CF-05': [['Coffee beans', 18], ['Milk', 130], ['Hot cup 250 ml', 1]],
+  'CF-06': [['Coffee beans', 18], ['Milk', 180], ['Hot cup 250 ml', 1]],
+  'CF-07': [['Coffee beans', 18], ['Milk', 180], ['Chocolate sauce', 30], ['Hot cup 250 ml', 1]],
+  'CF-08': [['Coffee beans', 15], ['Hot cup 250 ml', 1]],
+  'CL-01': [['Coffee beans', 18], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'CL-02': [['Coffee beans', 18], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'CL-03': [['Coffee beans', 18], ['Tonic water', 150], ['Ice', 150], ['Cold cup 400 ml', 1]],
+  'CL-05': [['Matcha powder', 4], ['Milk', 200], ['Ice', 150], ['Cold cup 400 ml', 1]],
 };
 
 const db = openDb();

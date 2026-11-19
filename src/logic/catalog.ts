@@ -3,8 +3,9 @@
 //
 //   • Products are never deleted, only hidden — old receipts keep their names.
 //   • Changing a price does not change old receipts (each line stores the price at sale time).
-//   • Product codes fill in by themselves: the category's letters + the next number,
-//     e.g. Coffee → KF-09 (letters already used in the category), new "Tea" → TE-01.
+//   • Product codes fill in by themselves: letters from the category's English name
+//     + the next number, e.g. Coffee → CF-09, Desserts → DS-06, Tea → TE-01.
+//     renumberCodes() gives every product a code in this style (button on Products).
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
@@ -50,7 +51,7 @@ export function saveProduct(db: Db, id: number | null, input: ProductInput): num
   if (input.price === null) throw new UserError('Enter a valid price, for example 4.50.');
   if (!one(db, 'SELECT 1 FROM categories WHERE id = ?', input.categoryId)) throw new UserError('Choose a category.');
   return tx(db, () => {
-    // empty code → the next code of the category (KF-09)
+    // empty code → the next code of the category (CF-09)
     const sku = input.sku.trim().toUpperCase() || nextSku(db, input.categoryId);
     if (sku) {
       const clash = one<{ id: number }>(db, 'SELECT id FROM products WHERE sku = ? AND id IS NOT ?', sku, id);
@@ -101,30 +102,31 @@ function plainLetters(name: string): string {
 }
 
 /**
- * The letters of a category's codes. If its products already have codes (KF-01 …),
- * the same letters are used. Otherwise two letters from the name that no other
- * category uses: Tea → TE, Toast → TO.
+ * Code letters of every category, from its (English) name: the first letter and the
+ * next consonant — Coffee → CF, Cold → CL, Cocktails → CK, Desserts → DS, Tea → TE.
+ * Each category gets letters no other category has (in menu order).
  */
-export function categoryPrefix(db: Db, categoryId: number): string {
-  const used = new Map<string, number>(); // letters → category that uses them
-  const mine = new Map<string, number>(); // letters in this category → how many codes
-  for (const r of all<{ sku: string; category_id: number }>(db, 'SELECT sku, category_id FROM products WHERE sku IS NOT NULL')) {
-    const m = CODE.exec(r.sku);
-    if (!m) continue;
-    if (r.category_id === categoryId) mine.set(m[1]!, (mine.get(m[1]!) ?? 0) + 1);
-    else used.set(m[1]!, r.category_id);
+function categoryPrefixes(db: Db): Map<number, string> {
+  const out = new Map<number, string>();
+  const taken = new Set<string>();
+  for (const c of listCategories(db)) {
+    const letters = plainLetters(c.name) || 'P';
+    const first = letters[0]!;
+    const rest = letters.slice(1).split('');
+    const consonants = rest.filter((ch) => !'AEIOU'.includes(ch) && ch !== first);
+    const candidates = [...consonants, ...rest].map((ch) => first + ch);
+    const prefix = candidates.find((p) => !taken.has(p)) ?? `${first}${c.id}`;
+    taken.add(prefix);
+    out.set(c.id, prefix);
   }
-  const best = [...mine.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (best) return best[0];
-
-  const name = one<{ name: string }>(db, 'SELECT name FROM categories WHERE id = ?', categoryId)?.name ?? '';
-  const letters = plainLetters(name) || 'P';
-  const candidates = [letters.slice(0, 2)];
-  for (let i = 2; i < letters.length; i++) candidates.push(letters[0]! + letters[i]!);
-  return candidates.find((c) => c.length === 2 && !used.has(c)) ?? `${letters.slice(0, 2)}${categoryId}`;
+  return out;
 }
 
-/** The next free code of a category: highest number with its letters + 1 → "KF-09". */
+export function categoryPrefix(db: Db, categoryId: number): string {
+  return categoryPrefixes(db).get(categoryId) ?? 'P';
+}
+
+/** The next free code of a category: highest number with its letters + 1 → "CF-09". */
 export function nextSku(db: Db, categoryId: number): string {
   const prefix = categoryPrefix(db, categoryId);
   let max = 0;
@@ -138,4 +140,27 @@ export function nextSku(db: Db, categoryId: number): string {
 /** Next code for every category — the product form shows it as soon as a category is chosen. */
 export function nextSkus(db: Db): Record<number, string> {
   return Object.fromEntries(listCategories(db).map((c) => [c.id, nextSku(db, c.id)]));
+}
+
+/**
+ * Gives every product a fresh code in menu order: CF-01, CF-02 … DS-01 …
+ * (codes are only labels — receipts and reports don't use them). Returns how many changed.
+ */
+export function renumberCodes(db: Db): number {
+  return tx(db, () => {
+    const prefixes = categoryPrefixes(db);
+    const products = all<{ id: number; category_id: number; sku: string | null }>(db, `
+      SELECT p.id, p.category_id, p.sku FROM products p JOIN categories c ON c.id = p.category_id
+      ORDER BY c.sort, c.name, p.active DESC, p.sort, p.id`);
+    const counter = new Map<number, number>();
+    const fresh = products.map((p) => {
+      const n = (counter.get(p.category_id) ?? 0) + 1;
+      counter.set(p.category_id, n);
+      return { ...p, code: `${prefixes.get(p.category_id)}-${String(n).padStart(2, '0')}` };
+    });
+    // clear first so the new codes never clash with old ones on the way (sku is UNIQUE)
+    run(db, 'UPDATE products SET sku = NULL');
+    for (const p of fresh) run(db, 'UPDATE products SET sku = ? WHERE id = ?', p.code, p.id);
+    return fresh.filter((p) => p.sku !== p.code).length;
+  });
 }
