@@ -1,19 +1,24 @@
 // ─────────────────────────────────────────────────────────────
-// SALARIES (ERP → Expenses → Salaries)
+// MONTHLY PAYMENTS (ERP → Expenses): salaries and fixed bills
 //
-//   • Each person on the payroll has a monthly salary (they don't need a POS login).
-//   • When you give them money, it is written down as an expense
-//     (category 'salaries'), so it counts on the day it was paid.
-//   • For a month we show: salary, paid so far, and what is left to pay.
+//   • kind 'salary': a person with a monthly salary (they don't need a POS login).
+//   • kind 'bill':   a fixed bill that comes every month — rent, utilities, internet …
+//   • The list is only a plan. Nothing is spent until you press "Pay": then it is
+//     written down as an expense (category 'salaries' or 'bills') on that day,
+//     and only then it is money out (monthly report).
+//   • For a month we show: amount, paid so far, and what is left to pay.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { addExpense } from './expenses.ts';
 import type { Qepik } from './types.ts';
 
+export type PaymentKind = 'salary' | 'bill';
+
 export interface PayrollPerson {
   id: number;
   name: string;
+  kind: PaymentKind;
   /** Salary per month */
   monthly: Qepik;
   active: number;
@@ -26,22 +31,23 @@ export interface PayrollPerson {
 /** Everyone on the payroll with what they got in `month` ("2026-11"). Hidden people show only if paid that month. */
 export function payrollForMonth(db: Db, month: string): PayrollPerson[] {
   return all<Omit<PayrollPerson, 'left'>>(db, `
-    SELECT p.id, p.name, p.monthly, p.active,
+    SELECT p.id, p.name, p.kind, p.monthly, p.active,
       coalesce((SELECT sum(amount) FROM expenses e WHERE e.payroll_id = p.id AND substr(e.date, 1, 7) = ?), 0) AS paid
-    FROM payroll p ORDER BY p.active DESC, p.name`, month)
+    FROM payroll p ORDER BY p.active DESC, p.kind = 'salary', p.name`, month)
     .filter((p) => p.active || p.paid > 0)
     .map((p) => ({ ...p, left: Math.max(0, p.monthly - p.paid) }));
 }
 
-/** Adds a person (id = null) or changes their name / monthly salary. */
-export function savePerson(db: Db, id: number | null, name: string, monthly: Qepik | null): number {
+/** Adds a monthly payment (id = null) or changes its name / monthly amount. `kind` is used only when adding. */
+export function savePerson(db: Db, id: number | null, name: string, monthly: Qepik | null, kind: PaymentKind = 'salary'): number {
   const clean = name.trim();
-  if (!clean) throw new UserError('Enter a name.');
-  if (monthly === null || monthly < 0) throw new UserError('Enter the monthly salary, for example 800.');
+  if (!clean) throw new UserError(kind === 'bill' ? 'Write what the bill is, for example Rent.' : 'Enter a name.');
+  if (monthly === null || monthly < 0) throw new UserError('Enter the amount per month, for example 800.');
+  if (kind !== 'salary' && kind !== 'bill') throw new UserError('Choose Salary or Bill.');
   return tx(db, () => {
     const clash = one<{ id: number }>(db, 'SELECT id FROM payroll WHERE name = ? AND id IS NOT ?', clean, id);
     if (clash) throw new UserError(`${clean} is already on the list.`);
-    if (id === null) return run(db, 'INSERT INTO payroll (name, monthly) VALUES (?, ?)', clean, monthly).id;
+    if (id === null) return run(db, 'INSERT INTO payroll (name, monthly, kind) VALUES (?, ?, ?)', clean, monthly, kind).id;
     getPerson(db, id);
     run(db, 'UPDATE payroll SET name = ?, monthly = ?, active = 1 WHERE id = ?', clean, monthly, id);
     return id;
@@ -54,16 +60,16 @@ export function removePerson(db: Db, id: number): void {
   run(db, 'UPDATE payroll SET active = 0 WHERE id = ?', id);
 }
 
-function getPerson(db: Db, id: number): { id: number; name: string } {
-  const p = one<{ id: number; name: string }>(db, 'SELECT id, name FROM payroll WHERE id = ?', id);
-  if (!p) throw new UserError('Person not found.');
+function getPerson(db: Db, id: number): { id: number; name: string; kind: PaymentKind } {
+  const p = one<{ id: number; name: string; kind: PaymentKind }>(db, 'SELECT id, name, kind FROM payroll WHERE id = ?', id);
+  if (!p) throw new UserError('Not found on the monthly payments list.');
   return p;
 }
 
-/** We gave a person (part of) their salary. Written down as an expense on that date. */
+/** We paid (part of) a salary or a bill. Written down as an expense on that date. */
 export function paySalary(db: Db, id: number, amount: Qepik | null, paidFrom: string, date: string, note: string, userId: number | null): number {
   return tx(db, () => {
-    getPerson(db, id);
-    return addExpense(db, { date, amount, category: 'salaries', note, paidFrom, payrollId: id }, userId);
+    const p = getPerson(db, id);
+    return addExpense(db, { date, amount, category: p.kind === 'bill' ? 'bills' : 'salaries', note, paidFrom, payrollId: id }, userId);
   });
 }

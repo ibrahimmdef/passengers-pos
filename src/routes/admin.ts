@@ -27,7 +27,8 @@
 //   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
 //   POST /admin/expenses            add an expense
 //   POST /admin/expenses/:id/remove delete a mistaken expense
-//   POST /admin/salaries(/:id, /:id/remove, /:id/pay)  salary list and salary payments
+//   POST /admin/salaries(/:id, /:id/remove, /:id/pay)  monthly payments (salaries + bills) and paying them
+//   POST /admin/expense-types(/:id/remove)  your own expense types
 //   GET  /admin/suppliers(/:id)     suppliers, what we owe, history
 //   POST /admin/suppliers(/:id)     add / edit a supplier
 //   POST /admin/suppliers/:id/delivery  goods arrived: stock up, we owe more (maybe paid at once)
@@ -412,6 +413,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       money: expenses.monthMoney(db, month),
       list: expenses.expensesInMonth(db, month),
       payroll: payroll.payrollForMonth(db, month),
+      choices: expenses.expenseChoices(db),
+      types: expenses.listExpenseTypes(db),
       today: businessDate(),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
@@ -423,7 +426,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     handleForm(reply, '/admin/expenses', () => {
       const amount = parseAzn(req.body.amount);
       const category = req.body.category ?? '';
-      if (!expenses.EXPENSE_CHOICES.includes(category as expenses.ExpenseCategory)) throw new UserError('Choose what the money was for.');
+      if (!expenses.isExpenseChoice(db, category)) throw new UserError('Choose what the money was for.');
       expenses.addExpense(db, {
         date: req.body.date ?? '', amount, category, note: req.body.note ?? '', paidFrom: req.body.paid_from ?? '',
       }, req.user?.id ?? null);
@@ -431,10 +434,25 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
-  // ── Salaries (on the Expenses page) ──
+  // ── Your own expense types ──
+  app.post<{ Body: Form }>('/admin/expense-types', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      expenses.addExpenseType(db, req.body.name ?? '');
+      return `Type “${(req.body.name ?? '').trim()}” added`;
+    });
+  });
+
+  app.post<IdParams>('/admin/expense-types/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      expenses.removeExpenseType(db, Number(req.params.id));
+      return 'Type removed';
+    });
+  });
+
+  // ── Monthly payments: salaries and bills (on the Expenses page) ──
   app.post<{ Body: Form }>('/admin/salaries', (req, reply) => {
     handleForm(reply, '/admin/expenses', () => {
-      payroll.savePerson(db, null, req.body.name ?? '', parseAzn(req.body.monthly));
+      payroll.savePerson(db, null, req.body.name ?? '', parseAzn(req.body.monthly), req.body.kind === 'bill' ? 'bill' : 'salary');
       return `${(req.body.name ?? '').trim()} added`;
     });
   });
@@ -442,7 +460,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<IdParams & { Body: Form }>('/admin/salaries/:id', (req, reply) => {
     handleForm(reply, '/admin/expenses', () => {
       payroll.savePerson(db, Number(req.params.id), req.body.name ?? '', parseAzn(req.body.monthly));
-      return 'Salary saved';
+      return 'Saved';
     });
   });
 
@@ -457,7 +475,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     handleForm(reply, '/admin/expenses', () => {
       const amount = parseAzn(req.body.amount);
       payroll.paySalary(db, Number(req.params.id), amount, req.body.paid_from ?? '', businessDate(), '', req.user?.id ?? null);
-      return `Salary ${azn(amount ?? 0)} paid`;
+      return `${azn(amount ?? 0)} paid`;
     });
   });
 

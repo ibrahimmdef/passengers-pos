@@ -8,9 +8,10 @@
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
 import { azn } from '../logic/money.ts';
-import { POS_CATEGORIES, categoryLabel, type Expense } from '../logic/expenses.ts';
+import { categoryLabel, type Expense } from '../logic/expenses.ts';
 
-export function cashOutSheet(list: Expense[]): SafeHtml {
+/** choices: Market, Repairs, Extra, Other + your own expense types */
+export function cashOutSheet(list: Expense[], choices: { id: string; label: string }[]): SafeHtml {
   const total = list.reduce((sum, e) => sum + e.amount, 0);
   return html`
 <div class="p-sheet-backdrop" data-close></div>
@@ -29,8 +30,8 @@ export function cashOutSheet(list: Expense[]): SafeHtml {
     <div class="p-field">
       <span>What for</span>
       <div class="p-choices">
-        ${POS_CATEGORIES.map((c, i) => html`
-        <label class="p-choice"><input type="radio" name="category" value="${c}" ${i === 0 ? 'checked' : ''}><span>${categoryLabel(c)}</span></label>`)}
+        ${choices.map((c, i) => html`
+        <label class="p-choice"><input type="radio" name="category" value="${c.id}" ${i === 0 ? 'checked' : ''}><span>${c.label}</span></label>`)}
       </div>
     </div>
     <div class="p-field">

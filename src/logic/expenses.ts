@@ -5,7 +5,10 @@
 //     It is linked to the open shift and lowers the expected cash at closing.
 //   • ERP → Expenses: market shopping, repairs, extra, other … written down when paid,
 //     in cash or by bank (does not touch the POS drawer).
-//   • Salary payments (payroll.ts) and supplier payments (suppliers.ts) are expenses too.
+//   • Monthly payments (payroll.ts: salaries and fixed bills like rent) and supplier
+//     payments (suppliers.ts) are expenses too — written down when actually paid.
+//   • Expense types: Market, Repairs, Extra, Other + your own types (expense_types table;
+//     the type's name is stored in expenses.category). Same choices on the POS and in the ERP.
 //   • The month (1st to the last day) shows money in (paid sales) and money out
 //     (these expenses). Daily profit / loss does NOT include them.
 // ─────────────────────────────────────────────────────────────
@@ -20,7 +23,8 @@ export type PaidFrom = 'drawer' | 'cash' | 'bank';
 
 export const paidFromText = (p: string): string => (p === 'drawer' ? 'POS drawer' : p === 'cash' ? 'Cash' : 'Bank');
 
-export type ExpenseCategory = 'supplies' | 'repairs' | 'extra' | 'other' | 'salaries' | 'suppliers' | 'rent' | 'utilities';
+/** Built-in categories. Your own expense types are stored by their name, so a category is any string. */
+export type ExpenseCategory = 'supplies' | 'repairs' | 'extra' | 'other' | 'salaries' | 'bills' | 'suppliers' | 'rent' | 'utilities';
 
 /** 'supplies' is shown as "Market". Rent / Utilities are only for old rows (write rent as Other: "Rent"). */
 export const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
@@ -29,22 +33,66 @@ export const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
   { id: 'extra', label: 'Extra' },
   { id: 'other', label: 'Other' },
   { id: 'salaries', label: 'Salaries' },
+  { id: 'bills', label: 'Monthly bills' },
   { id: 'suppliers', label: 'Suppliers' },
   { id: 'rent', label: 'Rent' },
   { id: 'utilities', label: 'Utilities' },
 ];
 
-/** What can be chosen for a new expense, on the POS (Cash out) and in the ERP */
+/** Built-in types that can be chosen for a new expense */
 export const EXPENSE_CHOICES: ExpenseCategory[] = ['supplies', 'repairs', 'extra', 'other'];
-export const POS_CATEGORIES = EXPENSE_CHOICES;
 
+/** "Market" for 'supplies'; your own types (and bill names) show as they are */
 export const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
+
+export interface ExpenseType { id: number; name: string }
+
+/** Your own expense types (shown after Market, Repairs, Extra, Other) */
+export function listExpenseTypes(db: Db): ExpenseType[] {
+  return all<ExpenseType>(db, 'SELECT id, name FROM expense_types WHERE active = 1 ORDER BY name');
+}
+
+/** Everything that can be chosen for a new expense, on the POS (Cash out) and in the ERP */
+export function expenseChoices(db: Db): { id: string; label: string }[] {
+  return [
+    ...EXPENSE_CHOICES.map((id) => ({ id: id as string, label: categoryLabel(id) })),
+    ...listExpenseTypes(db).map((t) => ({ id: t.name, label: t.name })),
+  ];
+}
+
+/** Adds your own expense type, e.g. "Cleaning". */
+export function addExpenseType(db: Db, name: string): void {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (!clean) throw new UserError('Write the name of the type, for example Cleaning.');
+  if (clean.length > 40) throw new UserError('Keep the name short (40 letters at most).');
+  if (CATEGORIES.some((c) => c.id.toLowerCase() === clean.toLowerCase() || c.label.toLowerCase() === clean.toLowerCase())) {
+    throw new UserError(`“${clean}” already exists.`);
+  }
+  tx(db, () => {
+    const old = one<{ id: number; active: number }>(db, 'SELECT id, active FROM expense_types WHERE name = ?', clean);
+    if (old?.active) throw new UserError(`“${clean}” already exists.`);
+    if (old) run(db, 'UPDATE expense_types SET active = 1 WHERE id = ?', old.id);
+    else run(db, 'INSERT INTO expense_types (name) VALUES (?)', clean);
+  });
+}
+
+/** Hides your own expense type from the choices. Expenses already written keep it. */
+export function removeExpenseType(db: Db, id: number): void {
+  const t = one<{ id: number }>(db, 'SELECT id FROM expense_types WHERE id = ?', id);
+  if (!t) throw new UserError('Type not found.');
+  run(db, 'UPDATE expense_types SET active = 0 WHERE id = ?', id);
+}
+
+/** True when `category` can be chosen for a new expense (built-in or one of your own types) */
+export function isExpenseChoice(db: Db, category: string): boolean {
+  return expenseChoices(db).some((c) => c.id === category);
+}
 
 export interface Expense {
   id: number;
   date: string;
   amount: Qepik;
-  category: ExpenseCategory;
+  category: string;
   note: string;
   paid_from: PaidFrom;
   shift_id: number | null;
@@ -86,7 +134,7 @@ export function addExpense(db: Db, input: ExpenseInput, userId: number | null): 
 function insertExpense(db: Db, input: ExpenseInput, userId: number | null): number {
   const amount = input.amount;
   if (amount === null || !Number.isInteger(amount) || amount <= 0) throw new UserError('Enter the amount, for example 8.50.');
-  if (!CATEGORIES.some((c) => c.id === input.category)) throw new UserError('Choose what the money was for.');
+  if (!CATEGORIES.some((c) => c.id === input.category) && !isExpenseChoice(db, input.category)) throw new UserError('Choose what the money was for.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new UserError('Choose a date.');
   if (input.date > businessDate()) throw new UserError('The date can’t be in the future.');
   const note = input.note.trim();
@@ -108,7 +156,7 @@ function insertExpense(db: Db, input: ExpenseInput, userId: number | null): numb
 
 /** POS "Cash out": cash taken from the drawer in the open shift. */
 export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string): number {
-  if (!POS_CATEGORIES.includes(category as ExpenseCategory)) throw new UserError('Choose what the money was for.');
+  if (!isExpenseChoice(db, category)) throw new UserError('Choose what the money was for.');
   if (!note.trim()) throw new UserError('Write what you bought, for example “Milk 5 L”.');
   return insertExpense(db, { date: businessDate(), amount, category, note, paidFrom: 'drawer' }, userId);
 }
@@ -153,7 +201,10 @@ export interface MonthMoney {
   moneyOut: Qepik;
   /** moneyIn − moneyOut */
   left: Qepik;
-  byCategory: { category: ExpenseCategory; label: string; total: Qepik; count: number }[];
+  /** Spent per type; each monthly bill (Rent, Utilities …) on its own */
+  byCategory: { category: string; label: string; total: Qepik; count: number }[];
+  /** Monthly payments (salaries and bills) not paid yet in this month — not money out until paid */
+  stillToPay: Qepik;
   /** Goods taken from suppliers and not paid yet (all time, not only this month) */
   owedToSuppliers: Qepik;
 }
@@ -165,9 +216,10 @@ export function monthMoney(db: Db, month: string): MonthMoney {
       coalesce(sum(cash_amount), 0) AS cash,
       coalesce(sum(card_amount), 0) AS card
     FROM orders WHERE status = 'paid' AND substr(business_date, 1, 7) = ?`, month)!;
-  const rows = all<{ category: ExpenseCategory; total: number; count: number }>(db, `
-    SELECT category, sum(amount) AS total, count(*) AS count FROM expenses
-    WHERE substr(date, 1, 7) = ? GROUP BY category ORDER BY total DESC`, month);
+  const rows = all<{ category: string; total: number; count: number }>(db, `
+    SELECT ${SPENT_KEY} AS category, sum(e.amount) AS total, count(*) AS count
+    FROM expenses e LEFT JOIN payroll pr ON pr.id = e.payroll_id
+    WHERE substr(e.date, 1, 7) = ? GROUP BY 1 ORDER BY total DESC`, month);
   const moneyOut = rows.reduce((sum, r) => sum + r.total, 0);
   return {
     month,
@@ -178,8 +230,19 @@ export function monthMoney(db: Db, month: string): MonthMoney {
     moneyOut,
     left: sales.total - moneyOut,
     byCategory: rows.map((r) => ({ ...r, label: categoryLabel(r.category) })),
+    stillToPay: stillToPay(db, month),
     owedToSuppliers: totalOwed(db),
   };
+}
+
+/** For grouping spending: a bill payment is shown under the bill's name (Rent, Utilities …) */
+export const SPENT_KEY = "CASE WHEN e.category = 'bills' THEN coalesce(pr.name, 'bills') ELSE e.category END";
+
+/** What is left to pay of the monthly payments (salaries + bills) in `month` */
+export function stillToPay(db: Db, month: string): Qepik {
+  return one<{ left: number }>(db, `
+    SELECT coalesce(sum(max(p.monthly - coalesce((SELECT sum(amount) FROM expenses e WHERE e.payroll_id = p.id AND substr(e.date, 1, 7) = ?), 0), 0)), 0) AS left
+    FROM payroll p WHERE p.active = 1`, month)!.left;
 }
 
 /** What we still owe all suppliers together (only positive balances count). */

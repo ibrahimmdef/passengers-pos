@@ -9,6 +9,7 @@ import { type Db, one, all } from '../database/db.ts';
 import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
 import type { Qepik } from './types.ts';
 import type { Unit } from './units.ts';
+import { SPENT_KEY } from './expenses.ts';
 
 /** This month: "2026-11" */
 export function currentMonth(): string {
@@ -401,8 +402,8 @@ export function monthReport(db: Db, month: string): MonthReport {
     ) WHERE date(created_at, '-${DAY_ENDS_AT_HOUR} hours') BETWEEN ? AND ?`, from, to)!;
   // Supplier payments are left out: what we bought becomes cost only when it is sold, wasted or lost.
   const spent = all<{ category: string; total: number }>(db, `
-    SELECT category, sum(amount) AS total FROM expenses
-    WHERE category <> 'suppliers' AND date BETWEEN ? AND ? GROUP BY category ORDER BY total DESC`, from, lastDay);
+    SELECT ${SPENT_KEY} AS category, sum(e.amount) AS total FROM expenses e LEFT JOIN payroll pr ON pr.id = e.payroll_id
+    WHERE e.category <> 'suppliers' AND e.date BETWEEN ? AND ? GROUP BY 1 ORDER BY total DESC`, from, lastDay);
   const spentTotal = spent.reduce((sum, c) => sum + c.total, 0);
   const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, treats: totals.treatCost, total: 0 };
   losses.total = losses.waste + losses.count + losses.staff + losses.treats;

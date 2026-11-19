@@ -185,6 +185,41 @@ test('salaries: set a monthly salary, pay in parts, it counts as an expense of t
   assert.equal(payroll.payrollForMonth(db, currentMonth()).length, 1);
 });
 
+test('monthly bills: only a plan until paid, then an expense under the bill name', () => {
+  const { db, user } = setup();
+  const today = businessDate();
+  const rent = payroll.savePerson(db, null, 'Rent', 150000, 'bill');
+  payroll.savePerson(db, null, 'Aysel', 80000);
+  let m = expenses.monthMoney(db, currentMonth());
+  assert.equal(m.stillToPay, 230000);
+  assert.equal(m.moneyOut, 0); // nothing paid yet = no money out
+
+  payroll.paySalary(db, rent, 150000, 'bank', today, '', user);
+  m = expenses.monthMoney(db, currentMonth());
+  assert.equal(m.stillToPay, 80000);
+  assert.equal(m.moneyOut, 150000);
+  assert.deepEqual(m.byCategory.map((c) => c.label), ['Rent']);
+  assert.equal(expenses.expensesInMonth(db, currentMonth())[0]!.category, 'bills');
+  assert.deepEqual(monthReport(db, currentMonth()).spent.map((c) => c.category), ['Rent']);
+});
+
+test('own expense types can be added, used on the POS and in the ERP, and hidden', () => {
+  const { db, user } = setup();
+  expenses.addExpenseType(db, 'Cleaning');
+  assert.throws(() => expenses.addExpenseType(db, 'cleaning'), /already exists/);
+  assert.throws(() => expenses.addExpenseType(db, 'Market'), /already exists/);
+  assert.ok(expenses.expenseChoices(db).some((c) => c.id === 'Cleaning'));
+  expenses.addExpense(db, { date: businessDate(), amount: 900, category: 'Cleaning', note: '', paidFrom: 'cash' }, user);
+  expenses.cashOut(db, user, 300, 'Cleaning', 'Soap');
+  assert.throws(() => expenses.cashOut(db, user, 300, 'Nope', 'x'), /what the money was for/);
+
+  const [type] = expenses.listExpenseTypes(db);
+  expenses.removeExpenseType(db, type!.id);
+  assert.ok(!expenses.expenseChoices(db).some((c) => c.id === 'Cleaning'));
+  // old expenses keep their type
+  assert.equal(expenses.monthMoney(db, currentMonth()).byCategory[0]!.label, 'Cleaning');
+});
+
 test('a repeat order starts with the last amount and price, and can be paid in full at once', () => {
   const { db, user } = setup();
   const today = businessDate();

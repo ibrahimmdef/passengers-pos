@@ -42,7 +42,7 @@ src/
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
 │   ├── expenses.ts      Xərclər: kassadan "Cash out", ERP xərcləri, ayın gəliri / xərci
-│   ├── payroll.ts       Maaşlar: kimə nə qədər, bu ay verilən / qalan, "Pay"
+│   ├── payroll.ts       Aylıq ödənişlər (maaş + kirayə, kommunal…): bu ay ödənilən / qalan, "Pay"
 │   ├── suppliers.ts     Tədarikçilər: nə gətirirlər, mal qəbulu (stok + borc), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
 │   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz, X/Z hesabat
@@ -62,7 +62,7 @@ src/
 │   └── admin/           ERP PANELİ
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
 │       ├── dashboard.ts Bugünkü satış (nağd / kart ayrı), bu ay gələn / gedən pul, 7 gün, mənfəət/zərər, az qalan stok
-│       ├── expenses.ts  Xərclər: "New expense", maaşlar, ayın siyahısı
+│       ├── expenses.ts  Xərclər: ödəniləcəklər, "New expense", öz növlər, ayın siyahısı, aylıq ödənişlər
 │       ├── suppliers.ts Tədarikçilər: təkrar sifariş, ödəniş, borc
 │       ├── month.ts     Ay adı və ‹ ay › keçidi
 │       ├── month-report.ts Aylıq hesabat: xalis mənfəət, itkilər, mənfəət/zərər, pul, gün-gün
@@ -118,9 +118,10 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
 ## Xərclər və tədarikçilər
 
-- **ERP → Expenses**: ayın bütün xərcləri, ödənildiyi günə görə. Yuxarıda: bu ay xərclənən, Market, ödənilən maaş, tədarikçiyə borc.
+- **ERP → Expenses**: ayın bütün xərcləri, ödənildiyi günə görə. Yuxarıda: bu ay xərclənən, **Still to pay** (ödənməmiş maaş və hesablar, qırmızı), ödənilən aylıq ödənişlər, tədarikçiyə borc. Altında **To pay this month**: bu ay hələ ödənməmiş maaş və hesablar mənfi (qırmızı) görünür, yanında **Pay** düyməsi.
 - **New expense**: nə üçün — **Market**, **Repairs**, **Extra**, **Other** (kassada Cash out-da da eyni seçimlər), məbləğ, qeyd, **Cash** / **Bank**, tarix. Kirayə kimi şeylər Other + qeyd ("Rent, November") ilə yazılır. (Kassanın siyirməsindən pul yalnız kassada **Cash out** ilə götürülür.)
-- **Salaries**: hər işçini aylıq maaşı ilə bir dəfə əlavə edirsiniz (POS girişi lazım deyil). Cədvəldə: maaş, bu ay verilən, qalan. **Pay** (məbləğ qalan hissə ilə dolur, Cash / Bank) — hər ödəniş həmin günün xərci olur. Ada basanda maaşı dəyişmək və ya siyahıdan çıxarmaq olar.
+- **Monthly payments** (səhifənin ən aşağısı): hər ay təkrarlanan ödənişlərin siyahısı — **Bill** (kirayə, kommunal, internet…) və ya **Salary** (işçi). Bir dəfə əlavə edirsiniz; hər ayın əvvəlində hamısı "to pay" olur. Bu yalnız plandır: **Pay** basılana qədər pul çıxmış sayılmır (Money out və "Left this month" dəyişmir). Pay (məbləğ qalan hissə ilə dolur, Cash / Bank) — həmin günün xərci olur və Monthly report-da öz adı ilə (Rent, Utilities…) görünür. Ada basanda dəyişmək və ya siyahıdan çıxarmaq olar.
+- **Öz xərc növləri**: "New expense" formasının altında **+ Add type** (məs. Cleaning). Yeni növ həm ERP-də, həm POS "Cash out"-da seçilir; × ilə gizlədilir, köhnə xərclər öz növünü saxlayır.
 - **ERP → Suppliers**: hər tədarikçinin **gətirdiyi mallar** siyahısı var (Milk farm → Milk; Fine Cup → sirop, Coca-Cola). Siyahıya tədarikçi səhifəsində "+ Add to their list" ilə və ya yeni xammal yaradanda "Supplier" seçərək əlavə olunur; xammalın səhifəsində "Who brings it".
 - **Tədarikçi nə gətirir**: tədarikçi əlavə edəndə "What do they bring?" altında xammal və sayılan məhsulları işarələyirsiniz. Sonra dəyişmək üçün tədarikçinin səhifəsində **Edit items ›**. Sifariş formunda yalnız bunlar çıxır.
 - **New order** (təkrar sifariş): tədarikçinin malları keçən dəfəki miqdar və qiymətlə özü dolur — gələnləri işarələyin (yazanda özü işarələnir), fərqlisini dəyişin, **Not paid** / **Cash** / **Bank** seçib **Receive order**. Stok artır, orta maya dəyəri yenilənir. Not paid → borc artır; Cash / Bank → bütün sifariş dərhal ödənir (xərc). Ödəniş seçimi də keçən dəfəki kimi başlayır. Səhv qəbul silinəndə stok geri götürülür.

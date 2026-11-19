@@ -156,7 +156,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.get('/pos/cash-out', (req, reply) => {
     const shift = currentShift(db);
     if (!shift) throw new UserError('Open a shift first.');
-    send(reply, cashOutSheet(expenses.shiftCashOuts(db, shift.id)));
+    send(reply, cashOutSheet(expenses.shiftCashOuts(db, shift.id), expenses.expenseChoices(db)));
   });
 
   app.post<{ Body: { amount?: string; category?: string; note?: string } }>('/pos/cash-out', (req, reply) => {
