@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // BROWSER SIDE OF THE POS
 //   • clock • toasts (green / red) • "Cancel order" confirmation
+//   • ERP: pages swap without a full reload, scroll stays on the same page
 //   • payment sheet: Cash/Card, numpad, change calculation
 // Browsers can’t run TypeScript directly, so this file is JS.
 // ─────────────────────────────────────────────────────────────
@@ -29,11 +30,18 @@
     document.getElementById('toasts').append(el);
     setTimeout(() => el.remove(), 4000);
   }
-  const initial = document.getElementById('initial-toast');
-  if (initial) {
+  // toast that came with the page (?saved= / ?error=); also after an ERP page swap
+  function initialToast() {
+    const initial = document.getElementById('initial-toast');
+    if (!initial) return;
+    initial.remove();
     showToast(initial.content.textContent.trim(), initial.dataset.tone || 'ready');
-    history.replaceState(null, '', location.pathname); // don't repeat the toast on refresh
+    // drop ?saved= / ?error= from the address so a refresh doesn't repeat the toast (keep ?month= etc.)
+    const url = new URL(location.href);
+    ['saved', 'error', 'done'].forEach((k) => url.searchParams.delete(k));
+    history.replaceState(history.state, '', url.pathname + url.search);
   }
+  initialToast();
 
   // server can show a toast with the HX-Trigger header: {"toast": "Sent to the bar"}
   document.body.addEventListener('toast', (e) => showToast(e.detail.value));
@@ -65,19 +73,48 @@
 
   // ERP "Larger text" / "Normal text": remembered in this browser only, so a big
   // monitor can use large text while a notebook keeps the normal size
-  const sizeBtn = document.querySelector('[data-erp-size]');
   const sizeLabel = () => {
-    if (sizeBtn) sizeBtn.textContent = document.documentElement.classList.contains('is-large') ? 'Normal text' : 'Larger text';
+    const btn = document.querySelector('[data-erp-size]');
+    if (btn) btn.textContent = document.documentElement.classList.contains('is-large') ? 'Normal text' : 'Larger text';
   };
   sizeLabel();
-  sizeBtn?.addEventListener('click', () => {
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-erp-size]')) return;
     const large = document.documentElement.classList.toggle('is-large');
     try { localStorage.setItem('erp-size', large ? 'large' : 'normal'); } catch { /* private window: works until reload */ }
     sizeLabel();
   });
 
+  // ── ERP page swaps (hx-boost) ──
+  // A click inside the ERP loads the next page in the background and swaps it in,
+  // instead of a full reload. When it is the same page again (a form saved, a
+  // period tab), the scroll position stays where it was.
+  let fromPath = null;
+  document.body.addEventListener('htmx:beforeRequest', (e) => {
+    if (e.detail.boosted) fromPath = location.pathname;
+  });
+  document.body.addEventListener('htmx:beforeSwap', (e) => {
+    if (!e.detail.boosted || !fromPath) return;
+    // the answer after a redirect: same page → don't jump to the top
+    if (new URL(e.detail.xhr.responseURL).pathname === fromPath) e.detail.swapOverride = 'innerHTML show:none';
+  });
+  document.body.addEventListener('htmx:afterSettle', (e) => {
+    if (!e.detail.boosted) return;
+    fromPath = null;
+    sizeLabel();
+    initialToast();
+  });
+  // boosted forms with data-ask: confirm first (htmx sends them before a normal submit listener runs)
+  document.body.addEventListener('htmx:confirm', (e) => {
+    const form = e.detail.elt.closest?.('form[data-ask]');
+    if (!form) return;
+    e.preventDefault();
+    if (window.confirm(form.dataset.ask)) e.detail.issueRequest(true);
+  });
+
   // forms with data-ask="Are you sure …?" ask before sending (e.g. remove a cash out or an expense)
   document.addEventListener('submit', (e) => {
+    if (e.defaultPrevented) return; // an ERP form already handled by htmx (see htmx:confirm)
     const ask = e.target.closest('form[data-ask]');
     if (ask && !window.confirm(ask.dataset.ask)) e.preventDefault();
   });

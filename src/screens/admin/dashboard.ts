@@ -81,7 +81,7 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
         <h2>Busy hours</h2>
         <div class="p-seg" role="tablist" aria-label="Period">
           ${([[1, 'Today'], [7, '7 days'], [30, '30 days']] as const).map(([d, label]) => html`
-            <a role="tab" class="p-seg__link" aria-selected="${d === hoursPeriod}" href="/admin?hours=${d}#busy">${label}</a>`)}
+            <a role="tab" class="p-seg__link" aria-selected="${d === hoursPeriod}" href="/admin?hours=${d}">${label}</a>`)}
         </div>
       </div>
       ${hoursChart(hours, hoursPeriod)}
