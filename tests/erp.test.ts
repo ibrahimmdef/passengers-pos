@@ -9,7 +9,8 @@ import * as orders from '../src/logic/orders.ts';
 import * as catalog from '../src/logic/catalog.ts';
 import * as stock from '../src/logic/stock.ts';
 import * as tablesAdmin from '../src/logic/tables-admin.ts';
-import { salesSummary, topProducts, dailySales, ordersInShift } from '../src/logic/reports.ts';
+import { salesSummary, topProducts, dailySales, ordersInShift, ordersOnDate } from '../src/logic/reports.ts';
+import { handOver } from '../src/logic/shifts.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { UserError } from '../src/logic/errors.ts';
 
@@ -151,4 +152,19 @@ test('shift orders show who opened and who closed each sale', () => {
   const [row] = ordersInShift(db, shiftId);
   assert.equal(row!.opened_by_name, 'Murad');
   assert.equal(row!.closed_by_name, 'Aysel');
+  assert.equal(row!.shift_no, 1); // the first shift of the day
+});
+
+test('sales show which shift of the day each order belongs to', () => {
+  const { db, latte, table } = setup();
+  const murad = run(db, "INSERT INTO users (name, role) VALUES ('Murad', 'cashier')").id;
+  const aysel = run(db, "INSERT INTO users (name, role) VALUES ('Aysel', 'cashier')").id;
+  orders.addItem(db, table, latte, murad);
+  orders.pay(db, table, { method: 'cash', received: null }, murad);
+  handOver(db, murad, aysel, 0, '');                // shift 1 closes, shift 2 opens for Aysel
+  orders.addItem(db, table, latte, aysel);
+  orders.pay(db, table, { method: 'cash', received: null }, aysel);
+  const rows = ordersOnDate(db, businessDate());
+  assert.deepEqual(rows.map((r) => [r.closed_by_name, r.shift_no]), [['Aysel', 2], ['Murad', 1]]);
+  assert.equal(rows[0]!.shift_opened_by, 'Aysel');
 });

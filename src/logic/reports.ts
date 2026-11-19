@@ -172,15 +172,24 @@ export interface SaleRow {
   opened_by_name: string | null;
   /** Who paid / closed it (after "Switch user" this is the person who was logged in) */
   closed_by_name: string | null;
+  shift_id: number | null;
+  /** 1 = the first shift opened that day, 2 = the second … */
+  shift_no: number | null;
+  /** Who opened that shift */
+  shift_opened_by: string | null;
 }
 
 const SALE_ROW = `
   SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
     (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
-    uo.name AS opened_by_name, uc.name AS closed_by_name
+    uo.name AS opened_by_name, uc.name AS closed_by_name,
+    o.shift_id, su.name AS shift_opened_by,
+    (SELECT count(*) FROM shifts s2 WHERE substr(s2.opened_at, 1, 10) = substr(s.opened_at, 1, 10) AND s2.id <= s.id) AS shift_no
   FROM orders o JOIN tables t ON t.id = o.table_id
   LEFT JOIN users uo ON uo.id = o.user_id
-  LEFT JOIN users uc ON uc.id = o.closed_by`;
+  LEFT JOIN users uc ON uc.id = o.closed_by
+  LEFT JOIN shifts s ON s.id = o.shift_id
+  LEFT JOIN users su ON su.id = s.opened_by`;
 
 /** All orders of a day (open, paid, staff, void) — for the Sales page. */
 export function ordersOnDate(db: Db, date: string): SaleRow[] {
