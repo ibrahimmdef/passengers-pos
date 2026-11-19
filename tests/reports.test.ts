@@ -89,3 +89,11 @@ test('seven days are returned, newest first, with empty days as zero', () => {
   assert.equal(days[6]!.date, '2026-11-12');
   assert.equal(days[3]!.revenue, 0);
 });
+
+test('waste written at 00:30 counts for the working day before (the day ends at 02:00)', () => {
+  const { db, cake } = setup();
+  stock.moveStock(db, cake, 'waste', 1, 'Dropped');
+  run(db, "UPDATE stock_moves SET created_at = '2026-11-19 00:30:00' WHERE reason = 'waste'");
+  assert.equal(dailyResults(db, '2026-11-18', 1)[0]!.waste, 250);
+  assert.equal(dailyResults(db, '2026-11-19', 1)[0]!.waste, 0);
+});

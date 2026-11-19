@@ -8,7 +8,7 @@
 //   4. listens on http://localhost:8000
 //   5. sends queued print jobs to the printer every second
 // ─────────────────────────────────────────────────────────────
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import formbody from '@fastify/formbody';
 import { resolve } from 'node:path';
@@ -20,6 +20,7 @@ import posRoutes from './routes/pos.ts';
 import adminRoutes from './routes/admin.ts';
 import { processQueue } from './logic/printing.ts';
 import { closeOverdueShift } from './logic/shifts.ts';
+import { errorScreen } from './screens/error.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const db = openDb();
@@ -36,13 +37,17 @@ await app.register(fastifyStatic, {
 });
 
 // ── errors: UserError → plain text (red toast), anything else → generic message ──
+// htmx requests get plain text (shown as a red toast); a page opened directly gets a page.
+const sendError = (req: { headers: Record<string, unknown> }, reply: FastifyReply, code: number, message: string) => {
+  if (req.headers['hx-request']) return reply.code(code).type('text/plain; charset=utf-8').send(message);
+  return reply.code(code).type('text/html; charset=utf-8').send(String(errorScreen(message)));
+};
 app.setErrorHandler((err, req, reply) => {
-  if (err instanceof UserError) {
-    return reply.code(422).type('text/plain; charset=utf-8').send(err.message);
-  }
+  if (err instanceof UserError) return sendError(req, reply, 422, err.message);
   req.log.error(err);
-  reply.code(500).type('text/plain; charset=utf-8').send('Something went wrong. Try again.');
+  return sendError(req, reply, 500, 'Something went wrong. Try again.');
 });
+app.setNotFoundHandler((req, reply) => sendError(req, reply, 404, 'This page does not exist.'));
 
 // ── who may open what (login, admin-only ERP) ──
 installGuards(app, db);

@@ -73,7 +73,7 @@ export function staffIngredientUsage(db: Db, month: string): StaffIngredientRow[
   return all<StaffIngredientRow>(db, `
     SELECT i.name, i.unit, -sum(m.qty_delta) AS qty
     FROM ingredient_moves m JOIN ingredients i ON i.id = m.ingredient_id
-    WHERE m.reason = 'staff' AND substr(m.created_at, 1, 7) = ?
+    WHERE m.reason = 'staff' AND substr(date(m.created_at, '-${DAY_ENDS_AT_HOUR} hours'), 1, 7) = ?
     GROUP BY m.ingredient_id ORDER BY i.name`, month);
 }
 
@@ -276,9 +276,9 @@ export function dailyResults(db: Db, endDate: string, days = 7): DayResult[] {
     GROUP BY o.business_date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r.cost]));
   const waste = new Map(all<{ date: string; value: number }>(db, `
     SELECT date, sum(value) AS value FROM (
-      SELECT substr(created_at, 1, 10) AS date, coalesce(cost, 0) AS value FROM ingredient_moves WHERE reason = 'waste'
+      SELECT date(created_at, '-${DAY_ENDS_AT_HOUR} hours') AS date, coalesce(cost, 0) AS value FROM ingredient_moves WHERE reason = 'waste'
       UNION ALL
-      SELECT substr(created_at, 1, 10) AS date, coalesce(cost, 0) AS value FROM stock_moves WHERE reason = 'waste'
+      SELECT date(created_at, '-${DAY_ENDS_AT_HOUR} hours') AS date, coalesce(cost, 0) AS value FROM stock_moves WHERE reason = 'waste'
     ) WHERE date > date(?, ?) AND date <= ? GROUP BY date`, endDate, `-${days} days`, endDate).map((r) => [r.date, r.value]));
 
   const out: DayResult[] = [];
@@ -369,7 +369,7 @@ export function monthReport(db: Db, month: string): MonthReport {
       SELECT qty_delta, cost, created_at FROM ingredient_moves WHERE reason = 'adjust' AND coalesce(note, '') NOT IN ('Delivery deleted', 'Starting stock')
       UNION ALL
       SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND coalesce(note, '') NOT IN ('Delivery deleted', 'Starting stock')
-    ) WHERE substr(created_at, 1, 10) BETWEEN ? AND ?`, from, to)!;
+    ) WHERE date(created_at, '-${DAY_ENDS_AT_HOUR} hours') BETWEEN ? AND ?`, from, to)!;
   // Supplier payments are left out: what we bought becomes cost only when it is sold, wasted or lost.
   const spent = all<{ category: string; total: number }>(db, `
     SELECT category, sum(amount) AS total FROM expenses
