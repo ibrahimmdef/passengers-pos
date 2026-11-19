@@ -19,6 +19,7 @@ import authRoutes from './routes/auth.ts';
 import posRoutes from './routes/pos.ts';
 import adminRoutes from './routes/admin.ts';
 import { processQueue } from './logic/printing.ts';
+import { closeOverdueShift } from './logic/shifts.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const db = openDb();
@@ -59,6 +60,11 @@ const port = Number(process.env.PORT ?? 8000);
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' });
 console.log(`Passengers POS: http://localhost:${port}/pos`);
 
+// ── a shift left open after 02:00 closes by itself (it belongs to that working day) ──
+const closeOverdue = () => { try { closeOverdueShift(db); } catch (err) { app.log.error(err); } };
+closeOverdue();
+const dayEnd = setInterval(closeOverdue, 60_000);
+
 // ── printing: send queued tickets every second (never blocks a sale) ──
 const printer = setInterval(() => {
   processQueue(db).catch((err) => app.log.error(err));
@@ -67,6 +73,7 @@ const printer = setInterval(() => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     clearInterval(printer);
+    clearInterval(dayEnd);
     await app.close();
     db.close();
     process.exit(0);

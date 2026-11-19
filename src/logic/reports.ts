@@ -6,7 +6,7 @@
 // report, and (only in the monthly report) its cost is counted as a loss in net profit.
 // ─────────────────────────────────────────────────────────────
 import { type Db, one, all } from '../database/db.ts';
-import { businessDate } from './money.ts';
+import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
 import type { Qepik } from './types.ts';
 import type { Unit } from './units.ts';
 
@@ -173,7 +173,7 @@ export interface SaleRow {
   /** Who paid / closed it (after "Switch user" this is the person who was logged in) */
   closed_by_name: string | null;
   shift_id: number | null;
-  /** 1 = the first shift opened that day, 2 = the second … */
+  /** 1 = the first shift of that working day (which ends at 02:00), 2 = the second … */
   shift_no: number | null;
   /** Who opened that shift */
   shift_opened_by: string | null;
@@ -184,7 +184,8 @@ const SALE_ROW = `
     (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
     uo.name AS opened_by_name, uc.name AS closed_by_name,
     o.shift_id, su.name AS shift_opened_by,
-    (SELECT count(*) FROM shifts s2 WHERE substr(s2.opened_at, 1, 10) = substr(s.opened_at, 1, 10) AND s2.id <= s.id) AS shift_no
+    (SELECT count(*) FROM shifts s2
+      WHERE date(s2.opened_at, '-${DAY_ENDS_AT_HOUR} hours') = date(s.opened_at, '-${DAY_ENDS_AT_HOUR} hours') AND s2.id <= s.id) AS shift_no
   FROM orders o JOIN tables t ON t.id = o.table_id
   LEFT JOIN users uo ON uo.id = o.user_id
   LEFT JOIN users uc ON uc.id = o.closed_by

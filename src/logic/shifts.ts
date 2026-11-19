@@ -17,6 +17,7 @@
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import type { Qepik } from './types.ts';
+import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
 
 export interface Shift {
   id: number;
@@ -153,5 +154,26 @@ export function handOver(db: Db, fromUserId: number, toUserId: number, countedCa
     const opened = openShift(db, toUserId, countedCash);
     run(db, "UPDATE orders SET user_id = ? WHERE status = 'open'", toUserId);
     return { closed, opened };
+  });
+}
+
+/**
+ * The working day ends at 02:00. A shift still open after that (nobody closed it)
+ * is closed by itself at 02:00, so it stays in that day's reports. Its cash was not
+ * counted (counted = empty). Open tables wait for the next shift as usual.
+ * Called every minute by the server and when it starts. Returns the closed shift, or null.
+ */
+export function closeOverdueShift(db: Db, now: Date = new Date()): Shift | null {
+  return tx(db, () => {
+    const shift = currentShift(db);
+    if (!shift) return null;
+    const day = one<{ day: string }>(db, `SELECT date(?, '-${DAY_ENDS_AT_HOUR} hours') AS day`, shift.opened_at)!.day;
+    if (day >= businessDate(now)) return null;
+    const summary = shiftSummary(db, shift.id);
+    run(db, `
+      UPDATE shifts SET closed_at = date(?, '+1 day') || ' 0${DAY_ENDS_AT_HOUR}:00:00', closed_by = NULL,
+        expected_cash = ?, counted_cash = NULL, note = 'Closed by itself at 0${DAY_ENDS_AT_HOUR}:00 — cash not counted'
+      WHERE id = ?`, day, summary.expectedCash, shift.id);
+    return getShift(db, shift.id);
   });
 }

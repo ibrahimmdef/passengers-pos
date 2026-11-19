@@ -10,7 +10,7 @@ import * as catalog from '../src/logic/catalog.ts';
 import * as stock from '../src/logic/stock.ts';
 import * as tablesAdmin from '../src/logic/tables-admin.ts';
 import { salesSummary, topProducts, dailySales, ordersInShift, ordersOnDate } from '../src/logic/reports.ts';
-import { handOver } from '../src/logic/shifts.ts';
+import { handOver, closeOverdueShift, openShift } from '../src/logic/shifts.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { UserError } from '../src/logic/errors.ts';
 
@@ -171,4 +171,34 @@ test('a new counted item gets its price, cost, starting stock and supplier in on
   stock.saveCountedItem(db, id, { name: 'Brownie XL', categoryId: cat, price: 700, unitCost: null, startQty: 0, supplierIds: [], active: true });
   const q = catalog.getProduct(db, id);
   assert.deepEqual([q.name, q.price, q.stock_qty, q.unit_cost, q.sku], ['Brownie XL', 700, 12, 250, p.sku]);
+});
+
+// ── The working day ends at 02:00 ──
+
+test('the working day ends at 02:00, not at midnight', () => {
+  // Baku is UTC+4: 21:30 UTC = 01:30 in Baku on the 19th → still the 18th
+  assert.equal(businessDate(new Date('2026-11-18T21:30:00Z')), '2026-11-18');
+  assert.equal(businessDate(new Date('2026-11-18T22:00:00Z')), '2026-11-19'); // 02:00 → new day
+  assert.equal(businessDate(new Date('2026-11-18T19:59:00Z')), '2026-11-18'); // 23:59
+});
+
+test('a shift left open after 02:00 closes by itself and stays in its day; shift numbers start again', () => {
+  const { db, latte, table } = setup();
+  const shift = one<{ id: number }>(db, 'SELECT id FROM shifts WHERE closed_at IS NULL')!.id;
+  run(db, "UPDATE shifts SET opened_at = '2026-11-18 18:00:00' WHERE id = ?", shift);
+  // still the same working day at 01:30 → nothing happens
+  assert.equal(closeOverdueShift(db, new Date('2026-11-18T21:30:00Z')), null);
+  // 02:01 → closed by itself at 02:00, cash not counted
+  const closed = closeOverdueShift(db, new Date('2026-11-18T22:01:00Z'))!;
+  assert.equal(closed.closed_at, '2026-11-19 02:00:00');
+  assert.equal(closed.counted_cash, null);
+  assert.equal(closeOverdueShift(db, new Date('2026-11-18T22:05:00Z')), null); // nothing open any more
+
+  // the morning shift is shift 1 of the new day
+  const userId = one<{ id: number }>(db, 'SELECT opened_by AS id FROM shifts WHERE id = ?', shift)!.id;
+  const next = openShift(db, userId, 0);
+  run(db, "UPDATE shifts SET opened_at = '2026-11-19 09:00:00' WHERE id = ?", next.id);
+  orders.addItem(db, table, latte, userId);
+  orders.pay(db, table, { method: 'cash', received: null }, userId);
+  assert.equal(ordersInShift(db, next.id)[0]!.shift_no, 1);
 });

@@ -127,7 +127,9 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Pay what we owe**: borcu sonra ödəyəndə (məs. 150 ₼ borcdan 100 ₼) — borc 50 ₼ qalır, ödəniş xərc olur (Suppliers), Cash və ya Bank.
 - Xammal və Counted items səhifəsində artıq yalnız **Counted** (sayım) və **Waste** var; mal qəbulu tədarikçi üzərindən gedir. Sayımda fərq pulla göstərilir: **Lost** (az çıxdı) / **Extra** (çox çıxdı).
 - **Məhsul kodu** özü dolur: kateqoriyanın hərfləri + növbəti nömrə (Coffee → CF-09, Cold → CL, Cocktails → CK, Desserts → DS-06): hərflər kateqoriyanın ingiliscə adından (ilk hərf + növbəti samit). Kateqoriyanı dəyişəndə kod da dəyişir; istəsəniz özünüz yaza bilərsiniz.
-- **Hansı smena**: ERP → Sales-də hər çekin yanında "Shift 1", "Shift 2" … — həmin günün neçənci smenası (basanda smena səhifəsi açılır, kim açıb orada görünür).
+- **İş günü gecə 02:00-da bitir**: 01:30-da vurulan satış hələ dünənki gündür. Saat 02:00-dan sonra açılan hər smena yeni günün smenasıdır (nömrə yenidən Shift 1-dən başlayır).
+- **Bağlanmamış smena özü bağlanır**: smena 02:00-dan sonra hələ açıqdırsa, proqram onu özü bağlayır (bağlanma vaxtı 02:00, kassa "Not counted") — o, dünənki hesabatda qalır. Səhər yeni smena açılır, açıq masalar ona keçir.
+- **Hansı smena**: ERP → Sales-də hər çekin yanında "Shift 1", "Shift 2" … — həmin iş gününün neçənci smenası (basanda smena səhifəsi açılır, kim açıb orada görünür).
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Counted items** (ədədlə satılan: desert, Coca-Cola …): siyahıda ad, kim gətirir, qiymət, maya dəyəri, stok. **New counted item**: ad, kateqoriya, qiymət, maya dəyəri, indi neçə var, kim gətirir (tədarikçinin sifariş formunda çıxır). Mala basanda: **Count** (indi neçə var), **Waste** (neçə xarab oldu, niyə), detallar və həmin malın tarixçəsi.
 - **Böyük monitor**: ERP menyusunun altında "Larger text" — həmin kompüterdə ERP 30% böyük görünür (notebook-da normal qalır). Geri: "Normal text".

@@ -127,7 +127,8 @@ export function handoverScreen(o: { people: User[]; current: User; selected: Use
 }
 
 export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: Flash | null): SafeHtml {
-  const diff = (z.shift.counted_cash ?? 0) - (z.shift.expected_cash ?? 0);
+  const counted = z.shift.counted_cash;
+  const diff = counted === null ? null : counted - (z.shift.expected_cash ?? 0);
   const diffClass = diff === 0 ? 'p-delta--plus' : 'p-delta--minus';
   return authPage(`Shift #${z.shift.id}`, flash, html`
   <div class="p-auth__head">
@@ -137,8 +138,8 @@ export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: 
   ${summaryBlock(z)}
   <ul class="p-list">
     <li class="p-row"><div class="p-row__main">Expected cash</div><span class="p-row__end num">${azn(z.shift.expected_cash ?? 0)}</span></li>
-    <li class="p-row"><div class="p-row__main">Counted cash</div><span class="p-row__end num">${azn(z.shift.counted_cash ?? 0)}</span></li>
-    <li class="p-row"><div class="p-row__main t-headline">Difference</div><span class="p-row__end num t-headline ${diffClass}">${diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`}</span></li>
+    <li class="p-row"><div class="p-row__main">Counted cash</div><span class="p-row__end num">${counted === null ? 'Not counted' : azn(counted)}</span></li>
+    <li class="p-row"><div class="p-row__main t-headline">Difference</div><span class="p-row__end num t-headline ${diffClass}">${diff === null ? '—' : diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`}</span></li>
     ${z.shift.note ? html`<li class="p-row"><div class="p-row__main">Note</div><span class="t-subhead t-secondary">${z.shift.note}</span></li>` : ''}
   </ul>
   <div class="p-inline" style="justify-content:center">

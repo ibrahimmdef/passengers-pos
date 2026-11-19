@@ -104,7 +104,7 @@ export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number 
         <thead><tr><th>Shift</th><th>Time</th><th class="r">Sales</th><th class="r">Cash difference</th><th class="r">Report</th></tr></thead>
         <tbody>
           ${shifts.map((s) => {
-            const diff = s.closed_at ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
+            const diff = s.closed_at && s.counted_cash !== null ? s.counted_cash - (s.expected_cash ?? 0) : null;
             return html`
           <tr>
             <td><a class="t-headline p-link num" href="/admin/shifts/${s.id}">#${s.id}</a></td>
@@ -132,7 +132,7 @@ export function shiftsScreen(shifts: (Shift & { revenue: number; orders: number 
 export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: SaleRow[], canPrint: boolean, flash: Flash | null): SafeHtml {
   const s = z.shift;
   const closed = Boolean(s.closed_at);
-  const diff = closed ? (s.counted_cash ?? 0) - (s.expected_cash ?? 0) : null;
+  const diff = closed && s.counted_cash !== null ? s.counted_cash - (s.expected_cash ?? 0) : null;
   const row = (label: string, value: string | SafeHtml) => html`<li class="p-row"><div class="p-row__main">${label}</div><span class="p-row__end num">${value}</span></li>`;
 
   return adminPage({
@@ -153,7 +153,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
       ${statCard('Sales', azn(z.revenue), `${z.orders} paid ${z.orders === 1 ? 'order' : 'orders'}`)}
       ${statCard('Cash', azn(z.cash))}
       ${statCard('Card', azn(z.card))}
-      ${statCard('Cash difference', diff === null ? '—' : diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`, closed ? 'counted − expected' : 'shift still open')}
+      ${statCard('Cash difference', diff === null ? '—' : diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`, !closed ? 'shift still open' : s.counted_cash === null ? 'cash not counted' : 'counted − expected')}
     </div>
     <div class="p-two-col">
       <ul class="p-list">

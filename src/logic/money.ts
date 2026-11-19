@@ -27,9 +27,16 @@ export function parseAzn(text: string | undefined): Qepik | null {
   return Math.round(Number(clean) * 100);
 }
 
-/** Today in Baku time: "2026-11-18" */
+/**
+ * The café's working day ends at 02:00, not at midnight:
+ * a sale at 01:30 on the 19th still belongs to the 18th.
+ */
+export const DAY_ENDS_AT_HOUR = 2;
+
+/** The working day in Baku time: "2026-11-18" (until 02:00 on the 19th) */
 export function businessDate(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(now);
+  const shifted = new Date(now.getTime() - DAY_ENDS_AT_HOUR * 3600_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(shifted);
 }
 
 /** Order number: 7 → "#007" */
