@@ -1,8 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREENS: SUPPLIERS
-//   /admin/suppliers      everyone we buy from and what we owe each of them
+//   /admin/suppliers      everyone we buy from and what we owe each of them;
+//                         "Add a supplier" with what they bring (tick boxes)
 //   /admin/suppliers/:id  one supplier:
-//       • New order: only what this supplier brings (+ add another item to their list),
+//       • New order: only what this supplier brings ("Edit items ›" → /admin/suppliers/:id/items),
 //         each row starts with last time's amount and price — tick what came;
 //         Not paid (we owe it) / Cash / Bank (paid in full now)
 //       • Pay what we owe: cash or bank → an expense, we owe less
@@ -24,7 +25,7 @@ function owedBadge(owed: number): SafeHtml {
 
 const shortDate = (d: string | null) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '—');
 
-export function suppliersScreen(list: (Supplier & { brings?: string })[], flash: Flash | null): SafeHtml {
+export function suppliersScreen(list: (Supplier & { brings?: string })[], all: SupplierItem[], flash: Flash | null): SafeHtml {
   const owed = list.reduce((sum, s) => sum + Math.max(0, s.owed), 0);
   return adminPage({
     title: 'Suppliers',
@@ -57,13 +58,16 @@ export function suppliersScreen(list: (Supplier & { brings?: string })[], flash:
 
     <section class="p-section">
       <h2>Add a supplier</h2>
-      <form class="p-form p-inline" method="post" action="/admin/suppliers" style="max-width:none">
-        <input class="p-input" name="name" placeholder="Name, e.g. Milk farm" aria-label="Name" required>
-        <input class="p-input num" name="phone" placeholder="Phone (optional)" aria-label="Phone" style="flex:none;width:200px">
-        <input class="p-input" name="note" placeholder="Note (optional)" aria-label="Note">
-        <button class="p-btn p-btn--filled">Add supplier</button>
+      <form class="p-form" method="post" action="/admin/suppliers" style="max-width:760px">
+        <div class="p-inline">
+          <input class="p-input" name="name" placeholder="Name, e.g. Milk farm" aria-label="Name" required>
+          <input class="p-input num" name="phone" placeholder="Phone (optional)" aria-label="Phone" style="flex:none;width:180px">
+          <input class="p-input" name="note" placeholder="Note (optional)" aria-label="Note">
+        </div>
+        <span class="t-subhead">What do they bring?</span>
+        ${itemChoices(all, new Set())}
+        <div class="p-form__actions"><button class="p-btn p-btn--filled">Add supplier</button></div>
       </form>
-      <p class="t-footnote t-secondary" style="margin:0">Then open the supplier and add what they bring — or choose the supplier when you create an ingredient.</p>
     </section>`,
   });
 }
@@ -72,15 +76,13 @@ interface SupplierPage {
   supplier: Supplier;
   /** What they bring */
   items: SupplierItem[];
-  /** Everything else that can be added to their list */
-  others: SupplierItem[];
   history: SupplierEntry[];
   today: string;
   /** How the last order was paid ('' = not paid) */
   lastPaid: string;
 }
 
-export function supplierScreen({ supplier: s, items, others, history, today, lastPaid }: SupplierPage, flash: Flash | null): SafeHtml {
+export function supplierScreen({ supplier: s, items, history, today, lastPaid }: SupplierPage, flash: Flash | null): SafeHtml {
   return adminPage({
     title: s.name,
     section: 'suppliers',
@@ -97,9 +99,11 @@ export function supplierScreen({ supplier: s, items, others, history, today, las
     </div>
 
     <section class="p-section">
-      <h2>New order</h2>
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>New order</h2>
+        <a class="p-btn p-btn--plain p-btn--sm" href="/admin/suppliers/${s.id}/items">Edit items ›</a>
+      </div>
       ${deliveryForm(s, items, today, lastPaid)}
-      ${itemsEditor(s, items, others)}
     </section>
 
     <section class="p-section">
@@ -175,7 +179,7 @@ function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPai
   return html`
   <form class="p-form" method="post" action="/admin/suppliers/${s.id}/delivery" style="max-width:760px" data-order>
     ${items.length === 0
-      ? html`<p class="p-note">Add what ${s.name} brings below — then you only tick what came.</p>`
+      ? html`<p class="p-note">Choose what ${s.name} brings: <a class="p-link" href="/admin/suppliers/${s.id}/items">Edit items ›</a> — then you only tick what came.</p>`
       : html`
     <div class="p-table-wrap">
       <table class="p-table p-table--compact">
@@ -210,23 +214,38 @@ function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPai
   </form>`;
 }
 
-/** "What they bring": remove an item, or add another ingredient / counted item to their list. */
-function itemsEditor(s: Supplier, items: SupplierItem[], others: SupplierItem[]): SafeHtml {
+/** Tick boxes for every ingredient and counted item: what a supplier brings */
+function itemChoices(all: SupplierItem[], chosen: Set<string>): SafeHtml {
+  const group = (title: string, list: SupplierItem[]) => list.length === 0 ? '' : html`
+    <div class="p-field">
+      <span>${title}</span>
+      <div class="p-choices">
+        ${list.map((i) => html`
+        <label class="p-choice"><input type="checkbox" name="items" value="${i.kind}:${i.id}" ${chosen.has(`${i.kind}:${i.id}`) ? 'checked' : ''}><span>${i.name}</span></label>`)}
+      </div>
+    </div>`;
+  if (all.length === 0) return html`<p class="p-field__hint">No ingredients yet — add them on <a class="p-link" href="/admin/ingredients">Ingredients</a>.</p>`;
   return html`
-  <div class="p-inline" style="flex-wrap:wrap;gap:var(--s2)">
-    <span class="t-subhead t-secondary">${s.name} brings:</span>
-    ${items.map((i) => html`
-    <form method="post" action="/admin/suppliers/${s.id}/items" style="display:inline">
-      <input type="hidden" name="item" value="${i.kind}:${i.id}">
-      <button class="p-badge" name="remove" value="1" title="Remove ${i.name} from their list" style="border:0;cursor:pointer">${i.name} ✕</button>
-    </form>`)}
-    ${others.length ? html`
-    <form class="p-inline" method="post" action="/admin/suppliers/${s.id}/items">
-      <select class="p-select p-input--sm" name="item" aria-label="Item to add" style="width:auto">
-        ${others.map((i) => html`<option value="${i.kind}:${i.id}">${i.name}${i.kind === 'product' ? ' (counted item)' : ''}</option>`)}
-      </select>
-      <button class="p-btn p-btn--tinted p-btn--sm">+ Add to their list</button>
-    </form>` : ''}
-    <a class="p-btn p-btn--plain p-btn--sm" href="/admin/ingredients">New ingredient ›</a>
-  </div>`;
+    ${group('Ingredients', all.filter((i) => i.kind === 'ingredient'))}
+    ${group('Counted items', all.filter((i) => i.kind === 'product'))}`;
+}
+
+/** ERP → Suppliers → a supplier → Edit items: what they bring (shown in their order form). */
+export function supplierItemsScreen(s: Supplier, all: SupplierItem[], items: SupplierItem[], flash: Flash | null): SafeHtml {
+  return adminPage({
+    title: `${s.name} brings`,
+    section: 'suppliers',
+    subtitle: 'Tick what this supplier brings. Only these show in their order form.',
+    actions: html`<a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">‹ ${s.name}</a>`,
+    flash,
+    body: html`
+    <form class="p-form" method="post" action="/admin/suppliers/${s.id}/items" style="max-width:760px">
+      ${itemChoices(all, new Set(items.map((i) => `${i.kind}:${i.id}`)))}
+      <span class="p-field__hint">Something new? Add it on <a class="p-link" href="/admin/ingredients">Ingredients</a> first.</span>
+      <div class="p-form__actions">
+        <a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">Cancel</a>
+        <button class="p-btn p-btn--filled">Save</button>
+      </div>
+    </form>`,
+  });
 }

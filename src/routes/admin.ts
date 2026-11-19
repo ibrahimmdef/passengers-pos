@@ -65,13 +65,13 @@ import * as settingsLogic from '../logic/settings.ts';
 import * as printing from '../logic/printing.ts';
 import * as auth from '../logic/auth.ts';
 import * as shiftsLogic from '../logic/shifts.ts';
-import { all } from '../database/db.ts';
+import { all, tx } from '../database/db.ts';
 import * as expenses from '../logic/expenses.ts';
 import * as payroll from '../logic/payroll.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
-import { suppliersScreen, supplierScreen } from '../screens/admin/suppliers.ts';
+import { suppliersScreen, supplierScreen, supplierItemsScreen } from '../screens/admin/suppliers.ts';
 
 type IdParams = { Params: { id: string } };
 type FlashQuery = { Querystring: { saved?: string; error?: string } };
@@ -436,7 +436,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   // ── Suppliers ──
   app.get<FlashQuery>('/admin/suppliers', (req, reply) => {
     const list = suppliers.listSuppliers(db).map((s) => ({ ...s, brings: suppliers.supplierItems(db, s.id).map((i) => i.name).join(', ') }));
-    send(reply, suppliersScreen(list, flashFrom(req.query)));
+    send(reply, suppliersScreen(list, suppliers.allItems(db), flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/suppliers/:id', (req, reply) => {
@@ -444,7 +444,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, supplierScreen({
       supplier: suppliers.getSupplier(db, id),
       items: suppliers.supplierItems(db, id),
-      others: suppliers.otherItems(db, id),
       lastPaid: suppliers.lastPaidFrom(db, id),
       history: suppliers.supplierHistory(db, id),
       today: businessDate(),
@@ -453,7 +452,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.post<{ Body: Form }>('/admin/suppliers', (req, reply) => {
     handleForm(reply, '/admin/suppliers', () => {
-      suppliers.saveSupplier(db, null, { name: req.body.name ?? '', phone: req.body.phone ?? '', note: req.body.note ?? '', active: true });
+      tx(db, () => {
+        const id = suppliers.saveSupplier(db, null, { name: req.body.name ?? '', phone: req.body.phone ?? '', note: req.body.note ?? '', active: true });
+        suppliers.setSupplierItems(db, id, ([] as string[]).concat(req.body.items ?? []));
+      });
       return `${req.body.name?.trim()} added`;
     });
   });
@@ -487,17 +489,18 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
+  /** "What they bring": all ingredients and counted items as tick boxes */
+  app.get<IdParams & FlashQuery>('/admin/suppliers/:id/items', (req, reply) => {
+    const id = Number(req.params.id);
+    send(reply, supplierItemsScreen(suppliers.getSupplier(db, id), suppliers.allItems(db), suppliers.supplierItems(db, id), flashFrom(req.query)));
+  });
+
   app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/items', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, `/admin/suppliers/${id}`, () => {
-      const [kind = '', itemId = ''] = (req.body.item ?? '').split(':');
-      if (req.body.remove) {
-        suppliers.removeSupplierItem(db, id, kind, Number(itemId));
-        return 'Removed from their list';
-      }
-      suppliers.addSupplierItem(db, id, kind, Number(itemId));
-      return 'Added to their list';
-    });
+      suppliers.setSupplierItems(db, id, ([] as string[]).concat(req.body.items ?? []));
+      return 'Their items saved';
+    }, `/admin/suppliers/${id}/items`);
   });
 
   app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/pay', (req, reply) => {

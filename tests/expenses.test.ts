@@ -105,7 +105,6 @@ test('suppliers: a delivery offers their items, raises stock and cost, and what 
   suppliers.addSupplierItem(db, fineCup, 'ingredient', syrup);
   assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => i.name), ['Milk']);
   assert.deepEqual(suppliers.supplierItems(db, fineCup).map((i) => i.name), ['Syrup']);
-  assert.ok(suppliers.otherItems(db, farm).some((i) => i.name === 'Syrup'));
 
   // 40 L milk for 150 ₼, not paid yet
   const bill = suppliers.receiveDelivery(db, farm, {
@@ -203,4 +202,16 @@ test('a repeat order starts with the last amount and price, and can be paid in f
   assert.deepEqual({ qty: item!.last_qty, price: item!.last_price }, { qty: 40000, price: 15000 });
   assert.equal(suppliers.lastPaidFrom(db, farm), 'cash');
   assert.equal(suppliers.getSupplier(db, farm).owed, 0); // paid in full
+});
+
+test('what a supplier brings is set in one go (tick boxes)', () => {
+  const { db } = setup();
+  const milk = run(db, "INSERT INTO ingredients (name, unit) VALUES ('Milk', 'ml')").id;
+  const syrup = run(db, "INSERT INTO ingredients (name, unit) VALUES ('Syrup', 'ml')").id;
+  const farm = suppliers.saveSupplier(db, null, { name: 'Fine Cup', phone: '', note: '', active: true });
+  suppliers.setSupplierItems(db, farm, [`ingredient:${milk}`, `ingredient:${syrup}`]);
+  assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => i.name), ['Milk', 'Syrup']);
+  suppliers.setSupplierItems(db, farm, [`ingredient:${syrup}`]);
+  assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => i.name), ['Syrup']);
+  assert.equal(suppliers.allItems(db).length, 2);
 });

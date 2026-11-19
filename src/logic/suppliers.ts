@@ -111,13 +111,6 @@ export function supplierItems(db: Db, supplierId: number): SupplierItem[] {
     ORDER BY x.name`, supplierId);
 }
 
-/** Everything else that could be added to their list (active only) */
-export function otherItems(db: Db, supplierId: number): SupplierItem[] {
-  const mine = new Set(supplierItems(db, supplierId).map((i) => `${i.kind}:${i.id}`));
-  return all<SupplierItem & { active: number }>(db, `SELECT * FROM (${ITEMS}) WHERE active = 1 ORDER BY name`)
-    .filter((i) => !mine.has(`${i.kind}:${i.id}`));
-}
-
 const column = (kind: string) => {
   if (kind === 'ingredient') return 'ingredient_id';
   if (kind === 'product') return 'product_id';
@@ -132,8 +125,21 @@ export function addSupplierItem(db: Db, supplierId: number, kind: string, itemId
     supplierId, itemId, supplierId, itemId);
 }
 
-export function removeSupplierItem(db: Db, supplierId: number, kind: string, itemId: number): void {
-  run(db, `DELETE FROM supplier_items WHERE supplier_id = ? AND ${column(kind)} = ?`, supplierId, itemId);
+/** Every ingredient and counted item in use — to choose what a supplier brings */
+export function allItems(db: Db): SupplierItem[] {
+  return all<SupplierItem>(db, `SELECT kind, id, name, unit, stock_qty FROM (${ITEMS}) WHERE active = 1 ORDER BY kind, name`);
+}
+
+/** Sets what a supplier brings (keys like "ingredient:3", "product:12"); everything else comes off their list. */
+export function setSupplierItems(db: Db, supplierId: number, keys: string[]): void {
+  tx(db, () => {
+    getSupplier(db, supplierId);
+    run(db, 'DELETE FROM supplier_items WHERE supplier_id = ?', supplierId);
+    for (const key of new Set(keys)) {
+      const [kind = '', id = ''] = key.split(':');
+      addSupplierItem(db, supplierId, kind, Number(id));
+    }
+  });
 }
 
 /** Suppliers that bring this ingredient (ids) */
