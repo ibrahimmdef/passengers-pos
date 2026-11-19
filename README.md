@@ -160,7 +160,7 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
   - *Ingredients* — xammal (q, ml, ədəd). İçki satılanda resepti qədər azalır, məs. Latte = 18 q dən + 220 ml süd + 1 stəkan. Xammal qurtarsa belə satış dayanmır — qalıq mənfiyə düşür, ERP qırmızı göstərir, sayım edib "Counted" ilə düzəldirsiniz.
 - **Dashboard → Busy hours**: saatlara görə satış (bu gün / 7 gün / 30 gün), ən sıx saat.
 - **Gündəlik mənfəət (Dashboard, aylıq hesabatda gün-gün)**: satış − maya dəyəri − staff istifadəsi = mənfəət. Mənfi olsa "Loss" qırmızı göstərilir. Waste və sayım gündəlikdə yoxdur, yalnız aylıq hesabatdadır. Satış növə görə ayrılır: Floor, Takeaway; Staff ayrıca.
-- **Maya dəyəri və mənfəət**: mal gələndə "Paid ₼" yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Ümumi mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın maya dəyəri bundan sonra itki kimi çıxılır.
+- **Maya dəyəri və mənfəət**: tədarikçidən sifariş qəbul edəndə qiyməti yazırsınız (məs. 5 kg dən = 160 ₼) — orta alış qiyməti özü hesablanır. Hər içkinin maya dəyəri reseptdən çıxır (Latte ≈ 1.28 ₼, marja 78%). Satış anında maya dəyəri çekə yazılır, sonra qiymət dəyişsə də keçmiş mənfəət dəyişmir. Ümumi mənfəət = yalnız ödənilmiş çeklər − onların maya dəyəri; Staff-ın maya dəyəri bundan sonra itki kimi çıxılır.
 - **Məhsul silinmir, gizlədilir**: köhnə çeklərdə adı və qiyməti olduğu kimi qalır.
 - **Hər yazma tranzaksiyadadır**: elektrik kəsilsə belə yarımçıq çek qalmır.
 - **Ekranlar ingiliscədir.**
