@@ -9,6 +9,7 @@ import * as ing from '../src/logic/ingredients.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as expenses from '../src/logic/expenses.ts';
 import * as suppliers from '../src/logic/suppliers.ts';
+import * as payroll from '../src/logic/payroll.ts';
 import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
 import { dailyResults, currentMonth, monthReport } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
@@ -86,7 +87,7 @@ test('expenses never change the daily profit / loss', () => {
   assert.equal(dailyResults(db, businessDate(), 1)[0]!.result, before);
   // The month's net profit takes running costs (rent, cash out shopping) but not supplier payments
   const r = monthReport(db, currentMonth());
-  assert.equal(r.runningTotal, 150800);
+  assert.equal(r.spentTotal, 150800);
   assert.equal(r.netProfit, r.goodsProfit - 150800);
 });
 
@@ -158,4 +159,48 @@ test('counting less than in stock shows the lost value; the monthly report adds 
   assert.equal(r.days.length, Number(businessDate().slice(8, 10)));
   assert.equal(r.days[0]!.date, businessDate());
   void user;
+});
+
+// ── Salaries, simple categories, repeat orders ──
+
+test('salaries: set a monthly salary, pay in parts, it counts as an expense of that day', () => {
+  const { db, user } = setup();
+  const today = businessDate();
+  const aysel = payroll.savePerson(db, null, 'Aysel', 80000);
+  assert.throws(() => payroll.savePerson(db, null, 'aysel', 100), /already on the list/);
+  payroll.paySalary(db, aysel, 30000, 'cash', today, '', user);
+  let [p] = payroll.payrollForMonth(db, currentMonth());
+  assert.deepEqual({ paid: p!.paid, left: p!.left }, { paid: 30000, left: 50000 });
+  payroll.paySalary(db, aysel, 50000, 'bank', today, '', user);
+  [p] = payroll.payrollForMonth(db, currentMonth());
+  assert.equal(p!.left, 0);
+
+  const list = expenses.expensesInMonth(db, currentMonth());
+  assert.equal(list[0]!.person_name, 'Aysel');
+  assert.equal(list[0]!.category, 'salaries');
+  // the monthly report takes paid salaries (and other spending) from the profit
+  expenses.addExpense(db, { date: today, amount: 1500, category: 'extra', note: 'Ice', paidFrom: 'cash' }, user);
+  assert.equal(monthReport(db, currentMonth()).spentTotal, 80000 + 1500);
+
+  payroll.removePerson(db, aysel); // off the list, but this month's payments still show
+  assert.equal(payroll.payrollForMonth(db, currentMonth()).length, 1);
+});
+
+test('a repeat order starts with the last amount and price, and can be paid in full at once', () => {
+  const { db, user } = setup();
+  const today = businessDate();
+  const milk = run(db, "INSERT INTO ingredients (name, unit) VALUES ('Milk', 'ml')").id;
+  const farm = suppliers.saveSupplier(db, null, { name: 'Milk farm', phone: '', note: '', active: true });
+  suppliers.addSupplierItem(db, farm, 'ingredient', milk);
+  assert.equal(suppliers.supplierItems(db, farm)[0]!.last_qty, null);
+  assert.equal(suppliers.lastPaidFrom(db, farm), '');
+
+  suppliers.receiveDelivery(db, farm, {
+    lines: [{ kind: 'ingredient', id: milk, qty: 40000, price: 15000 }], other: null, note: '', date: today,
+    paidNow: null, paidInFull: true, paidFrom: 'cash',
+  }, user);
+  const [item] = suppliers.supplierItems(db, farm);
+  assert.deepEqual({ qty: item!.last_qty, price: item!.last_price }, { qty: 40000, price: 15000 });
+  assert.equal(suppliers.lastPaidFrom(db, farm), 'cash');
+  assert.equal(suppliers.getSupplier(db, farm).owed, 0); // paid in full
 });

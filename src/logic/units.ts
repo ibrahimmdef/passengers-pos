@@ -57,6 +57,11 @@ export function deliveryUnit(unit: Unit): string {
   return unit === 'g' ? 'kg' : unit === 'ml' ? 'L' : 'pcs';
 }
 
+/** Base units → what a delivery form shows: 40000 ml → "40", 2500 g → "2.5", 100 pcs → "100" */
+export function qtyForDelivery(qty: number, unit: Unit): string {
+  return unit === 'pcs' ? String(qty) : String(qty / 1000);
+}
+
 /**
  * What people type in a delivery → base units.
  *   g:  "2.5" kg → 2500     ml: "40" L → 40000     pcs: "100" → 100

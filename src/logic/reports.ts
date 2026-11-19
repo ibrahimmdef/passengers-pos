@@ -327,10 +327,11 @@ export interface MonthReport {
   losses: { waste: Qepik; count: Qepik; staff: Qepik; total: Qepik };
   /** grossProfit − losses.total */
   goodsProfit: Qepik;
-  /** Expenses of the month except supplier payments (goods are already in cost of goods). */
-  runningCosts: { category: string; total: Qepik }[];
-  runningTotal: Qepik;
-  /** goodsProfit − runningTotal: what the café really earned this month */
+  /** Money spent this month: salaries paid, market, repairs, extra, other — by the day it was paid.
+   *  Supplier payments are left out (goods are already in cost of goods). */
+  spent: { category: string; total: Qepik }[];
+  spentTotal: Qepik;
+  /** goodsProfit − spentTotal: what the café really earned this month */
   netProfit: Qepik;
   top: TopProduct[];
 }
@@ -355,10 +356,10 @@ export function monthReport(db: Db, month: string): MonthReport {
       SELECT qty_delta, cost, created_at FROM stock_moves WHERE reason = 'adjust' AND note IS NOT 'Delivery deleted'
     ) WHERE substr(created_at, 1, 10) BETWEEN ? AND ?`, from, to)!;
   // Supplier payments are left out: what we bought becomes cost only when it is sold, wasted or lost.
-  const runningCosts = all<{ category: string; total: number }>(db, `
+  const spent = all<{ category: string; total: number }>(db, `
     SELECT category, sum(amount) AS total FROM expenses
     WHERE category <> 'suppliers' AND date BETWEEN ? AND ? GROUP BY category ORDER BY total DESC`, from, lastDay);
-  const runningTotal = runningCosts.reduce((sum, c) => sum + c.total, 0);
+  const spentTotal = spent.reduce((sum, c) => sum + c.total, 0);
   const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, total: 0 };
   losses.total = losses.waste + losses.count + losses.staff;
   const goodsProfit = totals.grossProfit - losses.total;
@@ -367,8 +368,8 @@ export function monthReport(db: Db, month: string): MonthReport {
     average: orders ? Math.round(totals.revenue / orders) : 0,
     countLost: counts.lost,
     countExtra: counts.extra,
-    losses, goodsProfit, runningCosts, runningTotal,
-    netProfit: goodsProfit - runningTotal,
+    losses, goodsProfit, spent, spentTotal,
+    netProfit: goodsProfit - spentTotal,
     top: topProductsBetween(db, from, to),
   };
 }

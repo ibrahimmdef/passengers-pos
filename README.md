@@ -42,6 +42,7 @@ src/
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
 │   ├── expenses.ts      Xərclər: kassadan "Cash out", ERP xərcləri, ayın gəliri / xərci
+│   ├── payroll.ts       Maaşlar: kimə nə qədər, bu ay verilən / qalan, "Pay"
 │   ├── suppliers.ts     Tədarikçilər: nə gətirirlər, mal qəbulu (stok + borc), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
 │   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz, X/Z hesabat
@@ -61,8 +62,8 @@ src/
 │   └── admin/           ERP PANELİ
 │       ├── layout.ts    Sol menyu və səhifə çərçivəsi
 │       ├── dashboard.ts Bugünkü satış (nağd / kart ayrı), bu ay gələn / gedən pul, 7 gün, mənfəət/zərər, az qalan stok
-│       ├── expenses.ts  Xərclər: ayın siyahısı, "New expense"
-│       ├── suppliers.ts Tədarikçilər: mal qəbulu, ödəniş, borc
+│       ├── expenses.ts  Xərclər: "New expense", maaşlar, ayın siyahısı
+│       ├── suppliers.ts Tədarikçilər: təkrar sifariş, ödəniş, borc
 │       ├── month.ts     Ay adı və ‹ ay › keçidi
 │       ├── month-report.ts Aylıq hesabat: xalis mənfəət, itkilər, mənfəət/zərər, pul, gün-gün
 │       ├── sales.ts     Günün çekləri
@@ -117,16 +118,17 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 
 ## Xərclər və tədarikçilər
 
-- **ERP → Expenses**: ayın bütün xərcləri (ayın 1-dən sonuna). **New expense**: məbləğ, tarix, nə üçün (Rent, Utilities, Salaries, Shopping, Repairs, Other), **Cash** və ya **Bank**, maaşdırsa işçi, qeyd. Kirayə, kommunal, maaş — ödəyəndə bura yazırsınız. (Kassanın siyirməsindən pul yalnız kassada **Cash out** ilə götürülür.)
-- Yuxarıda: **Money in** (ayın ödənilmiş satışları, nağd və kart), **Money out** (ayın xərcləri), **Left this month** (fərq), **Owed to suppliers**. Eyni kartlar Dashboard-da "This month" bölməsində də var.
+- **ERP → Expenses**: ayın bütün xərcləri, ödənildiyi günə görə. Yuxarıda: bu ay xərclənən, Market, ödənilən maaş, tədarikçiyə borc.
+- **New expense**: nə üçün — **Market**, **Repairs**, **Extra**, **Other** (kassada Cash out-da da eyni seçimlər), məbləğ, qeyd, **Cash** / **Bank**, tarix. Kirayə kimi şeylər Other + qeyd ("Rent, November") ilə yazılır. (Kassanın siyirməsindən pul yalnız kassada **Cash out** ilə götürülür.)
+- **Salaries**: hər işçini aylıq maaşı ilə bir dəfə əlavə edirsiniz (POS girişi lazım deyil). Cədvəldə: maaş, bu ay verilən, qalan. **Pay** (məbləğ qalan hissə ilə dolur, Cash / Bank) — hər ödəniş həmin günün xərci olur. Ada basanda maaşı dəyişmək və ya siyahıdan çıxarmaq olar.
 - **ERP → Suppliers**: hər tədarikçinin **gətirdiyi mallar** siyahısı var (Milk farm → Milk; Fine Cup → sirop, Coca-Cola). Siyahıya tədarikçi səhifəsində "+ Add to their list" ilə və ya yeni xammal yaradanda "Supplier" seçərək əlavə olunur; xammalın səhifəsində "Who brings it".
-- **Delivery** (mal gəldi): yalnız həmin tədarikçinin malları çıxır — neçə kg / L / ədəd gəldi və cəmi qiyməti. Stok artır, orta maya dəyəri özü yenilənir, borc artır. **Paid now** ilə dərhal ödənən hissə (Cash / Bank) xərc olur. Səhv qəbul silinəndə stok geri götürülür.
-- **Payment**: sonra ödəyəndə (məs. 150 ₼ borcdan 100 ₼) — borc 50 ₼ qalır, ödəniş xərc olur (Suppliers), Cash və ya Bank.
+- **New order** (təkrar sifariş): tədarikçinin malları keçən dəfəki miqdar və qiymətlə özü dolur — gələnləri işarələyin (yazanda özü işarələnir), fərqlisini dəyişin, **Not paid** / **Cash** / **Bank** seçib **Receive order**. Stok artır, orta maya dəyəri yenilənir. Not paid → borc artır; Cash / Bank → bütün sifariş dərhal ödənir (xərc). Ödəniş seçimi də keçən dəfəki kimi başlayır. Səhv qəbul silinəndə stok geri götürülür.
+- **Pay what we owe**: borcu sonra ödəyəndə (məs. 150 ₼ borcdan 100 ₼) — borc 50 ₼ qalır, ödəniş xərc olur (Suppliers), Cash və ya Bank.
 - Xammal və Counted items səhifəsində artıq yalnız **Counted** (sayım) və **Waste** var; mal qəbulu tədarikçi üzərindən gedir. Sayımda fərq pulla göstərilir: **Lost** (az çıxdı) / **Extra** (çox çıxdı).
 - **Məhsul kodu** özü dolur: kateqoriyanın hərfləri + növbəti nömrə (Coffee → CF-09, Cold → CL, Cocktails → CK, Desserts → DS-06): hərflər kateqoriyanın ingiliscə adından (ilk hərf + növbəti samit). Products səhifəsində "Renumber codes" bütün köhnə kodları bu qaydaya keçirir (CF-01, CF-02 …). Kateqoriyanı dəyişəndə kod da dəyişir; istəsəniz özünüz yaza bilərsiniz.
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Böyük monitor**: ERP menyusunun altında "Larger text" — həmin kompüterdə ERP 30% böyük görünür (notebook-da normal qalır). Geri: "Normal text".
-- **ERP → Monthly report**: istənilən ay (‹ ›). Yuxarıda: satış, ümumi mənfəət (marja), itkilər, sabit xərclər və **xalis mənfəət**. İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Mənfəət/zərər addım-addım: satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − sabit xərclər (kirayə, maaş, kommunal, Cash out alış-veriş… tədarikçi ödənişi YOX) = xalis mənfəət. Yanında pul (nağd baxış): gələn/gedən/qalan, borc, anbardakı malın dəyəri. Altda gün-gün mənfəət və ən çox satılanlar.
+- **ERP → Monthly report**: istənilən ay (‹ ›). Yuxarıda: satış, ümumi mənfəət (marja), itkilər, xərclər və **xalis mənfəət**. İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Mənfəət/zərər addım-addım: satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − bu ay ödənilən xərclər (maaş, market, təmir, extra, other… tədarikçi ödənişi YOX) = xalis mənfəət. Yanında pul (nağd baxış): gələn/gedən/qalan, borc, anbardakı malın dəyəri. Altda gün-gün mənfəət və ən çox satılanlar.
 - **Tədarikçidən alınan mal mənfəətə necə düşür**: alınan mal əvvəl anbara girir (pul hələ itməyib, mal şəklində durur). Mənfəətə yalnız satılanda (maya dəyəri), xarab olanda (waste), staff istifadə edəndə və ya sayımda əskik çıxanda düşür. Ona görə tədarikçi ödənişi xalis mənfəətdə yoxdur — yoxsa eyni mal iki dəfə çıxılardı. "Left this month" (qalan pul) isə mənfəət deyil: onun bir hissəsi anbardakı maldır və ya borcdur.
 - Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 

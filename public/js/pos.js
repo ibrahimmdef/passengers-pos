@@ -94,6 +94,13 @@
     if (!code.value || Object.values(codes).includes(code.value)) code.value = codes[select.value] ?? '';
   });
 
+  // Supplier order: typing an amount or price ticks that row
+  document.addEventListener('input', (e) => {
+    if (!e.target.closest('form[data-order]')) return;
+    const box = e.target.closest('tr')?.querySelector('input[type=checkbox]');
+    if (box && e.target.value.trim()) box.checked = true;
+  });
+
   // ── ERP page swaps (hx-boost) ──
   // A click inside the ERP loads the next page in the background and swaps it in,
   // instead of a full reload. When it is the same page again (a form saved, a

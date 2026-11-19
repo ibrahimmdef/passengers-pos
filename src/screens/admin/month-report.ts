@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: MONTHLY REPORT  (address: /admin/month?month=2026-11)
 //
-//   • Top: sales, gross profit, losses, running costs and NET PROFIT
+//   • Top: sales, gross profit, losses, expenses and NET PROFIT
 //   • Losses in one row: staff use, waste, stock counts (at cost)
 //   • Profit & loss step by step:
 //       sales − cost of goods = gross profit
 //       − staff use − waste − count difference = profit from goods
-//       − running costs (rent, salaries, bills … not supplier payments) = net profit
+//       − expenses paid this month (salaries, market, repairs … not supplier payments) = net profit
 //   • Money: cash that came in and went out (supplier payments are here,
 //     not in profit — bought goods become cost only when sold, wasted or lost)
 //   • Every day of the month (profit only) and best sellers
@@ -53,7 +53,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
       ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
       ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
       ${statCard('Losses', less(r.losses.total), 'Staff use, waste, counts')}
-      ${statCard('Running costs', less(r.runningTotal), 'Rent, salaries, bills …')}
+      ${statCard('Expenses', less(r.spentTotal), 'Salaries, market, repairs …')}
       <div class="p-stat">
         <span class="t-footnote t-secondary">Net profit</span>
         <span class="p-stat__value num">${signed(r.netProfit)}</span>
@@ -86,9 +86,9 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
               <tr><td class="t-secondary">Waste</td><td class="r t-secondary">${less(r.losses.waste)}</td></tr>
               <tr><td class="t-secondary">Stock counts (lost − extra)</td><td class="r t-secondary">${less(r.losses.count)}</td></tr>
               <tr class="p-pl__sum"><td>Profit from goods</td><td class="r">${signed(r.goodsProfit)}</td></tr>
-              ${r.runningCosts.length === 0
-                ? html`<tr><td class="t-secondary">Running costs</td><td class="r t-secondary">—</td></tr>`
-                : r.runningCosts.map((c) => html`<tr><td class="t-secondary">${categoryLabel(c.category)}</td><td class="r t-secondary">${less(c.total)}</td></tr>`)}
+              ${r.spent.length === 0
+                ? html`<tr><td class="t-secondary">Expenses</td><td class="r t-secondary">—</td></tr>`
+                : r.spent.map((c) => html`<tr><td class="t-secondary">${categoryLabel(c.category)}</td><td class="r t-secondary">${less(c.total)}</td></tr>`)}
               <tr class="p-table__total p-pl__net"><td>Net profit</td><td class="r">${signed(r.netProfit)}</td></tr>
             </tbody>
           </table>

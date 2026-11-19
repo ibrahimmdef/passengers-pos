@@ -25,6 +25,7 @@
 //   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
 //   POST /admin/expenses            add an expense
 //   POST /admin/expenses/:id/remove delete a mistaken expense
+//   POST /admin/salaries(/:id, /:id/remove, /:id/pay)  salary list and salary payments
 //   GET  /admin/suppliers(/:id)     suppliers, what we owe, history
 //   POST /admin/suppliers(/:id)     add / edit a supplier
 //   POST /admin/suppliers/:id/delivery  goods arrived: stock up, we owe more (maybe paid at once)
@@ -66,6 +67,7 @@ import * as auth from '../logic/auth.ts';
 import * as shiftsLogic from '../logic/shifts.ts';
 import { all } from '../database/db.ts';
 import * as expenses from '../logic/expenses.ts';
+import * as payroll from '../logic/payroll.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
@@ -358,8 +360,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, expensesScreen({
       money: expenses.monthMoney(db, month),
       list: expenses.expensesInMonth(db, month),
-      people: auth.listUsers(db).filter((u) => u.active),
-      suppliers: suppliers.listSuppliers(db).filter((s) => s.active),
+      payroll: payroll.payrollForMonth(db, month),
       today: businessDate(),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
@@ -370,11 +371,42 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<{ Body: Form }>('/admin/expenses', (req, reply) => {
     handleForm(reply, '/admin/expenses', () => {
       const amount = parseAzn(req.body.amount);
+      const category = req.body.category ?? '';
+      if (!expenses.EXPENSE_CHOICES.includes(category as expenses.ExpenseCategory)) throw new UserError('Choose what the money was for.');
       expenses.addExpense(db, {
-        date: req.body.date ?? '', amount, category: req.body.category ?? '', note: req.body.note ?? '',
-        paidFrom: req.body.paid_from ?? '', personId: optionalId(req.body.person_id),
+        date: req.body.date ?? '', amount, category, note: req.body.note ?? '', paidFrom: req.body.paid_from ?? '',
       }, req.user?.id ?? null);
       return `Expense ${azn(amount ?? 0)} added`;
+    });
+  });
+
+  // ── Salaries (on the Expenses page) ──
+  app.post<{ Body: Form }>('/admin/salaries', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      payroll.savePerson(db, null, req.body.name ?? '', parseAzn(req.body.monthly));
+      return `${(req.body.name ?? '').trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/salaries/:id', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      payroll.savePerson(db, Number(req.params.id), req.body.name ?? '', parseAzn(req.body.monthly));
+      return 'Salary saved';
+    });
+  });
+
+  app.post<IdParams>('/admin/salaries/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      payroll.removePerson(db, Number(req.params.id));
+      return 'Removed from the list';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/salaries/:id/pay', (req, reply) => {
+    handleForm(reply, '/admin/expenses', () => {
+      const amount = parseAzn(req.body.amount);
+      payroll.paySalary(db, Number(req.params.id), amount, req.body.paid_from ?? '', businessDate(), '', req.user?.id ?? null);
+      return `Salary ${azn(amount ?? 0)} paid`;
     });
   });
 
@@ -413,6 +445,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       supplier: suppliers.getSupplier(db, id),
       items: suppliers.supplierItems(db, id),
       others: suppliers.otherItems(db, id),
+      lastPaid: suppliers.lastPaidFrom(db, id),
       history: suppliers.supplierHistory(db, id),
       today: businessDate(),
     }, flashFrom(req.query)));
@@ -433,7 +466,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     });
   });
 
-  /** Delivery form: qty_ingredient_12 / price_ingredient_12, qty_product_5 / price_product_5 … */
+  /** Order form: take_ingredient_12 (ticked) + qty_ingredient_12 / price_ingredient_12 …; paid_from '' = not paid */
   app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/delivery', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, `/admin/suppliers/${id}`, () => {
@@ -442,13 +475,15 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       for (const [key, item] of items) {
         const qty = qtyFromDelivery(req.body[`qty_${key}`], item.unit);
         if (qty === null) throw new UserError(`${item.name}: quantity is not a number.`);
+        if (!isOn(req.body[`take_${key}`])) continue;
         if (qty > 0) lines.push({ kind: item.kind, id: item.id, qty, price: optionalMoney(req.body[`price_${key}`], `${item.name} price`) });
       }
+      const paidFrom = req.body.paid_from ?? '';
       suppliers.receiveDelivery(db, id, {
         lines, other: optionalMoney(req.body.other, 'Other goods'), note: req.body.note ?? '', date: req.body.date ?? '',
-        paidNow: optionalMoney(req.body.paid_now, 'Paid now'), paidFrom: req.body.paid_from ?? '',
+        paidNow: null, paidInFull: paidFrom !== '', paidFrom,
       }, req.user?.id ?? null);
-      return 'Delivery saved · stock updated';
+      return paidFrom ? `Order received and paid (${paidFrom === 'bank' ? 'bank' : 'cash'}) · stock updated` : 'Order received · stock updated · not paid yet';
     });
   });
 

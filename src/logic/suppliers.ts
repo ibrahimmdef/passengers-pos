@@ -86,6 +86,9 @@ export interface SupplierItem {
   /** Counted items are always pieces */
   unit: Unit;
   stock_qty: number;
+  /** What came last time from this supplier (base units) and what it cost — the order form starts with these */
+  last_qty?: number | null;
+  last_price?: Qepik | null;
 }
 
 const ITEMS = `
@@ -95,8 +98,14 @@ const ITEMS = `
 
 /** What this supplier brings us */
 export function supplierItems(db: Db, supplierId: number): SupplierItem[] {
+  const last = (col: string) => `CASE x.kind
+      WHEN 'ingredient' THEN (SELECT m.${col} FROM ingredient_moves m JOIN supplier_bills b ON b.id = m.bill_id
+        WHERE b.supplier_id = si.supplier_id AND m.ingredient_id = x.id ORDER BY m.id DESC LIMIT 1)
+      ELSE (SELECT m.${col} FROM stock_moves m JOIN supplier_bills b ON b.id = m.bill_id
+        WHERE b.supplier_id = si.supplier_id AND m.product_id = x.id ORDER BY m.id DESC LIMIT 1) END`;
   return all<SupplierItem>(db, `
-    SELECT x.kind, x.id, x.name, x.unit, x.stock_qty FROM (${ITEMS}) x
+    SELECT x.kind, x.id, x.name, x.unit, x.stock_qty, ${last('qty_delta')} AS last_qty, ${last('cost')} AS last_price
+    FROM (${ITEMS}) x
     JOIN supplier_items si ON si.supplier_id = ?
       AND ((x.kind = 'ingredient' AND si.ingredient_id = x.id) OR (x.kind = 'product' AND si.product_id = x.id))
     ORDER BY x.name`, supplierId);
@@ -160,7 +169,18 @@ export interface DeliveryInput {
   date: string;
   /** Paid at once (all or part), qepik — 0 / null = not paid yet */
   paidNow: Qepik | null;
+  /** Paid the whole delivery at once (instead of paidNow) */
+  paidInFull?: boolean;
   paidFrom: string;
+}
+
+/** How the last delivery was paid: 'cash' / 'bank', or '' (not paid then) — the order form starts with it. */
+export function lastPaidFrom(db: Db, supplierId: number): string {
+  const bill = one<{ date: string }>(db, 'SELECT date FROM supplier_bills WHERE supplier_id = ? ORDER BY id DESC LIMIT 1', supplierId);
+  if (!bill) return '';
+  return one<{ paid_from: string }>(db, `
+    SELECT paid_from FROM expenses WHERE supplier_id = ? AND date = ? AND note = 'Paid on delivery' ORDER BY id DESC LIMIT 1`,
+    supplierId, bill.date)?.paid_from ?? '';
 }
 
 /**
@@ -197,7 +217,8 @@ export function receiveDelivery(db: Db, supplierId: number, input: DeliveryInput
       else moveStock(db, l.id, 'receive', l.qty, supplier.name, l.price, billId);
       addSupplierItem(db, supplierId, l.kind, l.id); // they bring it → keep it on their list
     }
-    if (input.paidNow) paySupplier(db, supplierId, input.paidNow, input.paidFrom, 'Paid on delivery', input.date, userId);
+    const paid = input.paidInFull ? total : input.paidNow;
+    if (paid) paySupplier(db, supplierId, paid, input.paidFrom, 'Paid on delivery', input.date, userId);
     return billId;
   });
 }

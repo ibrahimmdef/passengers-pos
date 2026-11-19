@@ -3,9 +3,9 @@
 //
 //   • POS "Cash out": a cashier takes cash from the drawer (e.g. milk ran out).
 //     It is linked to the open shift and lowers the expected cash at closing.
-//   • ERP → Expenses: rent, bills, salaries, repairs … written down when paid,
+//   • ERP → Expenses: market shopping, repairs, extra, other … written down when paid,
 //     in cash or by bank (does not touch the POS drawer).
-//   • Supplier payments are expenses too (see suppliers.ts).
+//   • Salary payments (payroll.ts) and supplier payments (suppliers.ts) are expenses too.
 //   • The month (1st to the last day) shows money in (paid sales) and money out
 //     (these expenses). Daily profit / loss does NOT include them.
 // ─────────────────────────────────────────────────────────────
@@ -20,20 +20,23 @@ export type PaidFrom = 'drawer' | 'cash' | 'bank';
 
 export const paidFromText = (p: string): string => (p === 'drawer' ? 'POS drawer' : p === 'cash' ? 'Cash' : 'Bank');
 
-export type ExpenseCategory = 'rent' | 'utilities' | 'salaries' | 'suppliers' | 'supplies' | 'repairs' | 'other';
+export type ExpenseCategory = 'supplies' | 'repairs' | 'extra' | 'other' | 'salaries' | 'suppliers' | 'rent' | 'utilities';
 
+/** 'supplies' is shown as "Market". Rent / Utilities are only for old rows (write rent as Other: "Rent"). */
 export const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
-  { id: 'rent', label: 'Rent' },
-  { id: 'utilities', label: 'Utilities' },
+  { id: 'supplies', label: 'Market' },
+  { id: 'repairs', label: 'Repairs' },
+  { id: 'extra', label: 'Extra' },
+  { id: 'other', label: 'Other' },
   { id: 'salaries', label: 'Salaries' },
   { id: 'suppliers', label: 'Suppliers' },
-  { id: 'supplies', label: 'Shopping' },
-  { id: 'repairs', label: 'Repairs' },
-  { id: 'other', label: 'Other' },
+  { id: 'rent', label: 'Rent' },
+  { id: 'utilities', label: 'Utilities' },
 ];
 
-/** What a cashier can choose on the POS */
-export const POS_CATEGORIES: ExpenseCategory[] = ['supplies', 'repairs', 'other'];
+/** What can be chosen for a new expense, on the POS (Cash out) and in the ERP */
+export const EXPENSE_CHOICES: ExpenseCategory[] = ['supplies', 'repairs', 'extra', 'other'];
+export const POS_CATEGORIES = EXPENSE_CHOICES;
 
 export const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
 
@@ -48,6 +51,8 @@ export interface Expense {
   supplier_id: number | null;
   supplier_name: string | null;
   person_id: number | null;
+  payroll_id: number | null;
+  /** Who got the salary (payroll person, or an old row's user) */
   person_name: string | null;
   created_by_name: string | null;
   created_at: string;
@@ -61,12 +66,14 @@ export interface ExpenseInput {
   paidFrom: string;
   supplierId?: number | null;
   personId?: number | null;
+  payrollId?: number | null;
 }
 
 const SELECT = `
-  SELECT e.*, s.name AS supplier_name, p.name AS person_name, c.name AS created_by_name
+  SELECT e.*, s.name AS supplier_name, coalesce(pr.name, p.name) AS person_name, c.name AS created_by_name
   FROM expenses e
   LEFT JOIN suppliers s ON s.id = e.supplier_id
+  LEFT JOIN payroll pr ON pr.id = e.payroll_id
   LEFT JOIN users p ON p.id = e.person_id
   LEFT JOIN users c ON c.id = e.created_by`;
 
@@ -93,9 +100,9 @@ function insertExpense(db: Db, input: ExpenseInput, userId: number | null): numb
       shiftId = shift.id;
     }
     return run(db, `
-      INSERT INTO expenses (date, amount, category, note, paid_from, shift_id, supplier_id, person_id, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      input.date, amount, input.category, note, input.paidFrom, shiftId, input.supplierId ?? null, input.personId ?? null, userId).id;
+      INSERT INTO expenses (date, amount, category, note, paid_from, shift_id, supplier_id, person_id, payroll_id, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      input.date, amount, input.category, note, input.paidFrom, shiftId, input.supplierId ?? null, input.personId ?? null, input.payrollId ?? null, userId).id;
   });
 }
 

@@ -2,17 +2,17 @@
 // ERP SCREENS: SUPPLIERS
 //   /admin/suppliers      everyone we buy from and what we owe each of them
 //   /admin/suppliers/:id  one supplier:
-//       • Delivery: only what this supplier brings (+ add another item to their list);
-//         quantity and price per item → stock goes up, we owe the total;
-//         "Paid now" in cash or by bank, or later with "Payment"
-//       • Payment: cash or bank → an expense, we owe less
+//       • New order: only what this supplier brings (+ add another item to their list),
+//         each row starts with last time's amount and price — tick what came;
+//         Not paid (we owe it) / Cash / Bank (paid in full now)
+//       • Pay what we owe: cash or bank → an expense, we owe less
 //       • History (deliveries and payments) and details
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { Supplier, SupplierEntry, SupplierItem } from '../../logic/suppliers.ts';
-import { deliveryUnit, formatQty } from '../../logic/units.ts';
+import { deliveryUnit, formatQty, qtyForDelivery } from '../../logic/units.ts';
 import { paidFromChoice, paidFromText } from './expenses.ts';
 
 /** "We owe 50.00 ₼" (red), "Settled" (green) or "Paid ahead 20.00 ₼" */
@@ -76,9 +76,11 @@ interface SupplierPage {
   others: SupplierItem[];
   history: SupplierEntry[];
   today: string;
+  /** How the last order was paid ('' = not paid) */
+  lastPaid: string;
 }
 
-export function supplierScreen({ supplier: s, items, others, history, today }: SupplierPage, flash: Flash | null): SafeHtml {
+export function supplierScreen({ supplier: s, items, others, history, today, lastPaid }: SupplierPage, flash: Flash | null): SafeHtml {
   return adminPage({
     title: s.name,
     section: 'suppliers',
@@ -95,13 +97,13 @@ export function supplierScreen({ supplier: s, items, others, history, today }: S
     </div>
 
     <section class="p-section">
-      <h2>Delivery</h2>
-      ${deliveryForm(s, items, today)}
+      <h2>New order</h2>
+      ${deliveryForm(s, items, today, lastPaid)}
       ${itemsEditor(s, items, others)}
     </section>
 
     <section class="p-section">
-      <h2>Payment</h2>
+      <h2>Pay what we owe</h2>
       <form class="p-form" method="post" action="/admin/suppliers/${s.id}/pay" style="max-width:720px">
         <div class="p-form__row">
           <div class="p-field"><label for="p-amount">Amount (₼)</label><input class="p-input num" id="p-amount" name="amount" inputmode="decimal" placeholder="${s.owed > 0 ? (s.owed / 100).toFixed(2) : '0.00'}" required></div>
@@ -164,37 +166,47 @@ export function supplierScreen({ supplier: s, items, others, history, today }: S
 }
 
 /** One row per item they bring: how much came (kg / L / pcs) and what it cost in total. */
-function deliveryForm(s: Supplier, items: SupplierItem[], today: string): SafeHtml {
+/**
+ * Order form: what they bring, each row starting with last time's amount and price.
+ * Tick what came (typing ticks it too), change what is different, choose how it was paid.
+ */
+function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPaid: string): SafeHtml {
+  const only = items.length === 1;
   return html`
-  <form class="p-form" method="post" action="/admin/suppliers/${s.id}/delivery" style="max-width:720px">
+  <form class="p-form" method="post" action="/admin/suppliers/${s.id}/delivery" style="max-width:760px" data-order>
     ${items.length === 0
-      ? html`<p class="p-note">Add what ${s.name} brings below — then each delivery shows only those items.</p>`
+      ? html`<p class="p-note">Add what ${s.name} brings below — then you only tick what came.</p>`
       : html`
     <div class="p-table-wrap">
       <table class="p-table p-table--compact">
-        <thead><tr><th>Item</th><th class="r">In stock</th><th>Came</th><th>Price (₼, total)</th></tr></thead>
+        <thead><tr><th>Came</th><th class="r">In stock</th><th>Amount</th><th>Price (₼, total)</th></tr></thead>
         <tbody>
-          ${items.map((i) => html`
+          ${items.map((i) => {
+            const key = `${i.kind}_${i.id}`;
+            return html`
           <tr>
-            <td class="t-headline">${i.name}</td>
+            <td><label class="p-inline" style="flex-wrap:nowrap;cursor:pointer">
+              <input type="checkbox" name="take_${key}" ${only ? 'checked' : ''} style="width:20px;height:20px">
+              <span class="t-headline">${i.name}</span></label></td>
             <td class="r t-secondary p-nowrap">${formatQty(i.stock_qty, i.unit)}</td>
-            <td><div class="p-inline" style="flex-wrap:nowrap"><input class="p-input p-input--sm num p-qty" name="qty_${i.kind}_${i.id}" inputmode="decimal" placeholder="0" aria-label="${i.name} quantity in ${deliveryUnit(i.unit)}"><span class="t-secondary">${deliveryUnit(i.unit)}</span></div></td>
-            <td><input class="p-input p-input--sm num p-qty" name="price_${i.kind}_${i.id}" inputmode="decimal" placeholder="0.00" aria-label="${i.name} price"></td>
-          </tr>`)}
+            <td><div class="p-inline" style="flex-wrap:nowrap"><input class="p-input p-input--sm num p-qty" name="qty_${key}" value="${i.last_qty ? qtyForDelivery(i.last_qty, i.unit) : ''}" inputmode="decimal" placeholder="0" aria-label="${i.name} quantity in ${deliveryUnit(i.unit)}"><span class="t-secondary">${deliveryUnit(i.unit)}</span></div></td>
+            <td><input class="p-input p-input--sm num p-qty" name="price_${key}" value="${i.last_price ? (i.last_price / 100).toFixed(2) : ''}" inputmode="decimal" placeholder="0.00" aria-label="${i.name} price"></td>
+          </tr>`;
+          })}
         </tbody>
       </table>
     </div>`}
-    <div class="p-form__row">
-      <div class="p-field"><label for="d-other">Other goods, not in stock (₼)</label><input class="p-input num" id="d-other" name="other" inputmode="decimal" placeholder="optional"></div>
-      <div class="p-field"><label for="d-date">Date</label><input class="p-input num" id="d-date" name="date" type="date" value="${today}" max="${today}" required></div>
-    </div>
-    <div class="p-form__row">
-      <div class="p-field"><label for="d-paid">Paid now (₼)</label><input class="p-input num" id="d-paid" name="paid_now" inputmode="decimal" placeholder="0 = pay later"></div>
-      <div class="p-field"><span>Paid</span>${paidFromChoice()}</div>
-    </div>
-    <div class="p-field"><label for="d-note">Note</label><input class="p-input" id="d-note" name="note" placeholder="optional, e.g. invoice no." maxlength="160"></div>
-    <span class="p-field__hint">Stock goes up and the price updates the average cost. We owe the total; what is paid now is written down as an expense.</span>
-    <div class="p-form__actions"><button class="p-btn p-btn--filled">Save delivery</button></div>
+    <div class="p-field"><span>Paid</span>${paidFromChoice('paid_from', true, lastPaid)}</div>
+    <details>
+      <summary class="t-subhead p-link" style="cursor:pointer">Other goods, date, note</summary>
+      <div class="p-form__row" style="margin-top:var(--s3)">
+        <div class="p-field"><label for="d-other">Other goods, not in stock (₼)</label><input class="p-input num" id="d-other" name="other" inputmode="decimal" placeholder="optional"></div>
+        <div class="p-field"><label for="d-date">Date</label><input class="p-input num" id="d-date" name="date" type="date" value="${today}" max="${today}" required></div>
+      </div>
+      <div class="p-field" style="margin-top:var(--s3)"><label for="d-note">Note</label><input class="p-input" id="d-note" name="note" placeholder="optional, e.g. invoice no." maxlength="160"></div>
+    </details>
+    <span class="p-field__hint">Amounts and prices start with last time’s. Stock goes up and the average cost updates. “Not paid” adds it to what we owe; Cash / Bank pays the whole order now.</span>
+    <div class="p-form__actions"><button class="p-btn p-btn--filled">Receive order</button></div>
   </form>`;
 }
 
