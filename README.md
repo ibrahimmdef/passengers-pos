@@ -21,6 +21,10 @@ npm run dev        # proqramı açır → http://localhost:8000
 | `npm run demo` | **Demo baza** yaradır: `data/demo.db` — 1 avqustdan bu günə hər gün kassa qaydaları ilə "yaşanır" (smenalar, ~90 çek/gün, endirim, ikram, staff, tədarük, xərclər, ay sonu sayım). Əsl bazaya (`data/passengers.db`) toxunmur. Hər dəfə təzədən yaradır. |
 | `npm run dev:demo` | Proqramı demo baza ilə açır (http://localhost:8000). Demo PIN-lər: Admin `1111`, Aysel `2222`, Murad `3333`, Leyla `4444`. |
 
+## Baza
+
+Bütün cədvəllər, sütunlar və bazanı əllə necə təhlükəsiz dəyişmək: **[DATABASE.md](DATABASE.md)**.
+
 ## Qovluqlar — hansı fayl nə edir
 
 ```
