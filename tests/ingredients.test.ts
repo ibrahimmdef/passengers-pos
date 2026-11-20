@@ -57,6 +57,19 @@ test('a cancelled order does not touch ingredients', () => {
   assert.equal(qtyOf(db, beans), 1000);
 });
 
+test('cancelled after the bar made it: what was sent is waste, new items are not', () => {
+  const { db, latte, table, beans, milk } = setup();
+  run(db, 'UPDATE ingredients SET cost_per_1000 = 5000 WHERE id = ?', beans);    // 50 ₼ / kg
+  orders.addItem(db, table, latte);
+  orders.sendToBar(db, table);                                       // 1 latte made
+  orders.addItem(db, table, latte);                                  // the 2nd was never sent
+  orders.voidOrder(db, table, null, true);
+  assert.equal(qtyOf(db, beans), 1000 - 18);
+  assert.equal(qtyOf(db, milk), 500 - 220);
+  const w = one<{ qty: number; cost: number }>(db, "SELECT sum(qty_delta) AS qty, sum(cost) AS cost FROM ingredient_moves WHERE reason = 'waste' AND ingredient_id = ?", beans)!;
+  assert.deepEqual([w.qty, w.cost], [-18, 90]);                      // 18 g × 50 ₼/kg = 0.90
+});
+
 test('running out of an ingredient never blocks a sale (stock goes below 0)', () => {
   const { db, latte, table, milk } = setup();
   for (let i = 0; i < 3; i++) orders.addItem(db, table, latte);

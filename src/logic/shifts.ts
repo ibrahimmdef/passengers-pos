@@ -93,6 +93,10 @@ export interface ShiftSummary {
   staffItems: number;
   voidOrders: number;
   voidValue: Qepik;
+  /** Paid orders refunded in ERP: how many, money given back, of it in cash (already out of the drawer) */
+  refunds: number;
+  refundValue: Qepik;
+  refundCash: Qepik;
   /** Tables still open in this shift — they move to the next shift */
   openOrders: number;
   /** Total of those open tables */
@@ -121,6 +125,8 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
     WHERE o.shift_id = ? AND o.status = 'staff'`, shiftId)!;
   const voided = one<{ orders: number; value: number }>(db,
     "SELECT count(*) AS orders, coalesce(sum(total), 0) AS value FROM orders WHERE shift_id = ? AND status = 'void'", shiftId)!;
+  const refunds = one<{ n: number; value: number; cash: number }>(db,
+    "SELECT count(*) AS n, coalesce(sum(refunded_amount), 0) AS value, coalesce(sum(refunded_cash), 0) AS cash FROM orders WHERE shift_id = ? AND refunded_at IS NOT NULL", shiftId)!;
   const open = one<{ n: number; value: number }>(db,
     "SELECT count(*) AS n, coalesce(sum(total), 0) AS value FROM orders WHERE status = 'open' AND (shift_id = ? OR shift_id IS NULL)", shiftId)!;
   const out = one<{ total: number; n: number }>(db,
@@ -143,6 +149,9 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
     staffItems: staff.items,
     voidOrders: voided.orders,
     voidValue: voided.value,
+    refunds: refunds.n,
+    refundValue: refunds.value,
+    refundCash: refunds.cash,
     openOrders: open.n,
     openValue: open.value,
     byCashier,

@@ -18,7 +18,7 @@ import { businessDate } from './money.ts';
 import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
 import { freezeOrderCosts } from './costs.ts';
-import { currentShift } from './shifts.ts';
+import { currentShift, getShift, shiftSummary } from './shifts.ts';
 import { getSettings } from './settings.ts';
 import { enqueue } from './printing.ts';
 import { barTicket, receiptTicket, type BarLine } from './tickets.ts';
@@ -169,7 +169,7 @@ export function setDiscount(db: Db, tableId: number, percent: number, amount: Qe
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new UserError('Choose a discount between 0 and 100%.');
     if (amount !== null && (!Number.isInteger(amount) || amount < 0)) throw new UserError('Enter the discount, for example 2.00.');
     if (amount !== null && amount > order.subtotal) throw new UserError('The discount can’t be more than the order.');
-    run(db, 'UPDATE orders SET discount_percent = ?, discount = ? WHERE id = ?', amount !== null ? 0 : percent, amount ?? 0, order.id);
+    run(db, 'UPDATE orders SET discount_percent = ?, discount_fixed = ? WHERE id = ?', amount !== null ? 0 : percent, amount ?? 0, order.id);
     recalculateTotals(db, order.id);
   });
 }
@@ -236,15 +236,103 @@ export function closeStaff(db: Db, tableId: number, userId: number | null = null
   });
 }
 
-/** Cancel: the order is kept as "void" so it shows in reports. Stock is unchanged. */
-export function voidOrder(db: Db, tableId: number, userId: number | null = null): void {
+/**
+ * Cancel: the order is kept as "void" so it shows in reports.
+ * wasMade = the bar already made what it got (the guest left, the drink was spilled …):
+ * those items are written off as waste (counted products by the piece, ingredients by
+ * recipe) with their cost, so the Monthly report shows the loss. Otherwise stock is unchanged.
+ */
+export function voidOrder(db: Db, tableId: number, userId: number | null = null, wasMade = false): void {
   tx(db, () => {
     const order = openOrder(db, tableId);
     if (!order) return;
-    const made = order.items.filter((i) => i.sent_qty > 0).map((i) => ({ name: i.name, qty: -i.sent_qty }));
-    if (made.length) barCancel(db, order.id, made, userId);
+    const sent = order.items.filter((i) => i.sent_qty > 0);
+    if (sent.length) barCancel(db, order.id, sent.map((i) => ({ name: i.name, qty: -i.sent_qty })), userId);
+    if (wasMade && sent.length) wasteMadeItems(db, order.id, `Cancelled order ${formatOrderNo(order.day_no)}`);
     run(db, "UPDATE orders SET status = 'void', closed_by = ? WHERE id = ?", userId, order.id);
   });
+}
+
+/** Writes off what the bar already made for an order (sent_qty) as waste, at the current cost. */
+function wasteMadeItems(db: Db, orderId: number, note: string): void {
+  const pieces = all<{ product_id: number; qty: number; unit_cost: number }>(db, `
+    SELECT oi.product_id, oi.sent_qty AS qty, p.unit_cost FROM order_items oi
+    JOIN products p ON p.id = oi.product_id
+    WHERE oi.order_id = ? AND oi.sent_qty > 0 AND p.track_stock = 1`, orderId);
+  for (const { product_id, qty, unit_cost } of pieces) {
+    run(db, 'UPDATE products SET stock_qty = stock_qty - ? WHERE id = ?', qty, product_id);
+    run(db, 'INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost, order_id) VALUES (?, ?, ?, ?, ?, ?)',
+      product_id, -qty, 'waste', note, qty * unit_cost, orderId);
+  }
+  const used = all<{ ingredient_id: number; total: number; cost_per_1000: number }>(db, `
+    SELECT r.ingredient_id, sum(r.qty * oi.sent_qty) AS total, i.cost_per_1000
+    FROM order_items oi
+    JOIN recipe_items r ON r.product_id = oi.product_id
+    JOIN ingredients i ON i.id = r.ingredient_id
+    WHERE oi.order_id = ? AND oi.sent_qty > 0
+    GROUP BY r.ingredient_id`, orderId);
+  for (const { ingredient_id, total, cost_per_1000 } of used) {
+    run(db, 'UPDATE ingredients SET stock_qty = stock_qty - ? WHERE id = ?', total, ingredient_id);
+    run(db, 'INSERT INTO ingredient_moves (ingredient_id, qty_delta, reason, note, cost, order_id) VALUES (?, ?, ?, ?, ?, ?)',
+      ingredient_id, -total, 'waste', note, Math.round((total * cost_per_1000) / 1000), orderId);
+  }
+}
+
+// ══ After payment (ERP → Sales → order) ═════════════════════
+
+/**
+ * Fix how a paid order was paid (the wrong button was pressed at the till):
+ * Cash, Card, or Cash + Card with the card part. The total does not change.
+ * If the order's shift is already closed, its expected cash is worked out again.
+ */
+export function fixPayment(db: Db, orderId: number, method: string, cardPart: Qepik | null): void {
+  tx(db, () => {
+    const order = getOrder(db, orderId);
+    if (!order || order.status !== 'paid') throw new UserError('Only a paid order can be changed.');
+    if (order.refunded_at) throw new UserError('This order was refunded.');
+    let cash = 0;
+    let card = 0;
+    if (method === 'cash') cash = order.total;
+    else if (method === 'card') card = order.total;
+    else if (method === 'split') {
+      card = cardPart ?? 0;
+      if (!Number.isInteger(card) || card <= 0 || card >= order.total) throw new UserError('Enter the card part: more than 0 and less than the total.');
+      cash = order.total - card;
+    } else throw new UserError('Choose a payment method.');
+    run(db, `UPDATE orders SET payment_method = ?, cash_amount = ?, card_amount = ?, cash_received = ?, change_given = NULL WHERE id = ?`,
+      card > 0 ? 'card' : 'cash', cash, card, cash || null, orderId);
+    refreshClosedShift(db, order.shift_id);
+  });
+}
+
+/**
+ * Refund: the guest gets all their money back (cash from the drawer, or card).
+ * The goods were made, so stock stays used: every item becomes a treat (free) — the sale
+ * drops to 0 and the cost of the goods is a loss ("Treats"). Only while the order's
+ * shift is still open, because the cash comes out of that drawer.
+ */
+export function refundOrder(db: Db, orderId: number, note: string, userId: number | null): void {
+  tx(db, () => {
+    const order = getOrder(db, orderId);
+    if (!order || order.status !== 'paid') throw new UserError('Only a paid order can be refunded.');
+    if (order.refunded_at) throw new UserError('This order was already refunded.');
+    if (order.total === 0) throw new UserError('Nothing was paid for this order.');
+    if (!note.trim()) throw new UserError('Write why the money is given back.');
+    if (currentShift(db)?.id !== order.shift_id) {
+      throw new UserError('Only orders of the open shift can be refunded. For an older order, give the money with POS “Cash out”.');
+    }
+    run(db, 'UPDATE order_items SET treat_qty = qty WHERE order_id = ?', orderId);
+    run(db, `UPDATE orders SET subtotal = 0, discount = 0, discount_percent = 0, discount_fixed = 0, total = 0,
+        cash_amount = 0, card_amount = 0, cash_received = NULL, change_given = NULL,
+        refunded_at = datetime('now', 'localtime'), refunded_amount = ?, refunded_cash = ?, refund_note = ?, refunded_by = ?
+      WHERE id = ?`, order.total, order.cash_amount, note.trim(), userId, orderId);
+  });
+}
+
+/** A closed shift's expected cash, worked out again after an order of it changed. */
+function refreshClosedShift(db: Db, shiftId: number | null): void {
+  if (!shiftId || !getShift(db, shiftId).closed_at) return;
+  run(db, 'UPDATE shifts SET expected_cash = ? WHERE id = ?', shiftSummary(db, shiftId).expectedCash, shiftId);
 }
 
 // ══ Bar and receipts ════════════════════════════════════════
@@ -331,15 +419,16 @@ function createOrder(db: Db, tableId: number, userId: number | null): number {
 
 /**
  * subtotal = sum of the lines; discount = % of it (when a % was chosen) or the fixed
- * amount (never more than the subtotal); total = subtotal − discount.
+ * amount typed (never more than the subtotal — it comes back when items are added again);
+ * total = subtotal − discount.
  */
 function recalculateTotals(db: Db, orderId: number): void {
   run(db, `
     UPDATE orders SET subtotal = (SELECT coalesce(sum(unit_price * (qty - treat_qty)), 0) FROM order_items WHERE order_id = orders.id)
     WHERE id = ?`, orderId);
-  const o = one<{ subtotal: number; discount: number; discount_percent: number }>(db,
-    'SELECT subtotal, discount, discount_percent FROM orders WHERE id = ?', orderId)!;
-  const discount = o.discount_percent ? Math.round((o.subtotal * o.discount_percent) / 100) : Math.min(o.discount, o.subtotal);
+  const o = one<{ subtotal: number; discount_fixed: number; discount_percent: number }>(db,
+    'SELECT subtotal, discount_fixed, discount_percent FROM orders WHERE id = ?', orderId)!;
+  const discount = o.discount_percent ? Math.round((o.subtotal * o.discount_percent) / 100) : Math.min(o.discount_fixed, o.subtotal);
   run(db, 'UPDATE orders SET discount = ?, total = ? WHERE id = ?', discount, o.subtotal - discount, orderId);
 }
 

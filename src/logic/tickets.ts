@@ -149,6 +149,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
       ...(z.treatItems ? [row('Treats (free)', `${z.treatItems} items`)] : []),
       row('Staff use (not sales)', `${z.staffItems} items`),
       row('Cancelled orders', `${z.voidOrders} / ${money(z.voidValue)}`),
+      ...(z.refunds ? [row('Refunds', `${z.refunds} / -${money(z.refundValue)}`)] : []),
       row('Open tables', String(z.openOrders)),
       { rule: true },
       row('Cash at start', money(s.opening_cash)),

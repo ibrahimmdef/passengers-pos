@@ -322,6 +322,18 @@ test('discount before Pay: a % follows the order, an amount stays, never more th
   assert.equal(orders.openOrder(db, table)!.total, 1740);
 });
 
+test('a fixed ₼ discount comes back when items are added again', () => {
+  const { db, latte, table } = setup();                              // Latte 5.80
+  orders.addItem(db, table, latte);
+  orders.addItem(db, table, latte);                                  // 11.60
+  orders.setDiscount(db, table, 0, 1000);                            // −10.00 ₼
+  const item = orders.openOrder(db, table)!.items[0]!.id;
+  orders.changeQty(db, item, -1);                                    // 5.80 → discount can only be 5.80
+  assert.deepEqual([orders.openOrder(db, table)!.discount, orders.openOrder(db, table)!.total], [580, 0]);
+  orders.addItem(db, table, latte);                                  // back to 11.60 → −10.00 again
+  assert.deepEqual([orders.openOrder(db, table)!.discount, orders.openOrder(db, table)!.total], [1000, 160]);
+});
+
 test('treat (ikram): free for the guest, not a sale, its cost is a loss', () => {
   const { db, shift, user, latte, table } = setup();                // Latte 5.80, cost 1.00 below
   run(db, 'UPDATE products SET track_stock = 1, stock_qty = 10, unit_cost = 100 WHERE id = ?', latte);
@@ -348,4 +360,40 @@ test('treat (ikram): free for the guest, not a sale, its cost is a loss', () => 
   assert.deepEqual([z.revenue, z.treatItems, z.treatCost], [580, 1, 100]);
   // both lattes left stock
   assert.equal(one<{ stock_qty: number }>(db, 'SELECT stock_qty FROM products WHERE id = ?', latte)!.stock_qty, 8);
+});
+
+test('fix payment: cash ↔ card; a closed shift gets its expected cash again', () => {
+  const { db, shift, user, latte, table } = setup();
+  orders.addItem(db, table, latte);
+  const { orderId } = orders.pay(db, table, { method: 'cash', received: null }, user);   // 5.80 cash
+  closeShift(db, user, 0, '');
+  const before = one<{ e: number }>(db, 'SELECT expected_cash AS e FROM shifts WHERE id = ?', shift.id)!.e;
+  orders.fixPayment(db, orderId, 'card', null);                    // it was really card
+  const o = orders.getOrder(db, orderId)!;
+  assert.deepEqual([o.cash_amount, o.card_amount, o.total], [0, 580, 580]);
+  assert.equal(one<{ e: number }>(db, 'SELECT expected_cash AS e FROM shifts WHERE id = ?', shift.id)!.e, before - 580);
+  assert.throws(() => orders.fixPayment(db, orderId, 'split', 600), /card part/);
+  orders.fixPayment(db, orderId, 'split', 200);
+  assert.deepEqual([orders.getOrder(db, orderId)!.cash_amount, orders.getOrder(db, orderId)!.card_amount], [380, 200]);
+});
+
+test('refund: money back, sale 0, the goods cost is a loss; only in the open shift', () => {
+  const { db, shift, user, latte, table } = setup();
+  run(db, 'UPDATE products SET track_stock = 1, stock_qty = 10, unit_cost = 100 WHERE id = ?', latte);
+  orders.addItem(db, table, latte);
+  const { orderId } = orders.pay(db, table, { method: 'cash', received: null }, user);
+  assert.throws(() => orders.refundOrder(db, orderId, '', user), /why/);
+  orders.refundOrder(db, orderId, 'Cold coffee', user);
+  const o = orders.getOrder(db, orderId)!;
+  assert.deepEqual([o.status, o.total, o.cash_amount, o.refunded_amount, o.refunded_cash, o.items[0]!.treat_qty], ['paid', 0, 0, 580, 580, 1]);
+  const z = shiftSummary(db, shift.id);
+  assert.deepEqual([z.revenue, z.expectedCash - shift.opening_cash, z.refunds, z.refundValue, z.treatCost], [0, 0, 1, 580, 100]);
+  assert.equal(one<{ q: number }>(db, 'SELECT stock_qty AS q FROM products WHERE id = ?', latte)!.q, 9);   // it was made
+  assert.throws(() => orders.refundOrder(db, orderId, 'again', user), /already/);
+  // an order of a closed shift can't be refunded here
+  orders.addItem(db, table, latte);
+  const second = orders.pay(db, table, { method: 'card', received: null }, user).orderId;
+  closeShift(db, user, 0, '');
+  openShift(db, user, 0);
+  assert.throws(() => orders.refundOrder(db, second, 'late', user), /open shift/);
 });

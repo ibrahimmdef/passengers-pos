@@ -220,11 +220,13 @@ export interface SaleRow {
   shift_no: number | null;
   /** Who opened that shift */
   shift_opened_by: string | null;
+  /** Money given back (refund); 0 = not refunded */
+  refunded_amount: Qepik;
 }
 
 const SALE_ROW = `
   SELECT o.id, o.day_no, t.name AS table_name, o.status, o.created_at, o.paid_at, o.payment_method, o.total,
-    o.cash_amount, o.card_amount, o.discount, o.discount_percent,
+    o.cash_amount, o.card_amount, o.discount, o.discount_percent, o.refunded_amount,
     (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count,
     o.subtotal,
     (SELECT coalesce(sum(qty * coalesce(unit_cost, 0)), 0) FROM order_items WHERE order_id = o.id) AS cost,
@@ -242,6 +244,11 @@ const SALE_ROW = `
 /** All orders of a day (open, paid, staff, void) — for the Sales page. */
 export function ordersOnDate(db: Db, date: string): SaleRow[] {
   return all<SaleRow>(db, `${SALE_ROW} WHERE o.business_date = ? ORDER BY o.day_no DESC`, date);
+}
+
+/** One order (for its own page in ERP), or null */
+export function saleRow(db: Db, orderId: number): SaleRow | null {
+  return one<SaleRow>(db, `${SALE_ROW} WHERE o.id = ?`, orderId) ?? null;
 }
 
 /** All orders of a shift, newest first — shows who sold what when users switched. */

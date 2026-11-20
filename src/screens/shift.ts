@@ -69,6 +69,7 @@ function summaryBlock(z: ShiftSummary): SafeHtml {
     <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}</span></li>
     ${z.cashOut ? html`<li class="p-row"><div class="p-row__main">Cash out <span class="t-footnote t-secondary">taken from the drawer</span></div><span class="t-subhead t-secondary num">${z.cashOutCount}</span><span class="p-row__end num p-delta--minus">−${azn(z.cashOut)}</span></li>` : ''}
     <li class="p-row"><div class="p-row__main">Cancelled orders</div><span class="p-row__end num">${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}</span></li>
+    ${z.refunds ? html`<li class="p-row"><div class="p-row__main">Refunds</div><span class="p-row__end num">${z.refunds} · −${azn(z.refundValue)}${z.refundCash ? ` (cash ${azn(z.refundCash)})` : ''}</span></li>` : ''}
     ${z.openOrders ? html`<li class="p-row"><div class="p-row__main">Open tables <span class="t-footnote t-secondary">move to the next shift</span></div><span class="p-row__end num">${z.openOrders} · ${azn(z.openValue)}</span></li>` : ''}
   </ul>`;
 }

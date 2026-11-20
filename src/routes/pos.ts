@@ -9,7 +9,7 @@
 //   GET  /pos/tables/:id/pay          open the payment sheet
 //   POST /pos/tables/:id/pay          confirm payment
 //   POST /pos/tables/:id/staff        close as staff use
-//   POST /pos/tables/:id/void         cancel the order
+//   POST /pos/tables/:id/void         cancel the order (made=1: what the bar made is waste)
 //   POST /pos/tables/:id/send         send new items to the bar (prints a bar ticket)
 //   POST /pos/print/retry             print failed tickets again
 //   GET  /pos/cash-out                "Cash out" sheet (cash taken from the drawer)
@@ -123,10 +123,10 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     sendPanel(reply, tableId);
   });
 
-  app.post<IdParams>('/pos/tables/:id/void', (req, reply) => {
+  app.post<IdParams & { Body: { made?: string } }>('/pos/tables/:id/void', (req, reply) => {
     const tableId = Number(req.params.id);
     const order = orders.openOrder(db, tableId);
-    orders.voidOrder(db, tableId, userId(req));
+    orders.voidOrder(db, tableId, userId(req), req.body?.made === '1');
     backToTables(reply, order?.id);
   });
 

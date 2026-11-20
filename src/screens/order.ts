@@ -158,7 +158,11 @@ function cancelConfirm(table: Table, order: OrderWithItems | null): SafeHtml {
     <div class="p-sheet-backdrop" data-close></div>
     <div class="p-sheet p-action-sheet" role="dialog" aria-modal="true" aria-label="Cancel order">
       <p class="t-footnote t-secondary">Cancel ${order ? orderNo(order.day_no) : 'this order'} on ${table.name}? This can’t be undone.</p>
-      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/pos/tables/${table.id}/void">Cancel order</button>
+      ${order?.items.some((i) => i.sent_qty > 0) ? html`
+      <p class="t-subhead">Some items were sent to the bar. Were they already made?</p>
+      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/pos/tables/${table.id}/void" hx-vals='{"made":"1"}'>Cancel · they were made (waste)</button>
+      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/pos/tables/${table.id}/void">Cancel · nothing was made</button>` : html`
+      <button class="p-btn p-btn--plain p-btn--danger-text p-btn--lg p-btn--block" hx-post="/pos/tables/${table.id}/void">Cancel order</button>`}
       <button class="p-btn p-btn--tinted p-btn--lg p-btn--block" data-close>Keep order</button>
     </div>
   </template>`;

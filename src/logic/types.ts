@@ -80,6 +80,14 @@ export interface Order {
   /** Part of the total paid in cash / by card (both > 0 = "Cash + Card") */
   cash_amount: Qepik;
   card_amount: Qepik;
+  /** Fixed ₼ discount the cashier typed (0 = none or a % discount) */
+  discount_fixed: Qepik;
+  /** Refund (ERP): when, how much was given back (of it in cash), why and by whom */
+  refunded_at: string | null;
+  refunded_amount: Qepik;
+  refunded_cash: Qepik;
+  refund_note: string | null;
+  refunded_by: number | null;
 }
 
 export interface OrderItem {

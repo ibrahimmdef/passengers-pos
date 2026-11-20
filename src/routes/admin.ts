@@ -4,6 +4,9 @@
 //   GET  /admin                     Dashboard
 //   GET  /admin/sales?date=...      the day's orders
 //   GET  /admin/sales?month=...     the month, day by day
+//   GET  /admin/orders/:id          one order: items, payment; Fix payment / Refund
+//   POST /admin/orders/:id/payment  fix how a paid order was paid
+//   POST /admin/orders/:id/refund   give all the money back (order's shift still open)
 //   GET  /admin/products            products + categories
 //   GET  /admin/products/new        new product form
 //   GET  /admin/products/:id        edit a product
@@ -57,6 +60,8 @@ import type { SafeHtml } from '../screens/html.ts';
 import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
 import { salesScreen, salesMonthScreen } from '../screens/admin/sales.ts';
+import { orderScreen } from '../screens/admin/order.ts';
+import * as orders from '../logic/orders.ts';
 import { productsScreen, productFormScreen } from '../screens/admin/products.ts';
 import { stockScreen, countedNewScreen, countedItemScreen } from '../screens/admin/stock.ts';
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
@@ -158,6 +163,34 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       day: reports.dailyResults(db, date, 1)[0]!,
       orders: reports.ordersOnDate(db, date),
     }));
+  });
+
+  // ── One order: fix payment, refund ──
+  app.get<IdParams & FlashQuery>('/admin/orders/:id', (req, reply) => {
+    const id = Number(req.params.id);
+    const order = orders.getOrder(db, id);
+    const row = reports.saleRow(db, id);
+    if (!order || !row) return reply.redirect('/admin/sales', 303);
+    const refundedBy = order.refunded_by ? all<{ name: string }>(db, 'SELECT name FROM users WHERE id = ?', order.refunded_by)[0]?.name ?? null : null;
+    send(reply, orderScreen({
+      order, row, refundedBy, flash: flashFrom(req.query),
+      shiftOpen: order.shift_id !== null && shiftsLogic.currentShift(db)?.id === order.shift_id,
+    }));
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/orders/:id/payment', (req, reply) => {
+    handleForm(reply, `/admin/orders/${Number(req.params.id)}`, () => {
+      const method = req.body.method ?? '';
+      orders.fixPayment(db, Number(req.params.id), method, method === 'split' ? parseAzn(req.body.card_part) : null);
+      return 'Payment fixed';
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/orders/:id/refund', (req, reply) => {
+    handleForm(reply, `/admin/orders/${Number(req.params.id)}`, () => {
+      orders.refundOrder(db, Number(req.params.id), req.body.note ?? '', req.user?.id ?? null);
+      return 'Refunded';
+    });
   });
 
   // ── Products ──

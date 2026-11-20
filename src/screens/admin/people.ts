@@ -188,6 +188,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
         ${z.treatItems ? row(`Treats · ${z.treatItems} ${z.treatItems === 1 ? 'item' : 'items'}`, `${azn(z.treatCost)} at cost`) : ''}
         ${row('Staff use (not sales)', `${z.staffItems} ${z.staffItems === 1 ? 'item' : 'items'}`)}
         ${row('Cancelled orders', `${z.voidOrders}${z.voidOrders ? ` · ${azn(z.voidValue)}` : ''}`)}
+        ${z.refunds ? row('Refunds', `${z.refunds} · −${azn(z.refundValue)}${z.refundCash ? ` (cash ${azn(z.refundCash)})` : ''}`) : ''}
         ${row('Open tables', z.openOrders ? `${z.openOrders} · ${azn(z.openValue)}` : '0')}
       </ul>
     </div>
