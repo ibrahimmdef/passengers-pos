@@ -207,6 +207,10 @@ export interface MonthMoney {
   stillToPay: Qepik;
   /** Goods taken from suppliers and not paid yet (all time, not only this month) */
   owedToSuppliers: Qepik;
+  /** Goods suppliers brought in this month (paid or not) */
+  delivered: Qepik;
+  /** Paid to suppliers in this month (old debts too) */
+  paidSuppliers: Qepik;
 }
 
 /** Money in vs money out for a month, 1st to the last day. */
@@ -232,6 +236,8 @@ export function monthMoney(db: Db, month: string): MonthMoney {
     byCategory: rows.map((r) => ({ ...r, label: categoryLabel(r.category) })),
     stillToPay: stillToPay(db, month),
     owedToSuppliers: totalOwed(db),
+    delivered: one<{ n: number }>(db, 'SELECT coalesce(sum(amount), 0) AS n FROM supplier_bills WHERE substr(date, 1, 7) = ?', month)!.n,
+    paidSuppliers: rows.find((r) => r.category === 'suppliers')?.total ?? 0,
   };
 }
 

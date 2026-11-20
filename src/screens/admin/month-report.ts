@@ -40,6 +40,41 @@ const less = (q: number) => (q > 0 ? `−${azn(q)}` : q < 0 ? `+${azn(-q)}` : '�
 const signed = (q: number) => html`<span class="${q < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${q < 0 ? '−' : ''}${azn(Math.abs(q))}</span>`;
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
 
+/**
+ * Net profit and "Left this month" side by side, line by line.
+ * Sales and expenses are the same in both; only the goods line differs:
+ * profit takes off the goods USED this month, money takes off what was PAID to suppliers.
+ */
+function profitVsLeft(r: MonthReport, money: MonthMoney): SafeHtml {
+  const used = r.totals.cost + r.losses.total;
+  const paid = money.paidSuppliers;
+  const diff = paid - used;
+  const left = r.totals.revenue - r.spentTotal - paid;
+  const notPaid = money.delivered - paid;   // > 0: part of this month's goods still owed; < 0: an old debt was paid
+  const shelf = money.delivered - used;      // > 0: more came in than was used (still on the shelf)
+  return html`
+        <div class="p-table-wrap">
+          <table class="p-table p-table--compact">
+            <thead><tr><th>Net profit and “Left this month” side by side</th><th class="r">Net profit</th><th class="r">Left this month</th><th class="r">Difference</th></tr></thead>
+            <tbody>
+              <tr><td>Sales</td><td class="r num">+${azn(r.totals.revenue)}</td><td class="r num">+${azn(r.totals.revenue)}</td><td class="r t-secondary">—</td></tr>
+              <tr><td>Rent, salaries, market and other expenses</td><td class="r num">${less(r.spentTotal)}</td><td class="r num">${less(r.spentTotal)}</td><td class="r t-secondary">—</td></tr>
+              <tr>
+                <td><strong>Goods</strong>
+                  <div class="t-footnote t-secondary">Net profit: goods <strong>used</strong> this month (cost of goods ${azn(r.totals.cost)} + losses ${azn(r.losses.total)}) · Left: money <strong>paid</strong> to suppliers this month</div></td>
+                <td class="r num">${less(used)}</td><td class="r num">${less(paid)}</td>
+                <td class="r num t-headline">${diff === 0 ? '—' : `${diff > 0 ? '−' : '+'}${azn(Math.abs(diff))}`}</td>
+              </tr>
+              <tr class="p-table__total"><td>Result</td><td class="r">${signed(r.netProfit)}</td><td class="r">${signed(left)}</td>
+                <td class="r num t-headline">${diff === 0 ? '—' : `${diff > 0 ? '−' : '+'}${azn(Math.abs(diff))}`}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="t-footnote t-secondary" style="margin:0">Goods this month: suppliers brought ${azn(money.delivered)} · you used ${azn(used)} → ${shelf >= 0 ? `${azn(shelf)} more stayed on the shelf` : `${azn(-shelf)} came from earlier stock`} ·
+          ${notPaid > 0 ? `${azn(notPaid)} of it not paid yet (debt)` : notPaid < 0 ? `you also paid ${azn(-notPaid)} of an older debt` : 'all of it paid'}.
+          So you paid ${azn(paid)} for goods and used ${azn(used)}: ${diff === 0 ? 'the same.' : diff > 0 ? `${azn(diff)} paid goods are still on the shelf — not used, so not in the profit yet.` : `${azn(-diff)} of the used goods were not paid this month (earlier stock or debt).`}</p>`;
+}
+
 export function monthReportScreen(d: MonthReportData): SafeHtml {
   const { report: r, money } = d;
   const t = r.totals;
@@ -65,6 +100,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
           ${money.byCategory.map((c) => html`<a class="p-badge num" href="/admin/expenses?month=${r.month}">${c.label} · ${azn(c.total)}</a>`)}
         </div>` : ''}
         <p class="t-footnote t-secondary" style="margin:0">Only money: what came in (paid sales) and what went out (every payment, suppliers too). For what you earned, see Profit below.</p>
+        ${profitVsLeft(r, money)}
       </section>
 
 
