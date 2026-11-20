@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: TABLES  (address: /admin/tables)
-//   • Areas: Floor, Terrace … — add, rename, remove an empty one. The POS shows
-//     each area under its own heading.
 //   • Tables: rename, choose the type (an area or Takeaway), hide, remove, add new ones.
 //     Staff always stays.
+//   • Below: areas (Floor, Terrace …) — add, rename, remove an empty one. The POS shows
+//     each area under its own heading.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, removeButton, type Flash } from './layout.ts';
@@ -18,26 +18,6 @@ export function tablesAdminScreen(tables: Table[], areas: TableArea[], flash: Fl
     subtitle: `${dineIn} ${dineIn === 1 ? 'table' : 'tables'} in use · ${areas.map((a) => a.name).join(', ')}`,
     flash,
     body: html`
-    <section class="p-section">
-      <h2>Areas</h2>
-      <div class="p-inline" style="flex-wrap:wrap">
-        ${areas.map((a) => html`
-        <form class="p-inline" method="post" action="/admin/table-areas/${a.id}">
-          <input class="p-input p-input--sm" name="name" value="${a.name}" aria-label="Area name" required maxlength="30" style="max-width:160px">
-          <span class="t-footnote t-secondary num">${a.tables} ${a.tables === 1 ? 'table' : 'tables'}</span>
-          <button class="p-btn p-btn--plain p-btn--sm">Save</button>
-        </form>
-        ${a.tables === 0 && areas.length > 1 ? html`
-        <form method="post" action="/admin/table-areas/${a.id}/remove" data-ask="Remove the area “${a.name}”?">
-          <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text" aria-label="Remove ${a.name}">×</button>
-        </form>` : ''}`)}
-        <form class="p-inline" method="post" action="/admin/table-areas">
-          <input class="p-input p-input--sm" name="name" placeholder="New area, e.g. Terrace" aria-label="New area" required maxlength="30" style="max-width:200px">
-          <button class="p-btn p-btn--tinted p-btn--sm">+ Add area</button>
-        </form>
-      </div>
-    </section>
-
     <section class="p-section">
       <h2>Tables</h2>
       <div class="p-table-wrap">
@@ -68,6 +48,26 @@ export function tablesAdminScreen(tables: Table[], areas: TableArea[], flash: Fl
         ${typeSelect(areas, null)}
         <button class="p-btn p-btn--filled">Add table</button>
       </form>
+    </section>
+
+    <section class="p-section">
+      <h2>Areas</h2>
+      <div class="p-inline" style="flex-wrap:wrap">
+        ${areas.map((a) => html`
+        <form class="p-inline" method="post" action="/admin/table-areas/${a.id}">
+          <input class="p-input p-input--sm" name="name" value="${a.name}" aria-label="Area name" required maxlength="30" style="max-width:160px">
+          <span class="t-footnote t-secondary num">${a.tables} ${a.tables === 1 ? 'table' : 'tables'}</span>
+          <button class="p-btn p-btn--plain p-btn--sm">Save</button>
+        </form>
+        ${a.tables === 0 && areas.length > 1 ? html`
+        <form method="post" action="/admin/table-areas/${a.id}/remove" data-ask="Remove the area “${a.name}”?">
+          <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text" aria-label="Remove ${a.name}">×</button>
+        </form>` : ''}`)}
+        <form class="p-inline" method="post" action="/admin/table-areas">
+          <input class="p-input p-input--sm" name="name" placeholder="New area, e.g. Terrace" aria-label="New area" required maxlength="30" style="max-width:200px">
+          <button class="p-btn p-btn--tinted p-btn--sm">+ Add area</button>
+        </form>
+      </div>
     </section>`,
   });
 }
