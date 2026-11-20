@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ERP SCREEN: MONTHLY REPORT  (address: /admin/month?month=2026-11)
 //
-//   • Top: sales, gross profit, losses, expenses and NET PROFIT
+//   • Profit step by step: sales − cost − losses = PROFIT FROM GOODS; − fixed costs & expenses = NET PROFIT
 //   • Losses in one row: staff use, waste, stock counts (at cost)
 //   • Profit & loss step by step:
 //       menu prices − discounts = sales; sales − cost of goods = gross profit
@@ -97,17 +97,28 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
       </section>
 
 
-    <div class="p-stats">
-      ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
-      ${statCard('Gross profit', azn(t.grossProfit), `${pct(t.grossProfit, t.revenue)} margin · cost ${azn(t.cost)}`)}
-      ${statCard('Losses', less(r.losses.total), 'Staff, treats, waste, counts')}
-      ${statCard('Expenses', less(r.spentTotal), 'Salaries, market, repairs …')}
-      <div class="p-stat">
-        <span class="t-footnote t-secondary">Net profit</span>
-        <span class="p-stat__value num">${signed(r.netProfit)}</span>
-        <span class="t-footnote t-secondary num">${pct(r.netProfit, t.revenue)} of sales</span>
+    <section class="p-section">
+      <h2>Profit · step by step</h2>
+      <div class="p-ladder">
+        ${statCard('Sales', azn(t.revenue), `${r.orders} ${r.orders === 1 ? 'order' : 'orders'} · avg ${azn(r.average)}`)}
+        ${statCard('− Cost of goods', less(t.cost), `What the sold goods cost us · ${pct(t.grossProfit, t.revenue)} margin`)}
+        ${statCard('− Losses', less(r.losses.total), 'Staff, treats, waste, counts')}
+        <div class="p-stat p-stat--key">
+          <span class="t-footnote t-secondary">= Profit from goods</span>
+          <span class="p-stat__value num">${signed(r.goodsProfit)}</span>
+          <span class="t-footnote t-secondary num">${pct(r.goodsProfit, t.revenue)} of sales · what the goods earned</span>
+        </div>
+        ${statCard('− Fixed costs & expenses', less(r.spentTotal), r.spent.slice(0, 3).map((c) => categoryLabel(c.category)).join(', ') || 'Rent, salaries, utilities …')}
+        <div class="p-stat p-stat--key">
+          <span class="t-footnote t-secondary">= Net profit</span>
+          <span class="p-stat__value num">${signed(r.netProfit)}</span>
+          <span class="t-footnote t-secondary num">${money.stillToPay
+            ? `${azn(money.stillToPay)} still to pay → about ${r.netProfit - money.stillToPay < 0 ? '−' : ''}${azn(Math.abs(r.netProfit - money.stillToPay))}`
+            : `${pct(r.netProfit, t.revenue)} of sales · after everything`}</span>
+        </div>
       </div>
-    </div>
+      <p class="t-footnote t-secondary" style="margin:0"><strong>Profit from goods</strong> shows how selling goes: prices, cost, waste, staff use — the same as on the Dashboard and Sales, day by day. <strong>Net profit</strong> is what the café really earned after rent, salaries and other expenses of this month. Supplier payments are in neither: goods count when they are used.</p>
+    </section>
 
     <section class="p-section">
       <h2>Losses · <span class="num">${less(r.losses.total)}</span></h2>
