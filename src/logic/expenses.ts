@@ -136,7 +136,12 @@ function insertExpense(db: Db, input: ExpenseInput, userId: number | null): numb
   if (amount === null || !Number.isInteger(amount) || amount <= 0) throw new UserError('Enter the amount, for example 8.50.');
   if (!CATEGORIES.some((c) => c.id === input.category) && !isExpenseChoice(db, input.category)) throw new UserError('Choose what the money was for.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new UserError('Choose a date.');
-  if (input.date > businessDate()) throw new UserError('The date can’t be in the future.');
+  if (input.payrollId) {
+    // a salary or bill may be paid ahead, up to the end of next month
+    const today = businessDate();
+    const endOfNext = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) + 1, 0)).toISOString().slice(0, 10);
+    if (input.date > endOfNext) throw new UserError('A payment can be dated at most until the end of next month.');
+  } else if (input.date > businessDate()) throw new UserError('The date can’t be in the future.');
   const note = input.note.trim();
   if (input.category === 'other' && !note) throw new UserError('Write a short note: what was it for?');
 

@@ -397,3 +397,31 @@ test('refund: money back, sale 0, the goods cost is a loss; only in the open shi
   openShift(db, user, 0);
   assert.throws(() => orders.refundOrder(db, second, 'late', user), /open shift/);
 });
+
+test('remove a salary: still owed this month, gone next month; a mistake is deleted; pay ahead', () => {
+  const { db, user } = setup();
+  const month = currentMonth();
+  const next = shiftMonth(month, 1);
+  const murad = payroll.savePerson(db, null, 'Murad', 60000);
+  run(db, "UPDATE payroll_amounts SET from_month = '2000-01' WHERE payroll_id = ?", murad);   // on the list for a long time
+  assert.equal(payroll.removePerson(db, murad), 'ends');
+  let [p] = payroll.payrollForMonth(db, month);
+  assert.deepEqual([p!.left, p!.ends], [60000, true]);              // this month is still owed
+  assert.equal(expenses.stillToPay(db, month), 60000);
+  assert.equal(payroll.payrollForMonth(db, next).length, 0);         // next month: not on the list
+  payroll.savePerson(db, murad, 'Murad', 60000);                     // changed our mind: keep him
+  [p] = payroll.payrollForMonth(db, month);
+  assert.equal(p!.ends, false);
+  assert.equal(payroll.payrollForMonth(db, next).length, 1);
+
+  const typo = payroll.savePerson(db, null, 'Rnet', 3000, 'bill');   // added by mistake, never paid
+  assert.equal(payroll.removePerson(db, typo), 'deleted');
+  assert.equal(one<{ n: number }>(db, 'SELECT count(*) AS n FROM payroll WHERE id = ?', typo)!.n, 0);
+
+  // rent paid ahead: dated the 1st of next month, it counts next month
+  const rent = payroll.savePerson(db, null, 'Rent', 150000, 'bill');
+  payroll.paySalary(db, rent, 150000, 'bank', `${next}-01`, '', user);
+  assert.equal(payroll.payrollForMonth(db, next).find((r) => r.id === rent)!.left, 0);
+  assert.equal(payroll.payrollForMonth(db, month).find((r) => r.id === rent)!.left, 150000);
+  assert.throws(() => payroll.paySalary(db, rent, 100, 'bank', `${shiftMonth(month, 2)}-01`, '', user), /end of next month/);
+});

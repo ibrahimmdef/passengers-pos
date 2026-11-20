@@ -33,6 +33,8 @@ interface ExpensesData {
   previousMonth: string;
   nextMonth: string;
   isCurrentMonth: boolean;
+  /** The › button works (up to next month) */
+  canGoNext: boolean;
 }
 
 const money2 = (q: number) => (q / 100).toFixed(2);
@@ -43,8 +45,10 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
   const planned = payroll.filter((p) => p.active).reduce((sum, p) => sum + p.monthly, 0);
   const paid = payroll.reduce((sum, p) => sum + p.paid, 0);
   const month = money.month;
-  // a payment from this page goes in on this date: today, or the last day of an earlier month
-  const payDate = d.isCurrentMonth ? d.today : lastDay(month);
+  // a payment from this page goes in on this date: today, the last day of an earlier month,
+  // or the 1st of next month (paying ahead)
+  const isNextMonth = month > d.today.slice(0, 7);
+  const payDate = d.isCurrentMonth ? d.today : isNextMonth ? `${month}-01` : lastDay(month);
   const lastMonth = shiftMonthText(month, -1);
 
   return adminPage({
@@ -81,8 +85,9 @@ export function expensesScreen(d: ExpensesData, flash: Flash | null): SafeHtml {
       ${payroll.length === 0
         ? emptyState('No monthly payments yet', 'Add what you pay every month: rent, utilities, internet, salaries.')
         : paymentsTable(payroll, payDate, d.today, month, d.isCurrentMonth)}
-      ${addPaymentForm()}
-      <p class="t-footnote t-secondary" style="margin:0">Only a plan: nothing is money out until you press “Pay”. The payment counts in the month of its date. “Edit” changes the amount from this month on — earlier months keep the old amount.</p>
+      ${isNextMonth ? html`<p class="t-footnote t-secondary" style="margin:0">Paying ahead: the payment is dated ${payDate}, so it counts in ${monthName(month)}.</p>` : ''}
+      ${d.isCurrentMonth ? addPaymentForm() : ''}
+      <p class="t-footnote t-secondary" style="margin:0">Only a plan: nothing is money out until you press “Pay”. The payment counts in the month of its date — to pay next month’s rent ahead, open next month with ›. “Edit” changes the amount from this month on — earlier months keep the old amount. “Remove” keeps this month to pay and ends it after.</p>
     </section>
 
     <section class="p-section">
@@ -120,7 +125,7 @@ function paymentsTable(rows: PayrollPerson[], payDate: string, today: string, mo
       <tbody>
         ${rows.map((p) => html`
         <tr class="${p.active ? '' : 'is-muted'}">
-          <td class="t-headline">${p.name}</td>
+          <td class="t-headline">${p.name}${p.ends ? html` <span class="p-badge p-badge--danger">Last month</span>` : ''}</td>
           <td><span class="p-badge">${kindText(p)}</span></td>
           <td class="r num">${azn(p.monthly)}</td>
           <td class="r num t-secondary">${p.paid ? azn(p.paid) : '—'}</td>
@@ -130,7 +135,7 @@ function paymentsTable(rows: PayrollPerson[], payDate: string, today: string, mo
             <form class="p-inline" method="post" action="/admin/salaries/${p.id}/pay">
               <input type="hidden" name="back" value="${month}">
               <input class="p-input p-input--sm num p-qty" name="amount" value="${p.left ? money2(p.left) : ''}" inputmode="decimal" placeholder="0.00" aria-label="Amount for ${p.name}" required>
-              <input class="p-input p-input--sm num" type="date" name="date" value="${payDate}" max="${today}" aria-label="Date paid" required style="width:auto">
+              <input class="p-input p-input--sm num" type="date" name="date" value="${payDate}" max="${lastDay(shiftMonthText(today.slice(0, 7), 1))}" aria-label="Date paid" required style="width:auto">
               <select class="p-select p-input--sm" name="paid_from" aria-label="Paid from"><option value="cash">Cash</option><option value="bank">Bank</option></select>
               <button class="p-btn p-btn--filled p-btn--sm">Pay</button>
             </form>` : html`<span class="t-footnote t-secondary">Removed from the list</span>`}
@@ -145,9 +150,10 @@ function paymentsTable(rows: PayrollPerson[], payDate: string, today: string, mo
                 <input class="p-input p-input--sm num p-qty" name="monthly" value="${money2(p.monthly)}" inputmode="decimal" aria-label="Amount per month">
                 <button class="p-btn p-btn--filled p-btn--sm">Save</button>
               </form>
-              <form method="post" action="/admin/salaries/${p.id}/remove" data-ask="Take ${p.name} off the monthly payments? Payments already made stay.">
+              ${p.ends ? html`<p class="t-footnote t-secondary">Ends after this month. Save to keep it going.</p>` : html`
+              <form method="post" action="/admin/salaries/${p.id}/remove" data-ask="Take ${p.name} off the monthly payments after this month? This month stays to pay; payments already made stay.">
                 <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove from list</button>
-              </form>
+              </form>`}
             </details>` : ''}
           </td>` : ''}
         </tr>`)}
@@ -258,9 +264,10 @@ function monthlyList(payroll: PayrollPerson[]): SafeHtml {
                 <input class="p-input p-input--sm num p-qty" name="monthly" value="${money2(p.monthly)}" inputmode="decimal" aria-label="Per month">
                 <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
               </form>
-              <form method="post" action="/admin/salaries/${p.id}/remove" data-ask="Take ${p.name} off the monthly payments? Payments already made stay.">
+              ${p.ends ? html`<p class="t-footnote t-secondary">Ends after this month. Save to keep it going.</p>` : html`
+              <form method="post" action="/admin/salaries/${p.id}/remove" data-ask="Take ${p.name} off the monthly payments after this month? This month stays to pay; payments already made stay.">
                 <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove from list</button>
-              </form>
+              </form>`}
             </details>
           </td>
           <td><span class="p-badge">${kindText(p)}</span></td>

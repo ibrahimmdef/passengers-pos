@@ -442,7 +442,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   };
 
   app.get<{ Querystring: { month?: string; saved?: string; error?: string } }>('/admin/expenses', (req, reply) => {
-    const month = monthFrom(req.query.month);
+    // Expenses can also show next month (to pay rent or a salary ahead)
+    const nextOfNow = reports.shiftMonth(reports.currentMonth(), 1);
+    const month = req.query.month === nextOfNow ? nextOfNow : monthFrom(req.query.month);
     send(reply, expensesScreen({
       money: expenses.monthMoney(db, month),
       list: expenses.expensesInMonth(db, month),
@@ -456,6 +458,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
       isCurrentMonth: month === reports.currentMonth(),
+      canGoNext: month < nextOfNow,
     }, flashFrom(req.query)));
   });
 
@@ -505,10 +508,9 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   app.post<IdParams>('/admin/salaries/:id/remove', (req, reply) => {
-    handleForm(reply, '/admin/expenses', () => {
-      payroll.removePerson(db, Number(req.params.id));
-      return 'Removed from the list';
-    });
+    handleForm(reply, '/admin/expenses', () => payroll.removePerson(db, Number(req.params.id)) === 'deleted'
+      ? 'Deleted'
+      : 'Ends after this month — this month is still to pay');
   });
 
   app.post<IdParams & { Body: Form }>('/admin/salaries/:id/pay', (req, reply) => {
