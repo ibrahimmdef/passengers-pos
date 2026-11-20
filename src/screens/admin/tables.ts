@@ -4,7 +4,7 @@
 //   Takeaway and Staff can be renamed but not hidden.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, type Flash } from './layout.ts';
+import { adminPage, removeButton, type Flash } from './layout.ts';
 import type { Table } from '../../logic/types.ts';
 
 const KIND_LABEL: Record<Table['kind'], string> = { dine_in: 'Floor', takeaway: 'Takeaway', staff: 'Staff' };
@@ -32,6 +32,7 @@ export function tablesAdminScreen(tables: Table[], flash: Flash | null): SafeHtm
                 <button class="p-btn p-btn--tinted p-btn--sm">Save</button>
               </form>
             </td>
+            <td class="r">${t.kind === 'dine_in' ? removeButton(`/admin/tables/${t.id}/remove`, t.name) : ''}</td>
           </tr>`)}
         </tbody>
       </table>

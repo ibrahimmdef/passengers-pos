@@ -5,7 +5,7 @@
 //   Edit form: /admin/ingredients/:id
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, type Flash } from './layout.ts';
+import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
 import { orderNo } from '../../logic/money.ts';
 import { formatQty, UNITS, costUnitLabel, costForDisplay } from '../../logic/units.ts';
 import { azn } from '../../logic/money.ts';
@@ -177,6 +177,7 @@ export function ingredientFormScreen(i: Ingredient, suppliers: SupplierOption[],
         <a class="p-btn p-btn--plain" href="/admin/ingredients">Cancel</a>
         <button class="p-btn p-btn--filled">Save changes</button>
       </div>
-    </form>`,
+    </form>
+    ${removeButton(`/admin/ingredients/${i.id}/remove`, i.name)}`,
   });
 }

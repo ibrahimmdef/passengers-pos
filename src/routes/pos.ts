@@ -62,7 +62,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   };
   const userId = (req: FastifyRequest) => req.user?.id ?? null;
 
-  const categories = () => all<Category>(db, 'SELECT * FROM categories ORDER BY sort, name');
+  const categories = () => all<Category>(db, 'SELECT * FROM categories WHERE active = 1 ORDER BY sort, name');
   const productsIn = (categoryId: number) =>
     all<Product>(db, 'SELECT * FROM products WHERE category_id = ? AND active = 1 ORDER BY sort, name', categoryId);
 

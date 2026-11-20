@@ -32,6 +32,8 @@ export interface Category {
   id: number;
   name: string;
   sort: number;
+  /** 0 = hidden (removed, but it has history) */
+  active: number;
 }
 
 export interface Product {

@@ -10,7 +10,7 @@
 //       • History (deliveries and payments) and details
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, statCard, emptyState, type Flash } from './layout.ts';
+import { adminPage, statCard, emptyState, removeButton, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { Supplier, SupplierEntry, SupplierItem } from '../../logic/suppliers.ts';
 import { deliveryUnit, formatQty, qtyForDelivery } from '../../logic/units.ts';
@@ -165,6 +165,7 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
         </label>
         <div class="p-form__actions"><button class="p-btn p-btn--tinted">Save details</button></div>
       </form>
+      ${removeButton(`/admin/suppliers/${s.id}/remove`, s.name)}
     </section>`,
   });
 }

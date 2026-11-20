@@ -7,7 +7,7 @@
 // Deliveries come in on Suppliers → the supplier → New order.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, statCard, type Flash } from './layout.ts';
+import { adminPage, emptyState, statCard, removeButton, type Flash } from './layout.ts';
 import { orderNo, azn } from '../../logic/money.ts';
 import { LOW_STOCK, type StockItem, type StockMove } from '../../logic/stock.ts';
 import type { Category, Product } from '../../logic/types.ts';
@@ -154,6 +154,7 @@ export function countedItemScreen(
         </label>
         <div class="p-form__actions"><button class="p-btn p-btn--filled">Save changes</button></div>
       </form>
+      ${removeButton(`/admin/products/${p.id}/remove`, p.name)}
     </section>
 
     <section class="p-section">
@@ -174,7 +175,7 @@ function detailsFields(p: Product | null, categories: Category[], suppliers: Opt
     <div class="p-field">
       <label for="category_id">Category</label>
       <select class="p-select" id="category_id" name="category_id">
-        ${categories.map((c) => html`<option value="${c.id}" ${c.id === p?.category_id ? 'selected' : ''}>${c.name}</option>`)}
+        ${categories.filter((c) => c.active || c.id === p?.category_id).map((c) => html`<option value="${c.id}" ${c.id === p?.category_id ? 'selected' : ''}>${c.name}</option>`)}
       </select>
     </div>
     <div class="p-field">

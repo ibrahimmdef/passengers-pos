@@ -99,3 +99,11 @@ export function emptyState(title: string, text: string): SafeHtml {
     <p class="t-subhead t-secondary">${text}</p>
   </div>`;
 }
+
+/** "Remove" button: deleted if never used, otherwise only hidden (see logic/remove.ts). Asks first. */
+export function removeButton(action: string, what: string): SafeHtml {
+  return html`
+  <form method="post" action="${action}" data-ask="Remove ${what}? If it was never used it is deleted; if it has history it is only hidden.">
+    <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove</button>
+  </form>`;
+}

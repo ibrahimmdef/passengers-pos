@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // MENU: categories and products (ERP → Products)
 //
-//   • Products are never deleted, only hidden — old receipts keep their names.
+//   • Remove (logic/remove.ts): a product never sold is deleted; a sold one is only
+//     hidden — old receipts keep their names. Same for categories.
 //   • Changing a price does not change old receipts (each line stores the price at sale time).
 //   • Product codes fill in by themselves: letters from the category's English name
 //     + the next number, e.g. Coffee → CF-09, Desserts → DS-06, Tea → TE-01.
@@ -77,7 +78,12 @@ export function saveProduct(db: Db, id: number | null, input: ProductInput): num
 export function addCategory(db: Db, name: string): void {
   const clean = name.trim();
   if (!clean) throw new UserError('Enter a category name.');
-  if (one(db, 'SELECT 1 FROM categories WHERE name = ?', clean)) throw new UserError(`${clean} already exists.`);
+  const existing = one<{ id: number; active: number }>(db, 'SELECT id, active FROM categories WHERE name = ?', clean);
+  if (existing && !existing.active) {   // it was hidden: show it again
+    run(db, 'UPDATE categories SET active = 1 WHERE id = ?', existing.id);
+    return;
+  }
+  if (existing) throw new UserError(`${clean} already exists.`);
   const nextSort = one<{ n: number }>(db, 'SELECT coalesce(max(sort), -1) + 1 AS n FROM categories')!.n;
   run(db, 'INSERT INTO categories (name, sort) VALUES (?, ?)', clean, nextSort);
 }
@@ -86,7 +92,7 @@ export function renameCategory(db: Db, id: number, name: string): void {
   const clean = name.trim();
   if (!clean) throw new UserError('Category name can’t be empty.');
   if (one(db, 'SELECT 1 FROM categories WHERE name = ? AND id != ?', clean, id)) throw new UserError(`${clean} already exists.`);
-  run(db, 'UPDATE categories SET name = ? WHERE id = ?', clean, id);
+  run(db, 'UPDATE categories SET name = ?, active = 1 WHERE id = ?', clean, id);   // renaming a hidden one shows it again
 }
 
 // ── Product codes ────────────────────────────────────────────

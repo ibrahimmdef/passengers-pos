@@ -38,6 +38,8 @@
 //   POST /admin/suppliers/:id/pay   payment to a supplier (an expense, cash or bank)
 //   POST /admin/suppliers/:id/items add / remove an item on "what they bring"
 //   POST /admin/suppliers/delivery/:id/remove  delete a mistaken delivery (stock taken back)
+//   POST /admin/{products,categories,ingredients,suppliers,users,tables}/:id/remove
+//                                   Remove: deleted if never used, otherwise hidden
 //   GET  /admin/month?month=...     monthly report
 //   GET  /admin/users(/:id)         people who can log in
 //   POST /admin/users(/:id)         add / edit a person
@@ -76,6 +78,7 @@ import * as shiftsLogic from '../logic/shifts.ts';
 import { all, tx } from '../database/db.ts';
 import * as expenses from '../logic/expenses.ts';
 import * as payroll from '../logic/payroll.ts';
+import * as remove from '../logic/remove.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
@@ -255,6 +258,38 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       catalog.renameCategory(db, Number(req.params.id), req.body.name ?? '');
       return 'Category renamed';
     });
+  });
+
+  // ── Remove: deleted if never used, otherwise hidden (logic/remove.ts) ──
+  app.post<IdParams>('/admin/categories/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/products', () => remove.removedText('Category', remove.removeCategory(db, Number(req.params.id))));
+  });
+
+  app.post<IdParams>('/admin/products/:id/remove', (req, reply) => {
+    const id = Number(req.params.id);
+    const counted = all<{ track_stock: number }>(db, 'SELECT track_stock FROM products WHERE id = ?', id)[0]?.track_stock === 1;
+    const list = counted ? '/admin/stock' : '/admin/products';
+    handleForm(reply, list, () => remove.removedText(counted ? 'Item' : 'Product', remove.removeProduct(db, id)),
+      counted ? `/admin/stock/${id}` : `/admin/products/${id}`);
+  });
+
+  app.post<IdParams>('/admin/ingredients/:id/remove', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/ingredients', () => remove.removedText('Ingredient', remove.removeIngredient(db, id)), `/admin/ingredients/${id}`);
+  });
+
+  app.post<IdParams>('/admin/suppliers/:id/remove', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/suppliers', () => remove.removedText('Supplier', remove.removeSupplier(db, id)), `/admin/suppliers/${id}`);
+  });
+
+  app.post<IdParams>('/admin/users/:id/remove', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, '/admin/users', () => remove.removedText('Person', remove.removeUser(db, id, req.user?.id ?? null)), `/admin/users/${id}`);
+  });
+
+  app.post<IdParams>('/admin/tables/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => remove.removedText('Table', remove.removeTable(db, Number(req.params.id))));
   });
 
   app.post<IdParams & { Body: Form }>('/admin/products/:id/recipe', (req, reply) => {

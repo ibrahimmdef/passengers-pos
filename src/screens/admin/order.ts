@@ -86,7 +86,7 @@ export function orderScreen({ order, row, shiftOpen, refundedBy, flash }: OrderD
       ${shiftOpen ? html`
       <p class="t-footnote t-secondary">The guest gets all ${azn(order.total)} back${order.cash_amount ? ` — ${azn(order.cash_amount)} in cash from the drawer` : ' on the card'}. The sale becomes 0; what was made counts as a loss.</p>
       <form class="p-inline" method="post" action="/admin/orders/${order.id}/refund" style="flex-wrap:wrap"
-        onsubmit="return confirm('Give back ${azn(order.total)}? This can’t be undone.')">
+        data-ask="Give back ${azn(order.total)}? This can’t be undone.">
         <input class="p-input" name="note" placeholder="Why? e.g. cold coffee" aria-label="Why" required style="max-width:320px">
         <button class="p-btn p-btn--tinted p-btn--danger-text">Refund ${azn(order.total)}</button>
       </form>` : html`

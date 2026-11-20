@@ -5,7 +5,7 @@
 //   Product form: /admin/products/new and /admin/products/12
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, type Flash } from './layout.ts';
+import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { ProductRow } from '../../logic/catalog.ts';
 import type { Category, Product } from '../../logic/types.ts';
@@ -26,9 +26,10 @@ export function productsScreen(
     body: html`
     ${categories.map((c) => {
       const items = products.filter((p) => p.category_id === c.id);
+      if (!c.active && items.length === 0) return '';
       return html`
     <section class="p-section">
-      <h2>${c.name}</h2>
+      <h2>${c.name}${c.active ? '' : html` <span class="p-badge">Hidden</span>`}</h2>
       ${items.length === 0 ? emptyState('No products', `Add one with “New product” and choose ${c.name}.`) : html`
       <div class="p-table-wrap">
         <table class="p-table">
@@ -54,10 +55,13 @@ export function productsScreen(
       <h2>Categories</h2>
       <div class="p-form">
         ${categories.map((c) => html`
-        <form class="p-inline" method="post" action="/admin/categories/${c.id}">
-          <input class="p-input p-input--sm" name="name" value="${c.name}" aria-label="Category name" required>
-          <button class="p-btn p-btn--tinted p-btn--sm">Rename</button>
-        </form>`)}
+        <div class="p-inline ${c.active ? '' : 'is-muted'}">
+          <form class="p-inline" method="post" action="/admin/categories/${c.id}">
+            <input class="p-input p-input--sm" name="name" value="${c.name}" aria-label="Category name" required>
+            <button class="p-btn p-btn--tinted p-btn--sm">${c.active ? 'Rename' : 'Rename · show again'}</button>
+          </form>
+          ${c.active ? removeButton(`/admin/categories/${c.id}/remove`, `the category ${c.name}`) : html`<span class="p-badge">Hidden</span>`}
+        </div>`)}
         <form class="p-inline" method="post" action="/admin/categories">
           <input class="p-input p-input--sm" name="name" placeholder="New category, e.g. Breakfast" aria-label="New category name" required>
           <button class="p-btn p-btn--filled p-btn--sm">Add category</button>
@@ -113,7 +117,7 @@ export function productFormScreen(
         <div class="p-field">
           <label for="category_id">Category</label>
           <select class="p-select" id="category_id" name="category_id" data-codes="${JSON.stringify(nextCodes)}">
-            ${categories.map((c) => html`<option value="${c.id}" ${c.id === product?.category_id ? 'selected' : ''}>${c.name}</option>`)}
+            ${categories.filter((c) => c.active || c.id === product?.category_id).map((c) => html`<option value="${c.id}" ${c.id === product?.category_id ? 'selected' : ''}>${c.name}</option>`)}
           </select>
         </div>
         <div class="p-field">
@@ -157,6 +161,8 @@ export function productFormScreen(
         <button class="p-btn p-btn--filled">${isNew ? 'Add product' : 'Save changes'}</button>
       </div>
     </form>
+
+    ${product ? html`<div class="p-form__actions" style="justify-content:flex-start">${removeButton(`/admin/products/${product.id}/remove`, product.name)}</div>` : ''}
 
     ${product && recipe ? recipeSection(product, recipe) : isNew ? html`
     <p class="t-footnote t-secondary">After adding the product, you can set its recipe here.</p>` : ''}`,

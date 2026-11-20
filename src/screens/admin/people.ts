@@ -5,7 +5,7 @@
 //   /admin/shifts     all shifts with sales and cash difference
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, type Flash } from './layout.ts';
+import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
 import type { Shift, ShiftSummary } from '../../logic/shifts.ts';
@@ -84,7 +84,8 @@ export function userFormScreen(u: User, flash: Flash | null): SafeHtml {
         <a class="p-btn p-btn--plain" href="/admin/users">Cancel</a>
         <button class="p-btn p-btn--filled">Save changes</button>
       </div>
-    </form>`,
+    </form>
+    ${removeButton(`/admin/users/${u.id}/remove`, u.name)}`,
   });
 }
 
