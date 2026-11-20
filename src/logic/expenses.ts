@@ -186,6 +186,17 @@ export function removeExpense(db: Db, id: number, onlyShiftId?: number): void {
   });
 }
 
+/** Fixes a mistake: an expense booked as cash was paid by bank, or the other way. POS cash outs stay. */
+export function switchPaidFrom(db: Db, id: number): 'cash' | 'bank' {
+  return tx(db, () => {
+    const e = getExpense(db, id);
+    if (e.paid_from !== 'cash' && e.paid_from !== 'bank') throw new UserError('Cash taken from the POS drawer is part of its shift and stays cash.');
+    const to = e.paid_from === 'cash' ? 'bank' : 'cash';
+    run(db, 'UPDATE expenses SET paid_from = ? WHERE id = ?', to, id);
+    return to;
+  });
+}
+
 /** Cash taken from the drawer in a shift */
 export function shiftCashOuts(db: Db, shiftId: number): Expense[] {
   return all<Expense>(db, `${SELECT} WHERE e.shift_id = ? ORDER BY e.id`, shiftId);

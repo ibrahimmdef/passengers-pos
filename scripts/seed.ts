@@ -76,9 +76,11 @@ if (count('products') > 0) {
       const categoryId = run(db, 'INSERT INTO categories (name, sort) VALUES (?, ?)', category, categoryOrder).id;
       items.forEach(([name, sku, price], productOrder) => {
         const tracked = category === 'Desserts' ? 1 : 0;
-        run(db,
+        const productId = run(db,
           'INSERT INTO products (category_id, name, sku, price, track_stock, stock_qty, unit_cost, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, DESSERT_COSTS[sku] ?? 0, productOrder);
+          categoryId, name, sku, price, tracked, tracked ? DESSERT_START_STOCK : 0, DESSERT_COSTS[sku] ?? 0, productOrder).id;
+        // stock is the sum of its moves: the starting stock is a move too
+        if (tracked) run(db, "INSERT INTO stock_moves (product_id, qty_delta, reason, note, cost) VALUES (?, ?, 'adjust', 'Starting stock', 0)", productId, DESSERT_START_STOCK);
       });
     });
     run(db, "INSERT INTO users (name, role) VALUES ('Admin', 'admin'), ('Cashier', 'cashier')");

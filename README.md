@@ -43,7 +43,10 @@ src/
 │   ├── units.ts         Xammal vahidləri: g, ml, pcs (2400 g → "2.4 kg")
 │   ├── costs.ts         Maya dəyəri: bir porsiya neçəyə başa gəlir, orta alış qiyməti
 │   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
-│   ├── tables-admin.ts  ERP: masa əlavə et / adını dəyiş / gizlət
+│   ├── tables-admin.ts  ERP: masa əlavə et (Floor / Takeaway) / adını dəyiş / gizlət
+│   ├── usage.ts         Xammal sərfi (resept üzrə və real), istənilən günün stoku və dəyəri
+│   ├── cashbank.ts      Kassa və bank qalığı, sayım (səhv tərəfə yazılmış xərc ipucu), köçürmə, sahibkar pulu
+│   ├── audit.ts         Dəyişiklik jurnalı: kim, nə vaxt, nəyi dəyişib (əvvəl → sonra)
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff, aylıq xalis mənfəət, anbar dəyəri
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
@@ -73,7 +76,10 @@ src/
 │       ├── month.ts     Ay adı və ‹ ay › keçidi
 │       ├── month-report.ts Aylıq hesabat: xalis mənfəət, itkilər, mənfəət/zərər, pul, gün-gün
 │       ├── sales.ts     Günün çekləri (yalnız satış, maya dəyəri, gross profit)
-│       ├── order.ts     Bir çek: Fix payment / Refund
+│       ├── order.ts     Bir çek: Fix payment / Refund (bağlı smenada da: nağd / bank / pul gəlməyib)
+│       ├── usage.ts     Usage & stock history: ayın sərfi, resept üzrə vs real, istənilən günün stoku
+│       ├── cash.ts      Cash & bank: qalıqlar, sayım, köçürmə, sahibkar, ayın hərəkəti
+│       ├── log.ts       Change log: kim nəyi dəyişib
 │       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
 │       ├── ingredients.ts Xammal, qalıqlar və tarixçə
 │       ├── stock.ts     Ədədlə sayılan məhsullar (Counted items)
@@ -140,7 +146,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **ERP → Shifts gün-gün**: hər iş günü ayrıca başlıqla ("Wednesday, 18 November · 412.50 ₼ · 3 shifts"), altında Shift 1, Shift 2 … — vaxt, kim açıb/bağlayıb, satış, kassa fərqi, Z report.
 - **Hansı smena**: ERP → Sales-də hər çekin yanında "Shift 1", "Shift 2" … — həmin iş gününün neçənci smenası (basanda smena səhifəsi açılır, kim açıb orada görünür).
 - **Sales (Day / Month)**: ERP → Sales yuxarıda "Day" və "Month" seçimi. Burada **yalnız satış** görünür: Day = günün hər çeki: endirimdən əvvəl, endirim, ödənilən, satılan malın maya dəyəri, **gross profit** + cəm sətri. Month = ayın hər günü bir sətir: çek sayı, endirimdən əvvəl, endirim, ödənilən, nağd, kart, maya dəyəri, gross profit, marja. Staff, ikram, waste və xərclər yalnız **Monthly report**-dadır. Günə basanda o günün çekləri açılır.
-- **Bir çek** (Sales-də çek nömrəsinə basın): mallar, endirim, necə ödənib. **Fix payment** — kassada səhv düymə basılıbsa (Cash əvəzinə Card) düzəldin; cəm dəyişmir, smena bağlıdırsa onun gözlənilən nağdı yenidən hesablanır. **Refund** — qonağa bütün pulu qaytarmaq (səbəb yazılır); yalnız çekin smenası açıq ikən (pul o siyirmədən çıxır). Satış 0 olur, hazırlanan malın maya dəyəri itki (Treats) sayılır, Z-də "Refunds" sətri çıxır. Köhnə smenanın çeki üçün kassada Cash out istifadə edin.
+- **Bir çek** (Sales-də çek nömrəsinə basın): mallar, endirim, necə ödənib. **Fix payment** — kassada səhv düymə basılıbsa (Cash əvəzinə Card) düzəldin; cəm dəyişmir, smena bağlıdırsa onun gözlənilən nağdı yenidən hesablanır. **Refund** — qonağa bütün pulu qaytarmaq (səbəb yazılır). Smena açıqdırsa pul siyirmədən çıxır, Z-də "Refunds" sətri çıxır. Smena bağlıdırsa seçirsiniz: **Given back in cash** / **by bank** (pul bu gün kassadan / bankdan çıxır, Cash & bank-da görünür) və ya **Money never came** (pul heç gəlməyib — satışdan silinir, həmin smenanın gözlənilən nağdı yenidən hesablanır). Hər halda satış 0 olur, hazırlanan malın maya dəyəri itki (Treats) sayılır.
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Counted items** (ədədlə satılan: desert, Coca-Cola …): siyahıda ad, kim gətirir, qiymət, maya dəyəri, stok. **New counted item**: ad, kateqoriya, qiymət, maya dəyəri, indi neçə var, kim gətirir (tədarikçinin sifariş formunda çıxır). Mala basanda: **Count** (indi neçə var), **Waste** (neçə xarab oldu, niyə), detallar və həmin malın tarixçəsi.
 - Endirim satış və mənfəətdən çıxılır. Çekdə "Subtotal / Discount 10% / TOTAL", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%" və ya məbləğ.
@@ -152,6 +158,11 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Böyük monitor**: ERP menyusunun altında "Larger text" — həmin kompüterdə ERP 30% böyük görünür (notebook-da normal qalır). Geri: "Normal text".
 - **ERP → Monthly report**: istənilən ay (‹ ›). Mənfəət pillə-pillə: satış − maya dəyəri − itkilər = **Profit from goods** (malın və satışın nəticəsi) − sabit xərclər (kirayə, maaş, kommunal…) = **Net profit** (kafenin həqiqətən qazandığı; ödənməmiş aylıq ödənişlər varsa, onlardan sonra təxmini rəqəm də yazılır). İtkilər bir sırada: staff istifadəsi (maya dəyəri ilə), waste, sayım fərqi (itən − artıq çıxan). Ən yuxarıda pul (nağd baxış): gələn, ayrıca nağd və kart, gedən, qalan, tədarikçi borcu, anbardakı malın dəyəri. Mənfəət/zərər addım-addım: menyu qiyməti ilə satış − endirim = satış (endirim artıq satışdan çıxıb, ikinci dəfə çıxılmır); satış − maya dəyəri = ümumi mənfəət; − staff − waste − sayım = maldan mənfəət; − bu ay ödənilən xərclər (maaş, market, təmir, extra, other… tədarikçi ödənişi YOX) = xalis mənfəət. Altda gün-gün cədvəl (Sales → Month-dakı sütunlar + staff, ikram — məbləğ və ədəd, mənfəət) və ən çox satılanlar. Money bölməsi yalnız puldur (nə girdi, nə çıxdı); mənfəət yalnız istifadə olunan malı və xərcləri çıxır — tədarükçü borcu və alınan mal mənfəətə təsir etmir.
 - **Tədarikçidən alınan mal mənfəətə necə düşür**: alınan mal əvvəl anbara girir (pul hələ itməyib, mal şəklində durur). Mənfəətə yalnız satılanda (maya dəyəri), xarab olanda (waste), staff istifadə edəndə və ya sayımda əskik çıxanda düşür. Ona görə tədarikçi ödənişi xalis mənfəətdə yoxdur — yoxsa eyni mal iki dəfə çıxılardı. "Left this month" (qalan pul) isə mənfəət deyil: onun bir hissəsi anbardakı maldır və ya borcdur.
+- **ERP → Cash & bank**: kassada (siyirmə + seyf) və bankda **indi nə qədər pul var**. Kassa = nağd satış + smena sayım fərqləri − nağd xərclər; Bank = kart satışı − bank xərcləri. **Count**: real pulu sayıb yazırsınız → fərq göstərilir; eyni məbləğdə səhv tərəfə yazılmış xərc və ya çek varsa ("Expense 45.00 ₼ is booked as cash — was it paid by bank?") linki ilə çıxır. Düzəldib yenidən yoxlayın; qalan fərqi **Write the difference down** yazır. **Move money**: kassa → bank (və ya əksi), **Owner** götürdü / qoydu (xərc deyil, mənfəət dəyişmir). Aşağıda ayın gələn / gedən pulu sətir-sətir və hərəkətlər (Remove ilə silinir).
+- **Xərc səhv tərəfə yazılıbsa** (kartla ödəyib Cash seçmisiniz): ERP → Expenses-də xərcin yanında **→ Bank** / **→ Cash** düyməsi. POS Cash out (siyirmədən) dəyişmir.
+- **ERP → Usage & stock history**: ayın hər xammalı / sayılan məhsulu üçün: əvvəl, gələn, satılan, staff, **resept üzrə** sərf, waste, sayım fərqi, sonda; **Over recipe** = reseptdən artıq gedən (waste + sayımda əskik) və faizi, itki ₼. Böyük faiz = resept tutulmur və ya mal itir. **Stock on a day**: istənilən günün sonunda anbarda nə var idi və o günün maya dəyəri ilə dəyəri.
+- **ERP → Change log**: kim, nə vaxt, nəyi dəyişib — hər ERP formu bir sətir yazır, redaktədə "price: 5.80 ₼ → 6.00 ₼" kimi. Kassada çek ləğvi və Cash out da yazılır. Gün və şəxs üzrə süzgəc.
+- **Masa növü**: ERP → Tables-də yeni masa əlavə edəndə **Floor** və ya **Takeaway** seçilir (məs. Wolt, Bolt Food ayrıca takeaway "masası"); mövcud masanın növü də dəyişir. Dashboard satışı növə görə ayırır. Ən azı bir Takeaway qalır; Staff dəyişmir.
 - Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 
 ## Printer

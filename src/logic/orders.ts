@@ -305,27 +305,49 @@ export function fixPayment(db: Db, orderId: number, method: string, cardPart: Qe
   });
 }
 
+/** Where a refund's money comes from */
+export type RefundFrom = 'drawer' | 'cash' | 'bank' | 'none';
+
 /**
- * Refund: the guest gets all their money back (cash from the drawer, or card).
- * The goods were made, so stock stays used: every item becomes a treat (free) — the sale
- * drops to 0 and the cost of the goods is a loss ("Treats"). Only while the order's
- * shift is still open, because the cash comes out of that drawer.
+ * Refund: the guest gets all their money back. The goods were made, so stock stays used:
+ * the sale becomes 0, every item a treat (its cost is a loss, "Treats").
+ *   Open shift   → from = 'drawer': cash part from the drawer, card part back on the card (as before).
+ *   Closed shift → from = 'cash' / 'bank': the money did come and is given back now (money_moves 'refund':
+ *                  the order's cash / card part stays on its day, the whole amount leaves the chosen account today);
+ *                  from = 'none': the money never came (the shift's expected cash is worked out again).
  */
-export function refundOrder(db: Db, orderId: number, note: string, userId: number | null): void {
+export function refundOrder(db: Db, orderId: number, note: string, userId: number | null, from: RefundFrom = 'drawer'): void {
   tx(db, () => {
     const order = getOrder(db, orderId);
     if (!order || order.status !== 'paid') throw new UserError('Only a paid order can be refunded.');
     if (order.refunded_at) throw new UserError('This order was already refunded.');
     if (order.total === 0) throw new UserError('Nothing was paid for this order.');
     if (!note.trim()) throw new UserError('Write why the money is given back.');
-    if (currentShift(db)?.id !== order.shift_id) {
-      throw new UserError('Only orders of the open shift can be refunded. For an older order, give the money with POS “Cash out”.');
+    const shiftOpen = currentShift(db)?.id === order.shift_id;
+    if (shiftOpen !== (from === 'drawer')) {
+      throw new UserError(shiftOpen ? 'This order’s shift is open: refund it from the drawer.' : 'Choose where the money goes back from.');
     }
+    if (!['drawer', 'cash', 'bank', 'none'].includes(from)) throw new UserError('Choose where the money goes back from.');
+    const how = from === 'none' ? 'money never came' : from === 'drawer' ? '' : `given back from ${from} on ${businessDate()}`;
     run(db, 'UPDATE order_items SET treat_qty = qty WHERE order_id = ?', orderId);
     run(db, `UPDATE orders SET subtotal = 0, discount = 0, discount_percent = 0, discount_fixed = 0, total = 0,
         cash_amount = 0, card_amount = 0, cash_received = NULL, change_given = NULL,
         refunded_at = datetime('now', 'localtime'), refunded_amount = ?, refunded_cash = ?, refund_note = ?, refunded_by = ?
-      WHERE id = ?`, order.total, order.cash_amount, note.trim(), userId, orderId);
+      WHERE id = ?`, order.total, from === 'drawer' ? order.cash_amount : 0, how ? `${note.trim()} (${how})` : note.trim(), userId, orderId);
+    if (from === 'none') {
+      refreshClosedShift(db, order.shift_id);
+    } else if (from === 'cash' || from === 'bank') {
+      // the money was taken that day (keep it there) and leaves the chosen account today
+      const add = (date: string, account: string, amount: number) => {
+        if (amount !== 0) {
+          run(db, "INSERT INTO money_moves (date, account, amount, kind, note, order_id, created_by) VALUES (?, ?, ?, 'refund', ?, ?, ?)",
+            date, account, amount, note.trim(), orderId, userId);
+        }
+      };
+      add(order.business_date, 'cash', order.cash_amount);
+      add(order.business_date, 'bank', order.card_amount);
+      add(businessDate(), from, -order.total);
+    }
   });
 }
 

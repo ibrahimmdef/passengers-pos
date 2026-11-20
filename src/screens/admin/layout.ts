@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
-//   Menu on the left (Dashboard, Monthly report, Sales, Shifts, Expenses, Suppliers, Products, Ingredients, Counted items, Tables, Staff use, Users),
+//   Menu on the left (Dashboard, Monthly report, Sales, Shifts, Expenses, Cash & bank, Suppliers, Products, Ingredients,
+//   Counted items, Usage, Tables, Staff use, Users, Settings, Change log),
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
@@ -11,7 +12,7 @@ import { page, type Flash } from '../layout.ts';
 
 export type { Flash };
 
-export type AdminSection = 'dashboard' | 'month' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'tables' | 'staff' | 'users' | 'settings';
+export type AdminSection = 'dashboard' | 'month' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'usage' | 'cash' | 'tables' | 'staff' | 'users' | 'settings' | 'log';
 
 const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
@@ -22,18 +23,21 @@ const MENU: { group: string; items: { id: AdminSection; label: string; href: str
   ] },
   { group: 'Money', items: [
     { id: 'expenses', label: 'Expenses', href: '/admin/expenses' },
+    { id: 'cash', label: 'Cash & bank', href: '/admin/cash' },
     { id: 'suppliers', label: 'Suppliers', href: '/admin/suppliers' },
   ] },
   { group: 'Menu & stock', items: [
     { id: 'products', label: 'Products', href: '/admin/products' },
     { id: 'ingredients', label: 'Ingredients', href: '/admin/ingredients' },
     { id: 'stock', label: 'Counted items', href: '/admin/stock' },
+    { id: 'usage', label: 'Usage & stock history', href: '/admin/usage' },
   ] },
   { group: 'Café', items: [
     { id: 'tables', label: 'Tables', href: '/admin/tables' },
     { id: 'staff', label: 'Staff use', href: '/admin/staff' },
     { id: 'users', label: 'Users', href: '/admin/users' },
     { id: 'settings', label: 'Settings', href: '/admin/settings' },
+    { id: 'log', label: 'Change log', href: '/admin/log' },
   ] },
 ];
 

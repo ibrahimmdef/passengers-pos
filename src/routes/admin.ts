@@ -22,6 +22,10 @@
 //   GET  /admin/tables              tables
 //   POST /admin/tables(/:id)        add / edit a table
 //   GET  /admin/staff?month=...     staff use: day by day and per product
+//   GET  /admin/usage?month=&date=  ingredient usage (recipe vs real) and stock on any day
+//   GET  /admin/log?date=&user=     change log: who changed what (every ERP form writes a line)
+//   GET  /admin/cash?month=&check=&actual=&date=  cash and bank balance; check a count
+//   POST /admin/cash/count | transfer | owner | :id/remove
 //   GET  /admin/shifts              all shifts with cash difference
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
 //   POST /admin/settings(/test|/retry)
@@ -30,6 +34,7 @@
 //   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
 //   POST /admin/expenses            add an expense
 //   POST /admin/expenses/:id/remove delete a mistaken expense
+//   POST /admin/expenses/:id/switch  booked as cash but paid by bank (or the other way): switch it
 //   POST /admin/salaries(/:id, /:id/remove, /:id/pay)  monthly payments (salaries + bills) and paying them
 //   POST /admin/expense-types(/:id/remove)  your own expense types
 //   GET  /admin/suppliers(/:id)     suppliers, what we owe, history
@@ -79,6 +84,12 @@ import { all, tx } from '../database/db.ts';
 import * as expenses from '../logic/expenses.ts';
 import * as payroll from '../logic/payroll.ts';
 import * as remove from '../logic/remove.ts';
+import * as usage from '../logic/usage.ts';
+import * as audit from '../logic/audit.ts';
+import { usageScreen } from '../screens/admin/usage.ts';
+import { logScreen } from '../screens/admin/log.ts';
+import * as cashbank from '../logic/cashbank.ts';
+import { cashScreen } from '../screens/admin/cash.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
@@ -103,8 +114,12 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
    * (Post/redirect/get: refreshing the page does not resubmit the form.)
    */
   function handleForm(reply: FastifyReply, backTo: string, work: () => string, errorBackTo = backTo) {
+    const req = reply.request;
     try {
+      // change log: read the thing before, then write who did what (and what changed)
+      const snap = audit.snapshot(db, req.url);
       const message = work();
+      audit.logChange(db, req.user?.id ?? null, snap.area, message, audit.changesSince(db, snap) || audit.formSummary(req.body));
       return reply.redirect(`${backTo}${backTo.includes('?') ? '&' : '?'}saved=${encodeURIComponent(message)}`, 303);
     } catch (err) {
       if (!(err instanceof UserError)) throw err;
@@ -191,8 +206,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.post<IdParams & { Body: Form }>('/admin/orders/:id/refund', (req, reply) => {
     handleForm(reply, `/admin/orders/${Number(req.params.id)}`, () => {
-      orders.refundOrder(db, Number(req.params.id), req.body.note ?? '', req.user?.id ?? null);
-      return 'Refunded';
+      const from = req.body.from ?? 'drawer';
+      if (!['drawer', 'cash', 'bank', 'none'].includes(from)) throw new UserError('Choose where the money goes back from.');
+      orders.refundOrder(db, Number(req.params.id), req.body.note ?? '', req.user?.id ?? null, from as orders.RefundFrom);
+      return from === 'none' ? 'Taken off the sales' : 'Refunded';
     });
   });
 
@@ -416,14 +433,14 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.post<{ Body: Form }>('/admin/tables', (req, reply) => {
     handleForm(reply, '/admin/tables', () => {
-      tablesAdmin.addTable(db, req.body.name ?? '');
+      tablesAdmin.addTable(db, req.body.name ?? '', req.body.kind ?? 'dine_in');
       return `${req.body.name?.trim()} added`;
     });
   });
 
   app.post<IdParams & { Body: Form }>('/admin/tables/:id', (req, reply) => {
     handleForm(reply, '/admin/tables', () => {
-      tablesAdmin.updateTable(db, Number(req.params.id), req.body.name ?? '', isOn(req.body.active));
+      tablesAdmin.updateTable(db, Number(req.params.id), req.body.name ?? '', isOn(req.body.active), req.body.kind);
       return 'Table saved';
     });
   });
@@ -441,6 +458,106 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       nextMonth: reports.shiftMonth(month, 1),
       isCurrentMonth: month === thisMonth,
     }));
+  });
+
+  // ── Change log ──
+  app.get<{ Querystring: { date?: string; user?: string } }>('/admin/log', (req, reply) => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') ? req.query.date! : '';
+    const userId = Number(req.query.user) > 0 ? Number(req.query.user) : null;
+    send(reply, logScreen({
+      lines: audit.listChanges(db, { date: date || undefined, userId: userId ?? undefined }),
+      people: all<{ id: number; name: string }>(db, 'SELECT id, name FROM users ORDER BY active DESC, name'),
+      date, userId, today: businessDate(),
+    }));
+  });
+
+  // ── Usage & stock history ──
+  app.get<{ Querystring: { month?: string; date?: string } }>('/admin/usage', (req, reply) => {
+    const today = businessDate();
+    const thisMonth = reports.currentMonth();
+    const asked = /^\d{4}-\d{2}$/.test(req.query.month ?? '') ? req.query.month! : thisMonth;
+    const month = asked > thisMonth ? thisMonth : asked;
+    const isCurrentMonth = month === thisMonth;
+    const lastOfMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    const dayBefore = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10);
+    const end = isCurrentMonth ? today : lastOfMonth;
+    const wanted = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') ? req.query.date! : end;
+    const date = wanted > today ? today : wanted;
+    const value = (day: string) => usage.stockOnDay(db, day).reduce((t, r) => t + r.value, 0);
+    send(reply, usageScreen({
+      month, isCurrentMonth, today, date,
+      previousMonth: reports.shiftMonth(month, -1),
+      nextMonth: reports.shiftMonth(month, 1),
+      rows: usage.usageInMonth(db, month),
+      valueAtStart: value(dayBefore),
+      valueAtEnd: value(end),
+      stock: usage.stockOnDay(db, date),
+    }));
+  });
+
+  // ── Cash & bank ──
+  app.get<{ Querystring: { month?: string; check?: string; actual?: string; date?: string; saved?: string; error?: string } }>('/admin/cash', (req, reply) => {
+    const today = businessDate();
+    const thisMonth = reports.currentMonth();
+    const asked = /^\d{4}-\d{2}$/.test(req.query.month ?? '') ? req.query.month! : thisMonth;
+    const month = asked > thisMonth ? thisMonth : asked;
+    const isCurrentMonth = month === thisMonth;
+    const first = `${month}-01`;
+    const dayBefore = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10);
+    const end = isCurrentMonth ? today : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    // "Check" a count: nothing is written, the screen shows the difference and likely mistakes
+    let check = null;
+    const account = req.query.check;
+    const actual = parseAzn(req.query.actual);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') && req.query.date! <= today ? req.query.date! : today;
+    if ((account === 'cash' || account === 'bank') && actual !== null) {
+      check = { account, actual, date, ...cashbank.checkCount(db, account, actual, date) } as const;
+    }
+    send(reply, cashScreen({
+      month, isCurrentMonth, today,
+      previousMonth: reports.shiftMonth(month, -1),
+      nextMonth: reports.shiftMonth(month, 1),
+      cashNow: cashbank.balanceAt(db, 'cash', today),
+      bankNow: cashbank.balanceAt(db, 'bank', today),
+      cashFlows: cashbank.flows(db, 'cash', first, end),
+      bankFlows: cashbank.flows(db, 'bank', first, end),
+      cashStart: cashbank.balanceAt(db, 'cash', dayBefore),
+      bankStart: cashbank.balanceAt(db, 'bank', dayBefore),
+      cashEnd: cashbank.balanceAt(db, 'cash', end),
+      bankEnd: cashbank.balanceAt(db, 'bank', end),
+      moves: cashbank.movesInMonth(db, month),
+      check,
+    }, flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/cash/count', (req, reply) => {
+    handleForm(reply, '/admin/cash', () => {
+      const diff = cashbank.recordCount(db, req.body.account ?? '', parseAzn(req.body.actual), req.body.date ?? '', req.user?.id ?? null);
+      return diff === 0 ? 'It matches — nothing to write' : `Count difference ${diff > 0 ? '+' : '−'}${azn(Math.abs(diff))} written down`;
+    });
+  });
+
+  app.post<{ Body: Form }>('/admin/cash/transfer', (req, reply) => {
+    handleForm(reply, '/admin/cash', () => {
+      const amount = parseAzn(req.body.amount);
+      cashbank.transfer(db, req.body.from ?? '', amount, req.body.date ?? '', req.body.note ?? '', req.user?.id ?? null);
+      return `${azn(amount ?? 0)} moved ${req.body.from === 'cash' ? 'cash → bank' : 'bank → cash'}`;
+    });
+  });
+
+  app.post<{ Body: Form }>('/admin/cash/owner', (req, reply) => {
+    handleForm(reply, '/admin/cash', () => {
+      const amount = parseAzn(req.body.amount);
+      cashbank.ownerMove(db, req.body.account ?? '', req.body.direction ?? '', amount, req.body.date ?? '', req.body.note ?? '', req.user?.id ?? null);
+      return `Owner ${req.body.direction === 'in' ? 'put in' : 'took out'} ${azn(amount ?? 0)}`;
+    });
+  });
+
+  app.post<IdParams>('/admin/cash/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/cash', () => {
+      cashbank.removeMove(db, Number(req.params.id));
+      return 'Removed';
+    });
   });
 
   // ── Shifts ──
@@ -558,6 +675,11 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   /** Delete from the Expenses list or from a supplier's history — back to that page. */
+  app.post<IdParams>('/admin/expenses/:id/switch', (req, reply) => {
+    const back = req.headers.referer?.match(/\/admin\/(suppliers\/\d+|expenses\?month=\d{4}-\d{2})/)?.[0] ?? '/admin/expenses';
+    handleForm(reply, back, () => `Now paid by ${expenses.switchPaidFrom(db, Number(req.params.id)) === 'bank' ? 'bank' : 'cash'}`);
+  });
+
   app.post<IdParams>('/admin/expenses/:id/remove', (req, reply) => {
     const back = req.headers.referer?.match(/\/admin\/suppliers\/\d+/)?.[0] ?? '/admin/expenses';
     handleForm(reply, back, () => {

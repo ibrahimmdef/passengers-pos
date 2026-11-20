@@ -309,7 +309,7 @@ function expenseTable(list: Expense[]): SafeHtml {
       <thead><tr><th>Date</th><th>What for</th><th>Note</th><th>Paid</th><th class="r">Amount</th><th></th></tr></thead>
       <tbody>
         ${list.map((e) => html`
-        <tr>
+        <tr id="expense-${e.id}">
           <td class="num p-nowrap">${e.date.slice(8, 10)}.${e.date.slice(5, 7)}</td>
           <td><span class="p-badge">${categoryLabel(e.category)}</span></td>
           <td>
@@ -317,7 +317,11 @@ function expenseTable(list: Expense[]): SafeHtml {
             ${e.person_name ? html`<strong>${e.person_name}</strong>${e.note ? ' · ' : ''}` : ''}${e.note}
             <div class="t-footnote t-secondary">by ${e.created_by_name ?? '—'}</div>
           </td>
-          <td class="t-secondary p-nowrap">${paidFromText(e)}</td>
+          <td class="t-secondary p-nowrap">${paidFromText(e)}
+            ${e.paid_from === 'cash' || e.paid_from === 'bank' ? html`
+            <form method="post" action="/admin/expenses/${e.id}/switch" data-ask="Change this expense to ${e.paid_from === 'cash' ? 'bank' : 'cash'}?">
+              <button class="p-btn p-btn--plain p-btn--sm" title="Booked on the wrong side? Switch it">→ ${e.paid_from === 'cash' ? 'Bank' : 'Cash'}</button>
+            </form>` : ''}</td>
           <td class="r num t-headline">${azn(e.amount)}</td>
           <td class="r">
             <form method="post" action="/admin/expenses/${e.id}/remove" data-ask="Delete this expense? Use it only for a mistake.">

@@ -4,7 +4,8 @@
 //   For a paid order two fixes:
 //     • Fix payment — the wrong button was pressed (Cash ↔ Card ↔ Cash + Card).
 //       The total stays the same; a closed shift's expected cash is worked out again.
-//     • Refund — the guest gets all the money back (only while that shift is open).
+//     • Refund — the guest gets all the money back: from the drawer while the shift is open;
+//       later from cash or bank, or “money never came” (taken off the sales).
 //       The goods were made, so their cost becomes a loss (shown as Treats).
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -90,7 +91,18 @@ export function orderScreen({ order, row, shiftOpen, refundedBy, flash }: OrderD
         <input class="p-input" name="note" placeholder="Why? e.g. cold coffee" aria-label="Why" required style="max-width:320px">
         <button class="p-btn p-btn--tinted p-btn--danger-text">Refund ${azn(order.total)}</button>
       </form>` : html`
-      <p class="t-footnote t-secondary">This order’s shift is closed, so its cash was already counted. To give money back now, use “Cash out” on the POS (category Other) and write the order number in the note.</p>`}
+      <p class="t-footnote t-secondary">This order’s shift is closed. The sale becomes 0 and what was made counts as a loss. Choose what happened:</p>
+      <form class="p-form" method="post" action="/admin/orders/${order.id}/refund" style="max-width:640px"
+        data-ask="Take ${azn(order.total)} off the sales? This can’t be undone.">
+        <div class="p-choices" role="radiogroup" aria-label="What happened">
+          <label class="p-choice"><input type="radio" name="from" value="cash" checked><span>Given back in cash</span></label>
+          <label class="p-choice"><input type="radio" name="from" value="bank"><span>Given back by bank / card</span></label>
+          <label class="p-choice"><input type="radio" name="from" value="none"><span>Money never came</span></label>
+        </div>
+        <input class="p-input" name="note" placeholder="Why? e.g. guest came back, card payment failed" aria-label="Why" required>
+        <div class="p-form__actions"><button class="p-btn p-btn--tinted p-btn--danger-text">Refund ${azn(order.total)}</button></div>
+      </form>
+      <p class="t-footnote t-secondary">Given back: the money leaves Cash or Bank today (ERP → Cash &amp; bank); give cash from the safe, not the POS drawer. Never came: the shift’s drawer is worked out again without it.</p>`}
     </section>` : ''}`,
   });
 }

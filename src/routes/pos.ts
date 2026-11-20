@@ -37,6 +37,7 @@ import { failedCount, retry } from '../logic/printing.ts';
 import * as expenses from '../logic/expenses.ts';
 import { cashOutSheet } from '../screens/cash-out.ts';
 import { UserError } from '../logic/errors.ts';
+import { logChange } from '../logic/audit.ts';
 
 type IdParams = { Params: { id: string } };
 
@@ -127,6 +128,10 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     const tableId = Number(req.params.id);
     const order = orders.openOrder(db, tableId);
     orders.voidOrder(db, tableId, userId(req), req.body?.made === '1');
+    if (order) {
+      logChange(db, userId(req), 'POS', `Order ${orderNo(order.day_no)} cancelled`,
+        `${order.items.map((i) => `${i.qty}× ${i.name}`).join(', ')} · ${azn(order.total)}${req.body?.made === '1' ? ' · made → waste' : ''}`);
+    }
     backToTables(reply, order?.id);
   });
 
@@ -163,6 +168,7 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     toTables(reply, () => {
       const amount = parseAzn(req.body.amount);
       expenses.cashOut(db, userId(req), amount, req.body.category ?? '', req.body.note ?? '');
+      logChange(db, userId(req), 'POS', `Cash out ${azn(amount ?? 0)}`, `${req.body.category ?? ''} · ${req.body.note ?? ''}`);
       return `Cash out ${azn(amount ?? 0)} written down`;
     });
   });
@@ -171,7 +177,9 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     toTables(reply, () => {
       const shift = currentShift(db);
       if (!shift) throw new UserError('No shift is open.');
+      const e = all<{ amount: number; category: string; note: string }>(db, 'SELECT amount, category, note FROM expenses WHERE id = ?', Number(req.params.id))[0];
       expenses.removeExpense(db, Number(req.params.id), shift.id);
+      logChange(db, userId(req), 'POS', 'Cash out removed', e ? `${azn(e.amount)} · ${e.category} · ${e.note}` : '');
       return 'Cash out removed';
     });
   });

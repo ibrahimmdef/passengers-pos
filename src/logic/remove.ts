@@ -14,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
+import { lastTakeaway } from './tables-admin.ts';
 
 export type Removed = 'deleted' | 'hidden';
 
@@ -119,7 +120,8 @@ export function removeTable(db: Db, id: number): Removed {
   return tx(db, () => {
     const table = one<{ kind: string }>(db, 'SELECT kind FROM tables WHERE id = ?', id);
     if (!table) throw new UserError('Table not found.');
-    if (table.kind !== 'dine_in') throw new UserError('Takeaway and Staff always stay.');
+    if (table.kind === 'staff') throw new UserError('Staff always stays.');
+    if (table.kind === 'takeaway' && lastTakeaway(db, id)) throw new UserError('At least one Takeaway table must stay.');
     if (used(db, "SELECT 1 FROM orders WHERE table_id = ? AND status = 'open'", id)) throw new UserError('This table has an open order. Pay or cancel it first.');
     if (used(db, 'SELECT 1 FROM orders WHERE table_id = ?', id)) {
       run(db, 'UPDATE tables SET active = 0 WHERE id = ?', id);

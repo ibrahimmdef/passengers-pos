@@ -96,7 +96,7 @@ UPDATE expenses SET amount = 1250 WHERE id = 57;
 |---|---|
 | id | PK |
 | name | ad (təkrarsız) |
-| kind | `dine_in` (zal) / `takeaway` / `staff` |
+| kind | `dine_in` (zal) / `takeaway` / `staff`. Takeaway bir neçə ola bilər (Wolt, Bolt…), ən azı biri qalır; Staff yalnız bir |
 | sort, active | sıra, görünür/gizli |
 
 **orders**: çeklər
@@ -160,6 +160,19 @@ UPDATE expenses SET amount = 1250 WHERE id = 57;
 
 **ingredient_moves**: xammalın hərəkəti. Sütunları `stock_moves` ilə eynidir, `product_id` əvəzinə `ingredient_id` → ingredients.
 
+Qayda: **stok = hərəkətlərin cəmi**. Ona görə keçmiş istənilən günün stoku hesablanır (ERP → Usage & stock history). Başlanğıc qalıq `adjust` + qeyd `Starting stock` (cost 0) ilə yazılır. Stoku əllə dəyişsəniz, mütləq hərəkət sətri də əlavə edin.
+
+**cost_history**: maya dəyərinin tarixçəsi (keçmiş günün anbar dəyəri o günün qiyməti ilə)
+| sütun | nə |
+|---|---|
+| id | PK |
+| kind | `ingredient` / `product` |
+| item_id | → ingredients.id və ya products.id |
+| cost | xammal: qəpik / 1000 vahid; məhsul: qəpik / ədəd |
+| changed_at | nə vaxtdan |
+
+Trigger-lərlə **özü dolur** (`cost_per_1000` və ya `unit_cost` dəyişəndə) — əllə yazmağa ehtiyac yoxdur.
+
 ### Pul və xərclər
 
 **expenses**: çıxan pul (bütün xərclər)
@@ -193,6 +206,22 @@ UPDATE expenses SET amount = 1250 WHERE id = 57;
 | payroll_id | → payroll (PK-nın hissəsi) |
 | from_month | `2026-11` ayından etibarən (PK-nın hissəsi) |
 | monthly | məbləğ, *qəpik* (0 = siyahıdan çıxıb) |
+
+**money_moves**: kassa və bankda satış və xərc olmayan pul hərəkətləri (ERP → Cash & bank)
+| sütun | nə |
+|---|---|
+| id | PK |
+| date | iş günü |
+| account | `cash` / `bank` |
+| amount | *qəpik*, + girdi / − çıxdı |
+| kind | `count` (sayım fərqi: sayılan − hesablanan), `transfer` (kassa ↔ bank, iki sətir), `owner` (sahibkar götürdü −/qoydu +; xərc deyil), `refund` (bağlı smenanın çekinin qaytarılması) |
+| note | qeyd |
+| pair_id | transfer-in o biri sətri |
+| order_id | → orders (refund) |
+| created_by, created_at | kim, nə vaxt |
+
+**Kassa qalığı** = nağd satış (`orders.cash_amount`) + smena bağlananda siyirmə fərqi (`counted_cash − expected_cash`) − nağd xərclər (`paid_from` = `drawer`/`cash`) ± `money_moves` (cash).
+**Bank qalığı** = kart satışı (`card_amount`) − bank xərcləri ± `money_moves` (bank).
 
 ### Tədarükçülər
 
@@ -237,6 +266,18 @@ Yazılmayan açar standart dəyəri alır. Bunları ERP → Settings-dən dəyi�
 
 **print_jobs**: çap növbəsi: `kind` (`bar`, `receipt`, `x_report`, `z_report`, `test`), `status` (`pending` / `printed` / `failed`), `body`, `error`, `attempts`.
 
+**change_log**: kim nəyi dəyişib (ERP → Change log)
+| sütun | nə |
+|---|---|
+| id | PK |
+| at | vaxt |
+| user_id | → users |
+| area | səhifə (Products, Expenses, POS…) |
+| action | nə edildi ("Product saved") |
+| detail | nə dəyişdi: `price: 5.80 ₼ → 6.00 ₼` (PIN heç vaxt yazılmır) |
+
+Bazanı əllə dəyişəndə bura heç nə yazılmır — istəsəniz özünüz bir sətir əlavə edin.
+
 **schema_migrations**: hansı migration-ların tətbiq olunduğu. **Toxunmayın.**
 
 ---
@@ -253,5 +294,7 @@ users  ─< orders / shifts / expenses / sessions
 suppliers ─< supplier_bills ─< stock_moves / ingredient_moves (bill_id)
 suppliers ─< supplier_items >─ ingredients / products
 suppliers ─< expenses (ödənişlər)
+orders ─< money_moves (refund) · users ─< change_log
+ingredients / products ─< cost_history (kind + item_id)
 ```
 `A ─< B` = bir A-ya çox B bağlıdır.

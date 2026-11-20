@@ -395,7 +395,7 @@ test('refund: money back, sale 0, the goods cost is a loss; only in the open shi
   const second = orders.pay(db, table, { method: 'card', received: null }, user).orderId;
   closeShift(db, user, 0, '');
   openShift(db, user, 0);
-  assert.throws(() => orders.refundOrder(db, second, 'late', user), /open shift/);
+  assert.throws(() => orders.refundOrder(db, second, 'late', user), /where the money/);
 });
 
 test('remove a salary: still owed this month, gone next month; a mistake is deleted; pay ahead', () => {

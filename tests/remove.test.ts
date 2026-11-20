@@ -64,10 +64,10 @@ test('people: not yourself, not the last admin; with history hidden', () => {
   assert.equal(active(db, 'users', me), 0);
 });
 
-test('tables: Takeaway / Staff stay; open order blocks; used → hidden, unused → deleted', () => {
+test('tables: the last Takeaway and Staff stay; open order blocks; used → hidden, unused → deleted', () => {
   const { db, latte, table } = setup();
   const takeaway = run(db, "INSERT INTO tables (name, kind) VALUES ('Takeaway', 'takeaway')").id;
-  assert.throws(() => remove.removeTable(db, takeaway), /always stay/);
+  assert.throws(() => remove.removeTable(db, takeaway), /At least one Takeaway/);
   orders.addItem(db, table, latte);
   assert.throws(() => remove.removeTable(db, table), /open order/);
   orders.pay(db, table, { method: 'card', received: null });
