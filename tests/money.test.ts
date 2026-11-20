@@ -124,3 +124,21 @@ test('table types: add a takeaway table; one takeaway always stays', () => {
   assert.throws(() => tablesAdmin.updateTable(db, wolt.id, 'Wolt', true, 'dine_in'), /at least one/i);
   assert.throws(() => tablesAdmin.addTable(db, 'X', 'staff'), /type/);
 });
+
+test('table areas: a new Terrace table goes to the Terrace, POS groups by area', () => {
+  const { db } = setup();
+  tablesAdmin.addArea(db, 'Terrace');
+  const [floor, terrace] = tablesAdmin.listAreas(db);
+  assert.deepEqual([floor!.name, terrace!.name], ['Floor', 'Terrace']);
+  tablesAdmin.addTable(db, 'Terrace 1', `area-${terrace!.id}`);
+  const t = one<{ id: number; kind: string; area_id: number }>(db, "SELECT id, kind, area_id FROM tables WHERE name = 'Terrace 1'")!;
+  assert.deepEqual([t.kind, t.area_id], ['dine_in', terrace!.id]);
+  const overview = orders.tablesOverview(db).find((x) => x.id === t.id)!;
+  assert.equal(overview.area_name, 'Terrace');
+  // move it to the Floor, then the empty Terrace can be removed; the last area stays
+  assert.throws(() => tablesAdmin.removeArea(db, terrace!.id), /still has tables/);
+  tablesAdmin.updateTable(db, t.id, 'Terrace 1', true, `area-${floor!.id}`);
+  tablesAdmin.removeArea(db, terrace!.id);
+  assert.throws(() => tablesAdmin.addArea(db, 'Floor'), /already exists/);
+  assert.throws(() => tablesAdmin.addTable(db, 'X', 'area-999'), /type/);
+});

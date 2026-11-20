@@ -98,6 +98,9 @@ UPDATE expenses SET amount = 1250 WHERE id = 57;
 | name | ad (təkrarsız) |
 | kind | `dine_in` (zal) / `takeaway` / `staff`. Takeaway bir neçə ola bilər (Wolt, Bolt…), ən azı biri qalır; Staff yalnız bir |
 | sort, active | sıra, görünür/gizli |
+| area_id | → table_areas (yalnız `dine_in` masa üçün; Takeaway/Staff-da boş) |
+
+**table_areas**: masaların yeri — Floor, Terrace… (`id`, `name` təkrarsız, `sort`). Kassada hər yer ayrıca başlıq altında görünür.
 
 **orders**: çeklər
 | sütun | nə |
@@ -294,6 +297,7 @@ users  ─< orders / shifts / expenses / sessions
 suppliers ─< supplier_bills ─< stock_moves / ingredient_moves (bill_id)
 suppliers ─< supplier_items >─ ingredients / products
 suppliers ─< expenses (ödənişlər)
+table_areas ─< tables
 orders ─< money_moves (refund) · users ─< change_log
 ingredients / products ─< cost_history (kind + item_id)
 ```

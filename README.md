@@ -43,7 +43,7 @@ src/
 │   ├── units.ts         Xammal vahidləri: g, ml, pcs (2400 g → "2.4 kg")
 │   ├── costs.ts         Maya dəyəri: bir porsiya neçəyə başa gəlir, orta alış qiyməti
 │   ├── stock.ts         ERP: ədədlə sayılan məhsullar (desertlər) — mal gəldi, xarab oldu, sayım
-│   ├── tables-admin.ts  ERP: masa əlavə et (Floor / Takeaway) / adını dəyiş / gizlət
+│   ├── tables-admin.ts  ERP: masa yerləri (Floor, Terrace…), masa əlavə et / növünü dəyiş / gizlət
 │   ├── usage.ts         Xammal sərfi (resept üzrə və real), istənilən günün stoku və dəyəri
 │   ├── cashbank.ts      Kassa və bank qalığı, sayım (səhv tərəfə yazılmış xərc ipucu), köçürmə, sahibkar pulu
 │   ├── audit.ts         Dəyişiklik jurnalı: kim, nə vaxt, nəyi dəyişib (əvvəl → sonra)
@@ -162,7 +162,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Xərc səhv tərəfə yazılıbsa** (kartla ödəyib Cash seçmisiniz): ERP → Expenses-də xərcin yanında **→ Bank** / **→ Cash** düyməsi. POS Cash out (siyirmədən) dəyişmir.
 - **ERP → Usage & stock history**: ayın hər xammalı / sayılan məhsulu üçün: əvvəl, gələn, satılan, staff, **resept üzrə** sərf, waste, sayım fərqi, sonda; **Over recipe** = reseptdən artıq gedən (waste + sayımda əskik) və faizi, itki ₼. Böyük faiz = resept tutulmur və ya mal itir. **Stock on a day**: istənilən günün sonunda anbarda nə var idi və o günün maya dəyəri ilə dəyəri.
 - **ERP → Change log**: kim, nə vaxt, nəyi dəyişib — hər ERP formu bir sətir yazır, redaktədə "price: 5.80 ₼ → 6.00 ₼" kimi. Kassada çek ləğvi və Cash out da yazılır. Gün və şəxs üzrə süzgəc.
-- **Masa növü**: ERP → Tables-də yeni masa əlavə edəndə **Floor** və ya **Takeaway** seçilir (məs. Wolt, Bolt Food ayrıca takeaway "masası"); mövcud masanın növü də dəyişir. Dashboard satışı növə görə ayırır. Ən azı bir Takeaway qalır; Staff dəyişmir.
+- **Masa yerləri və növü**: ERP → Tables-də yuxarıda **Areas** — Floor, **+ Add area** ilə Terrace, Upstairs… (adı dəyişir, boş yer × ilə silinir). Masa əlavə edəndə və ya sonra **Type** seçilir: bir yer (Floor, Terrace…) və ya **Takeaway** (məs. Wolt, Bolt Food ayrıca takeaway "masası"). Kassada hər yer öz başlığı altında görünür. Dashboard satışı zal / takeaway / staff üzrə ayırır. Ən azı bir Takeaway qalır; Staff dəyişmir.
 - Xərclər **gündəlik mənfəət / zərərə qatılmır** — o, satış − maya dəyəri − waste olaraq qalır. Xərclər yalnız aylıq "gələn / gedən pul"da görünür.
 
 ## Printer

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // SCREEN: TABLES  (address: /pos)
 //
-// The POS opens on this screen. Floor tables first,
+// The POS opens on this screen. Dine-in tables by area (Floor, Terrace …),
 // then Takeaway and Staff. Open tables show their total and time.
 // Refreshes itself every 30 seconds.
 // ─────────────────────────────────────────────────────────────
@@ -30,12 +30,18 @@ ${lowStockAlert(low)}`,
 
 /** The table grid. Also served on its own: only this part refreshes every 30 seconds. */
 export function tablesGrid(tables: TableOverview[]): SafeHtml {
-  const floor = tables.filter((t) => t.kind === 'dine_in');
+  // dine-in tables by area (Floor, Terrace …), in the order of the areas
+  const areas = new Map<string, TableOverview[]>();
+  for (const t of tables.filter((t) => t.kind === 'dine_in')) {
+    const name = t.area_name ?? 'Floor';
+    areas.set(name, [...(areas.get(name) ?? []), t]);
+  }
   const special = tables.filter((t) => t.kind !== 'dine_in');
   return html`
 <div id="tables" class="p-tables" hx-get="/pos/tables-grid" hx-trigger="every 30s" hx-swap="outerHTML">
-  <h2 class="p-section-title">Floor</h2>
-  <div class="p-tables__row">${floor.map(tableCard)}</div>
+  ${[...areas].map(([name, list]) => html`
+  <h2 class="p-section-title">${name}</h2>
+  <div class="p-tables__row">${list.map(tableCard)}</div>`)}
   <h2 class="p-section-title">Takeaway &amp; staff</h2>
   <div class="p-tables__row">${special.map(tableCard)}</div>
 </div>`;

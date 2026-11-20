@@ -50,6 +50,7 @@ const PAGES: Record<string, { area: string; table?: string }> = {
   ingredients: { area: 'Ingredients', table: 'ingredients' },
   stock: { area: 'Counted items', table: 'products' },
   tables: { area: 'Tables', table: 'tables' },
+  'table-areas': { area: 'Tables', table: 'table_areas' },
   suppliers: { area: 'Suppliers', table: 'suppliers' },
   users: { area: 'Users', table: 'users' },
   salaries: { area: 'Monthly payments', table: 'payroll' },

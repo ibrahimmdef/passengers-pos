@@ -39,13 +39,14 @@ export function getTable(db: Db, tableId: number): Table {
 /** Tables screen: each table + its open order’s total, item count and opening time. */
 export function tablesOverview(db: Db): TableOverview[] {
   return all<TableOverview>(db, `
-    SELECT t.*, o.id AS order_id, o.day_no, o.total, o.created_at, u.name AS owner,
+    SELECT t.*, a.name AS area_name, o.id AS order_id, o.day_no, o.total, o.created_at, u.name AS owner,
       (SELECT coalesce(sum(qty), 0) FROM order_items WHERE order_id = o.id) AS item_count
     FROM tables t
+    LEFT JOIN table_areas a ON a.id = t.area_id
     LEFT JOIN orders o ON o.table_id = t.id AND o.status = 'open'
     LEFT JOIN users u ON u.id = o.user_id
     WHERE t.active = 1
-    ORDER BY t.sort, t.id`);
+    ORDER BY coalesce(a.sort, 0), a.id, t.sort, t.id`);
 }
 
 export function getOrder(db: Db, orderId: number): OrderWithItems | null {

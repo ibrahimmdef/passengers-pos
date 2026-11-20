@@ -15,10 +15,14 @@ export interface Table {
   kind: TableKind;
   sort: number;
   active: number;
+  /** Area of a dine-in table (Floor, Terrace …), null for Takeaway / Staff */
+  area_id: number | null;
 }
 
 /** For the tables screen: a table + a summary of its open order (null if free). */
 export interface TableOverview extends Table {
+  /** Area name of a dine-in table (Floor, Terrace …) */
+  area_name: string | null;
   order_id: number | null;
   day_no: number | null;
   total: Qepik | null;

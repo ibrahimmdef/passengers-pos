@@ -85,7 +85,7 @@ if (count('products') > 0) {
     });
     run(db, "INSERT INTO users (name, role) VALUES ('Admin', 'admin'), ('Cashier', 'cashier')");
     for (let i = 1; i <= FLOOR_TABLES; i++) {
-      run(db, 'INSERT INTO tables (name, kind, sort) VALUES (?, ?, ?)', `Table ${i}`, 'dine_in', i);
+      run(db, "INSERT INTO tables (name, kind, sort, area_id) VALUES (?, 'dine_in', ?, (SELECT min(id) FROM table_areas))", `Table ${i}`, i);
     }
     run(db, "INSERT INTO tables (name, kind, sort) VALUES ('Takeaway', 'takeaway', 100), ('Staff', 'staff', 101)");
   });

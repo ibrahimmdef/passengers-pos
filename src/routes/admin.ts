@@ -20,7 +20,8 @@
 //   POST /admin/stock               add a counted item (price, cost, stock now, supplier)
 //   POST /admin/stock/:id(/details) Count / Waste, or save its details (deliveries: Suppliers)
 //   GET  /admin/tables              tables
-//   POST /admin/tables(/:id)        add / edit a table
+//   POST /admin/tables(/:id)        add / edit a table (type = an area or Takeaway)
+//   POST /admin/table-areas(/:id, /:id/remove)  areas: Floor, Terrace …
 //   GET  /admin/staff?month=...     staff use: day by day and per product
 //   GET  /admin/usage?month=&date=  ingredient usage (recipe vs real) and stock on any day
 //   GET  /admin/log?date=&user=     change log: who changed what (every ERP form writes a line)
@@ -428,7 +429,28 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   // ── Tables ──
   app.get<FlashQuery>('/admin/tables', (req, reply) => {
-    send(reply, tablesAdminScreen(tablesAdmin.listAllTables(db), flashFrom(req.query)));
+    send(reply, tablesAdminScreen(tablesAdmin.listAllTables(db), tablesAdmin.listAreas(db), flashFrom(req.query)));
+  });
+
+  app.post<{ Body: Form }>('/admin/table-areas', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => {
+      tablesAdmin.addArea(db, req.body.name ?? '');
+      return `${req.body.name?.trim()} added`;
+    });
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/table-areas/:id', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => {
+      tablesAdmin.renameArea(db, Number(req.params.id), req.body.name ?? '');
+      return 'Area saved';
+    });
+  });
+
+  app.post<IdParams>('/admin/table-areas/:id/remove', (req, reply) => {
+    handleForm(reply, '/admin/tables', () => {
+      tablesAdmin.removeArea(db, Number(req.params.id));
+      return 'Area removed';
+    });
   });
 
   app.post<{ Body: Form }>('/admin/tables', (req, reply) => {
