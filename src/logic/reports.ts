@@ -464,3 +464,61 @@ export function stockValue(db: Db): Qepik {
   const prod = one<{ v: number }>(db, 'SELECT coalesce(sum(max(stock_qty, 0) * unit_cost), 0) AS v FROM products WHERE track_stock = 1')!.v;
   return Math.round(ing / 1000) + prod;
 }
+
+// ══ Period report: several months together ══════════════════
+
+/** One month of a period (one line of the table) */
+export interface PeriodMonth {
+  month: string;
+  orders: number;
+  revenue: Qepik;
+  cash: Qepik;
+  card: Qepik;
+  cost: Qepik;
+  grossProfit: Qepik;
+  losses: Qepik;
+  goodsProfit: Qepik;
+  spent: Qepik;
+  netProfit: Qepik;
+}
+
+export interface PeriodReport {
+  from: string;
+  to: string;
+  months: PeriodMonth[];
+  /** All months added up */
+  total: Omit<PeriodMonth, 'month'>;
+  average: Qepik;
+  /** Losses of the whole period by kind */
+  losses: MonthReport['losses'];
+  /** Expenses of the whole period by kind, biggest first */
+  spent: { category: string; total: Qepik }[];
+}
+
+/** "2026-08" … "2026-11" (both included), each month exactly as the Monthly report counts it. */
+export function periodReport(db: Db, from: string, to: string): PeriodReport {
+  const months: PeriodMonth[] = [];
+  const losses = { waste: 0, count: 0, staff: 0, treats: 0, total: 0 };
+  const spent = new Map<string, number>();
+  for (let m = from; m <= to; m = shiftMonth(m, 1)) {
+    const r = monthReport(db, m);
+    months.push({
+      month: m, orders: r.orders, revenue: r.totals.revenue,
+      cash: r.days.reduce((t, d) => t + d.cash, 0), card: r.days.reduce((t, d) => t + d.card, 0),
+      cost: r.totals.cost, grossProfit: r.totals.grossProfit, losses: r.losses.total,
+      goodsProfit: r.goodsProfit, spent: r.spentTotal, netProfit: r.netProfit,
+    });
+    for (const k of ['waste', 'count', 'staff', 'treats', 'total'] as const) losses[k] += r.losses[k];
+    for (const s of r.spent) spent.set(s.category, (spent.get(s.category) ?? 0) + s.total);
+  }
+  const total = months.reduce((t, m) => {
+    for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += m[k];
+    return t;
+  }, { orders: 0, revenue: 0, cash: 0, card: 0, cost: 0, grossProfit: 0, losses: 0, goodsProfit: 0, spent: 0, netProfit: 0 });
+  return {
+    from, to, months: months.reverse(), total,
+    average: total.orders ? Math.round(total.revenue / total.orders) : 0,
+    losses,
+    spent: [...spent].map(([category, t]) => ({ category, total: t })).sort((a, b) => b.total - a.total),
+  };
+}

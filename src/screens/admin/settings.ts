@@ -4,9 +4,11 @@
 //   • Printer connection: preview / USB / network, paper width
 //   • Receipt header and footer text
 //   • Test print, and the latest print jobs (with a paper preview)
+//   • Menu: tick what you want to see in the ERP menu (Dashboard and Settings always stay)
+//   • Larger text: the ERP bigger on this computer only
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, type Flash } from './layout.ts';
+import { adminPage, emptyState, MENU, ALWAYS_SHOWN, type Flash } from './layout.ts';
 import type { Settings } from '../../logic/settings.ts';
 import type { PrintJob } from '../../logic/printing.ts';
 
@@ -37,10 +39,11 @@ function modeSelect(name: string, value: string, withSame: boolean): SafeHtml {
 }
 
 export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string })[], flash: Flash | null): SafeHtml {
+  const hidden = new Set(s.hiddenMenu.split(','));
   return adminPage({
     title: 'Settings',
     section: 'settings',
-    subtitle: 'Printing and receipts.',
+    subtitle: 'Printing, receipts, menu and text size.',
     flash,
     body: html`
     <form class="p-form" method="post" action="/admin/settings" style="max-width:640px">
@@ -90,6 +93,28 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
         <button class="p-btn p-btn--filled">Save settings</button>
       </div>
     </form>
+
+    <form class="p-form" method="post" action="/admin/settings/menu" style="max-width:640px">
+      <h2 class="t-title3" style="margin:0">Menu</h2>
+      <span class="p-field__hint">Untick what you don’t need — it disappears from the menu on the left. Nothing is deleted; tick it again to bring it back.</span>
+      ${MENU.map((g) => html`
+      <div class="p-field">
+        <span>${g.group}</span>
+        <div class="p-choices">
+          ${g.items.filter((i) => !ALWAYS_SHOWN.includes(i.id)).map((i) => html`
+          <label class="p-choice"><input type="checkbox" name="show" value="${i.id}" ${hidden.has(i.id) ? '' : 'checked'}><span>${i.label}</span></label>`)}
+        </div>
+      </div>`)}
+      <div class="p-form__actions"><button class="p-btn p-btn--filled">Save menu</button></div>
+    </form>
+
+    <div class="p-form" style="max-width:640px">
+      <h2 class="t-title3" style="margin:0">Text size</h2>
+      <div class="p-inline" style="justify-content:space-between">
+        <span class="p-field__hint">Makes the ERP 30% bigger — on this computer only (for a big monitor; a notebook keeps the normal size).</span>
+        <button type="button" class="p-btn p-btn--tinted" data-erp-size>Larger text</button>
+      </div>
+    </div>
 
     <section class="p-section">
       <div class="p-inline" style="justify-content:space-between">

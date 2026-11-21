@@ -1,23 +1,25 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
-//   Menu on the left (Dashboard, Monthly report, Sales, Shifts, Expenses, Cash & bank, Suppliers, Products, Ingredients,
+//   Menu on the left (Dashboard, Monthly report, Period report, Sales, Shifts, Expenses, Cash & bank, Suppliers, Products, Ingredients,
 //   Counted items, Usage, Tables, Staff use, Users, Settings, Change log),
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
-//   "Larger text" at the bottom of the menu makes the ERP bigger on this computer only (for a big monitor).
+//   Menu items can be hidden in ERP → Settings (Dashboard and Settings always stay).
+//   "Larger text" (ERP → Settings) makes the ERP bigger on this computer only (for a big monitor).
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from '../html.ts';
 import { page, type Flash } from '../layout.ts';
 
 export type { Flash };
 
-export type AdminSection = 'dashboard' | 'month' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'usage' | 'cash' | 'tables' | 'staff' | 'users' | 'settings' | 'log';
+export type AdminSection = 'dashboard' | 'month' | 'period' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'usage' | 'cash' | 'tables' | 'staff' | 'users' | 'settings' | 'log';
 
-const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
+export const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
     { id: 'dashboard', label: 'Dashboard', href: '/admin' },
     { id: 'month', label: 'Monthly report', href: '/admin/month' },
+    { id: 'period', label: 'Period report', href: '/admin/period' },
     { id: 'sales', label: 'Sales', href: '/admin/sales' },
     { id: 'shifts', label: 'Shifts', href: '/admin/shifts' },
   ] },
@@ -42,6 +44,15 @@ const MENU: { group: string; items: { id: AdminSection; label: string; href: str
 ];
 
 
+/** These are always in the menu (you could not get back to Settings otherwise) */
+export const ALWAYS_SHOWN: AdminSection[] = ['dashboard', 'settings'];
+
+/** Menu items hidden in ERP → Settings. Set before each ERP page (routes/admin.ts). */
+let hiddenMenu = new Set<string>();
+export function setHiddenMenu(list: string): void {
+  hiddenMenu = new Set(list.split(',').map((s) => s.trim()).filter((s) => s && !ALWAYS_SHOWN.includes(s as AdminSection)));
+}
+
 interface AdminPageOptions {
   title: string;
   section: AdminSection;
@@ -61,12 +72,11 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
 <div class="p-admin" hx-boost="true">
   <nav class="p-sidebar" aria-label="ERP">
     <span class="p-wordmark p-sidebar__brand">PASSENGERS</span>
-    ${MENU.map((group) => html`
+    ${MENU.map((group) => ({ ...group, items: group.items.filter((i) => !hiddenMenu.has(i.id) || i.id === section) })).filter((g) => g.items.length).map((group) => html`
       <h6>${group.group}</h6>
       ${group.items.map((item) => html`
         <a href="${item.href}" ${item.id === section ? html`aria-current="page"` : ''}>${item.label}</a>`)}`)}
     <a class="p-sidebar__pos" href="/pos" hx-boost="false">Open POS ›</a>
-    <button type="button" class="p-btn p-btn--plain p-btn--sm p-sidebar__lock" data-erp-size>Larger text</button>
     <form method="post" action="/pos/lock" hx-boost="false"><button class="p-btn p-btn--plain p-btn--sm p-sidebar__lock">Lock</button></form>
   </nav>
 

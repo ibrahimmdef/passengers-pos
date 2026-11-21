@@ -1,5 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 // SETTINGS (ERP → Settings)
+// Printing, receipt text, and which ERP menu items are shown.
 // Stored as key/value text. Every setting has a default here,
 // so a fresh database works without any setup.
 // ─────────────────────────────────────────────────────────────
@@ -27,6 +28,9 @@ export interface Settings {
 
   receiptHeader: string;
   receiptFooter: string;
+
+  /** ERP menu items you don't want to see, comma separated ("usage,log") */
+  hiddenMenu: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   paperChars: 48,
   receiptHeader: 'PASSENGERS\nCoffeeshop & Cosmic Station\nBaku, 9th microdistrict, Mir Jalal str. 103a',
   receiptFooter: 'Thank you for travelling with us!\nNon-fiscal receipt',
+  hiddenMenu: '',
 };
 
 type Key = keyof Settings;

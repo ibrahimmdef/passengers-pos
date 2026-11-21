@@ -25,11 +25,12 @@
 //   GET  /admin/staff?month=...     staff use: day by day and per product
 //   GET  /admin/usage?month=&date=  ingredient usage (recipe vs real) and stock on any day
 //   GET  /admin/log?date=&user=     change log: who changed what (every ERP form writes a line)
+//   GET  /admin/period?from=&to=    several months together: turnover, profit, month by month
 //   GET  /admin/cash?month=&check=&actual=&date=  cash and bank balance; check a count
 //   POST /admin/cash/count | transfer | owner | :id/remove
 //   GET  /admin/shifts              all shifts with cash difference
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
-//   POST /admin/settings(/test|/retry)
+//   POST /admin/settings(/test|/retry|/menu)  /menu = which ERP menu items are shown
 //   GET  /admin/shifts/:id          one shift: full Z (or X) report
 //   POST /admin/shifts/:id/print    print it (Z if closed, X if open) — any time later
 //   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
@@ -91,6 +92,8 @@ import { usageScreen } from '../screens/admin/usage.ts';
 import { logScreen } from '../screens/admin/log.ts';
 import * as cashbank from '../logic/cashbank.ts';
 import { cashScreen } from '../screens/admin/cash.ts';
+import { periodScreen } from '../screens/admin/period.ts';
+import { MENU, ALWAYS_SHOWN, setHiddenMenu } from '../screens/admin/layout.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
@@ -127,6 +130,11 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       return reply.redirect(`${errorBackTo}${errorBackTo.includes('?') ? '&' : '?'}error=${encodeURIComponent(err.message)}`, 303);
     }
   }
+
+  // the menu hides what was switched off in Settings
+  app.addHook('preHandler', async (req) => {
+    if (req.url.startsWith('/admin')) setHiddenMenu(settingsLogic.getSettings(db).hiddenMenu);
+  });
 
   const isOn = (value: string | undefined) => value === 'on';
   const optionalId = (value: string | undefined) => (value && Number(value) > 0 ? Number(value) : null);
@@ -517,6 +525,26 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     }));
   });
 
+  // ── Period report ──
+  app.get<{ Querystring: { from?: string; to?: string } }>('/admin/period', (req, reply) => {
+    const thisMonth = reports.currentMonth();
+    const valid = (m: string | undefined) => (/^\d{4}-\d{2}$/.test(m ?? '') && m! <= thisMonth ? m! : null);
+    let to = valid(req.query.to) ?? thisMonth;
+    let from = valid(req.query.from) ?? reports.shiftMonth(to, -2);
+    if (from > to) [from, to] = [to, from];
+    if (from < reports.shiftMonth(to, -35)) from = reports.shiftMonth(to, -35);   // at most 3 years
+    send(reply, periodScreen({
+      report: reports.periodReport(db, from, to),
+      thisMonth,
+      quick: [
+        { label: 'Last 3 months', from: reports.shiftMonth(thisMonth, -2) },
+        { label: 'Last 6 months', from: reports.shiftMonth(thisMonth, -5) },
+        { label: 'Last 12 months', from: reports.shiftMonth(thisMonth, -11) },
+        { label: 'This year', from: `${thisMonth.slice(0, 4)}-01` },
+      ],
+    }));
+  });
+
   // ── Cash & bank ──
   app.get<{ Querystring: { month?: string; check?: string; actual?: string; date?: string; saved?: string; error?: string } }>('/admin/cash', (req, reply) => {
     const today = businessDate();
@@ -836,6 +864,17 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         receiptFooter: (last(b.receiptFooter) ?? '').replace(/\r/g, '').trim(),
       });
       return 'Settings saved';
+    });
+  });
+
+  /** Menu: the ticked items are shown, the rest hidden */
+  app.post<{ Body: Record<string, string | string[] | undefined> }>('/admin/settings/menu', (req, reply) => {
+    handleForm(reply, '/admin/settings', () => {
+      const shown = new Set([req.body.show ?? []].flat());
+      const hidden = MENU.flatMap((g) => g.items.map((i) => i.id)).filter((id) => !shown.has(id) && !ALWAYS_SHOWN.includes(id));
+      settingsLogic.saveSettings(db, { hiddenMenu: hidden.join(',') });
+      setHiddenMenu(hidden.join(','));
+      return hidden.length ? `Menu saved · ${hidden.length} hidden` : 'Menu saved · everything shown';
     });
   });
 

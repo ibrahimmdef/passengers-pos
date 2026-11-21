@@ -142,3 +142,30 @@ test('table areas: a new Terrace table goes to the Terrace, POS groups by area',
   assert.throws(() => tablesAdmin.addArea(db, 'Floor'), /already exists/);
   assert.throws(() => tablesAdmin.addTable(db, 'X', 'area-999'), /type/);
 });
+
+test('period report: months added up, same as the monthly report', async () => {
+  const { db, user, latte, table } = setup();
+  const reports = await import('../src/logic/reports.ts');
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'cash', received: null }, user);
+  const month = currentMonth();
+  const r = reports.periodReport(db, reports.shiftMonth(month, -2), month);
+  assert.equal(r.months.length, 3);
+  assert.equal(r.months[0]!.month, month);                          // newest first
+  assert.deepEqual([r.total.revenue, r.total.cash, r.total.orders], [580, 580, 1]);
+  assert.equal(r.total.netProfit, reports.monthReport(db, month).netProfit);
+});
+
+test('menu: hidden items leave the menu, Dashboard and Settings always stay', async () => {
+  const { db } = setup();
+  const settings = await import('../src/logic/settings.ts');
+  const layout = await import('../src/screens/admin/layout.ts');
+  settings.saveSettings(db, { hiddenMenu: 'usage,log,settings' });
+  layout.setHiddenMenu(settings.getSettings(db).hiddenMenu);
+  const page = layout.adminPage({ title: 'x', section: 'dashboard', body: '' }).toString();
+  assert.doesNotMatch(page, /href="\/admin\/usage"/);
+  assert.doesNotMatch(page, /href="\/admin\/log"/);
+  assert.match(page, /href="\/admin\/settings"/);
+  assert.match(page, /href="\/admin\/sales"/);
+  layout.setHiddenMenu('');
+});

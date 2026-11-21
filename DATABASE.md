@@ -264,6 +264,7 @@ Trigger-lərlə **özü dolur** (`cost_per_1000` və ya `unit_cost` dəyişənd�
 | receiptHeader, receiptFooter | çekin başlığı və sonu |
 | receiptPrinterMode / receiptPrinterTarget | `preview` / `device` (`/dev/usb/lp0`) / `network` (`IP:9100`) |
 | barPrinterMode / barPrinterTarget | eyni, və ya `same` (çek printeri) |
+| hiddenMenu | ERP menyusunda gizlədilən bölmələr, vergüllə: `usage,log` |
 
 Yazılmayan açar standart dəyəri alır. Bunları ERP → Settings-dən dəyişmək daha rahatdır.
 

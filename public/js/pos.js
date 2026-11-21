@@ -103,6 +103,7 @@
     if (btn) btn.textContent = document.documentElement.classList.contains('is-large') ? 'Normal text' : 'Larger text';
   };
   sizeLabel();
+  document.body.addEventListener('htmx:afterSettle', sizeLabel);   // the button is on ERP → Settings
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-erp-size]')) return;
     const large = document.documentElement.classList.toggle('is-large');
