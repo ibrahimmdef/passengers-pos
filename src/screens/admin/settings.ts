@@ -13,7 +13,7 @@ import type { Settings } from '../../logic/settings.ts';
 import type { PrintJob } from '../../logic/printing.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
-  bar: 'Bar ticket', receipt: 'Receipt', x_report: 'X report', z_report: 'Z report', test: 'Test page',
+  bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
 };
 
 function toggle(name: string, label: string, hint: string, on: boolean): SafeHtml {

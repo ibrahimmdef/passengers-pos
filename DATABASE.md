@@ -268,7 +268,7 @@ Trigger-lərlə **özü dolur** (`cost_per_1000` və ya `unit_cost` dəyişənd�
 
 Yazılmayan açar standart dəyəri alır. Bunları ERP → Settings-dən dəyişmək daha rahatdır.
 
-**print_jobs**: çap növbəsi: `kind` (`bar`, `receipt`, `x_report`, `z_report`, `test`), `status` (`pending` / `printed` / `failed`), `body`, `error`, `attempts`.
+**print_jobs**: çap növbəsi: `kind` (`bar`, `receipt`, `bill` (ödənişdən əvvəl hesab çeki), `x_report`, `z_report`, `test`), `status` (`pending` / `printed` / `failed`), `body`, `error`, `attempts`.
 
 **change_log**: kim nəyi dəyişib (ERP → Change log)
 | sütun | nə |

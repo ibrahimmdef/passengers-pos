@@ -404,6 +404,33 @@ function barCancel(db: Db, orderId: number, lines: BarLine[], userId: number | n
   enqueue(db, 'bar', `Bar CANCEL · ${ctx.table} · ${ctx.orderNo}`, barTicket({ ...ctx, lines }));
 }
 
+/**
+ * The guest's bill before payment: items, discount, treats and the total — nothing else.
+ * The order stays open and nothing changes in the reports. Printed whenever asked
+ * (also when guest receipts are switched off), on the receipt printer.
+ */
+export function printBill(db: Db, tableId: number, userId: number | null): void {
+  const order = openOrder(db, tableId);
+  if (!order || order.items.length === 0) throw new UserError('Nothing to print: the order is empty.');
+  const settings = getSettings(db);
+  const table = getTable(db, tableId);
+  const ctx = ticketContext(db, order.id, userId);
+  enqueue(db, 'bill', `Bill · ${table.name} · ${ctx.orderNo}`, receiptTicket({
+    header: settings.receiptHeader,
+    footer: settings.receiptFooter,
+    table: table.name,
+    orderNo: ctx.orderNo,
+    cashier: ctx.cashier,
+    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
+    subtotal: order.subtotal,
+    discount: order.discount,
+    total: order.total,
+    discountPercent: order.discount_percent,
+    cash: 0, card: 0, received: null, change: null,
+    bill: true,
+  }, settings.paperChars));
+}
+
 /** Guest receipt after payment (if receipts are on). */
 function printReceipt(db: Db, orderId: number, tableName: string, userId: number | null): void {
   const settings = getSettings(db);

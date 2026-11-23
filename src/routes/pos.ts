@@ -8,6 +8,7 @@
 //   POST /pos/items/:itemId/inc|dec   quantity +1 / −1
 //   GET  /pos/tables/:id/pay          open the payment sheet
 //   POST /pos/tables/:id/pay          confirm payment
+//   POST /pos/tables/:id/bill         print the guest's bill before payment (order stays open)
 //   POST /pos/tables/:id/staff        close as staff use
 //   POST /pos/tables/:id/void         cancel the order (made=1: what the bar made is waste)
 //   POST /pos/tables/:id/send         send new items to the bar (prints a bar ticket)
@@ -140,6 +141,13 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     const sent = orders.sendToBar(db, tableId, userId(req));
     reply.header('HX-Trigger', headerJson({ 'order-changed': true, toast: `Sent to the bar · ${sent} ${sent === 1 ? 'item' : 'items'}` }));
     return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
+  });
+
+  /** The guest's bill before payment (the order stays open) */
+  app.post<IdParams>('/pos/tables/:id/bill', (req, reply) => {
+    orders.printBill(db, Number(req.params.id), userId(req));
+    reply.header('HX-Trigger', headerJson({ toast: 'Bill sent to the printer' }));
+    return reply.code(204).send();
   });
 
   app.post('/pos/print/retry', (req, reply) => {

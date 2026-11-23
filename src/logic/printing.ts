@@ -18,7 +18,7 @@ import { shiftReportTicket, testTicket, type Line, type Ticket } from './tickets
 import { shiftSummary } from './shifts.ts';
 import { UserError } from './errors.ts';
 
-export type JobKind = 'bar' | 'receipt' | 'x_report' | 'z_report' | 'test';
+export type JobKind = 'bar' | 'receipt' | 'bill' | 'x_report' | 'z_report' | 'test';
 
 export interface PrintJob {
   id: number;

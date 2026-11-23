@@ -2,6 +2,7 @@
 // TICKET TEXT: what is printed on paper
 //   • bar ticket      — new items for the barista (and CANCEL lines)
 //   • guest receipt   — after payment
+//   • bill            — before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
 //   • test page
 // A ticket is a list of lines; printing.ts turns it into printer bytes
@@ -90,6 +91,8 @@ export interface ReceiptData {
   received: Qepik | null;
   change: Qepik | null;
   paidAt?: Date;
+  /** A bill before payment: "BILL" on top, no Cash / Card / Change */
+  bill?: boolean;
 }
 
 export function receiptTicket(r: ReceiptData, width: number): Ticket {
@@ -98,6 +101,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
     lines: [
       ...headerLines.map((h, i) => t(h, { align: 'center', big: i === 0, bold: i === 0 })),
       { rule: true },
+      ...(r.bill ? [t('BILL', { bold: true, big: true, align: 'center' }), t('Not paid yet', { align: 'center' }), { rule: true } as Line] : []),
       t(twoCols(`${r.orderNo}  ${r.table}`, when(r.paidAt ?? new Date()), width)),
       t(`Cashier: ${r.cashier}`),
       { rule: true },
@@ -113,9 +117,11 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       ] : []),
       // big text is double width, so the line holds half the characters
       t(twoCols('TOTAL AZN', money(r.total), Math.floor(width / 2)), { bold: true, big: true }),
+      ...(r.bill ? [] : [
       ...(r.cash ? [t(twoCols('Cash', money(r.card ? r.cash : (r.received ?? r.cash)), width))] : []),
       ...(r.card ? [t(twoCols('Card', money(r.card), width))] : []),
       ...(r.change ? [t(twoCols('Change', money(r.change), width))] : []),
+      ]),
       { rule: true },
       ...r.footer.split('\n').filter((x) => x.trim()).map((f) => t(f, { align: 'center' })),
       { feed: 3 },

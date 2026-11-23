@@ -141,8 +141,12 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
       ? html`<button class="p-btn p-btn--staff p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
           hx-post="${base}/staff">Record staff use</button>`
       : html`
-        <button class="p-btn p-btn--tinted p-btn--block" ${isEmpty ? 'disabled' : ''}
-          hx-get="${base}/discount" hx-target="#sheet-root">Discount · Treat${order?.discount || items.some((i) => i.treat_qty) ? ' ✓' : ''}</button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)">
+          <button class="p-btn p-btn--tinted p-btn--block" ${isEmpty ? 'disabled' : ''}
+            hx-get="${base}/discount" hx-target="#sheet-root">Discount · Treat${order?.discount || items.some((i) => i.treat_qty) ? ' ✓' : ''}</button>
+          <button class="p-btn p-btn--tinted p-btn--block" ${isEmpty ? 'disabled' : ''}
+            hx-post="${base}/bill" hx-swap="none">Print bill</button>
+        </div>
         <button class="p-btn p-btn--filled p-btn--lg p-btn--block" ${isEmpty ? 'disabled' : ''}
           hx-get="${base}/pay" hx-target="#sheet-root">Pay</button>`}
   </div>

@@ -169,3 +169,23 @@ test('menu: hidden items leave the menu, Dashboard and Settings always stay', as
   assert.match(page, /href="\/admin\/sales"/);
   layout.setHiddenMenu('');
 });
+
+test('bill before payment: items, discount, treat and total, no payment; the order stays open', async () => {
+  const { db, user, latte, table } = setup();
+  const { renderText } = await import('../src/logic/printing.ts');
+  assert.throws(() => orders.printBill(db, table, user), /empty/);
+  orders.addItem(db, table, latte);
+  orders.addItem(db, table, latte);
+  const id = orders.openOrder(db, table)!.items[0]!.id;
+  orders.changeTreat(db, id, 1);
+  orders.printBill(db, table, user);
+  const job = one<{ kind: string; body: string }>(db, "SELECT kind, body FROM print_jobs ORDER BY id DESC LIMIT 1")!;
+  assert.equal(job.kind, 'bill');
+  const text = renderText(JSON.parse(job.body), 48);
+  assert.match(text, /B I L L/);   // big letters are spaced out in the preview
+  assert.match(text, /1 x treat - free/);
+  assert.match(text, /T O T A L   A Z N\s+5 \. 8 0/);
+  assert.doesNotMatch(text, /^(Cash|Card|Change) /m);                              // no payment lines
+  assert.equal(orders.openOrder(db, table)!.status, 'open');                       // still open
+  assert.equal(one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'paid'")!.n, 0);
+});

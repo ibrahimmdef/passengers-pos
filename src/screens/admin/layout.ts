@@ -5,6 +5,8 @@
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
+//   Amounts are blurred when the ERP opens (someone may be looking); "Show amounts" at the top of
+//   the menu shows them until the ERP is locked or the browser is closed.
 //   Menu items can be hidden in ERP → Settings (Dashboard and Settings always stay).
 //   "Larger text" (ERP → Settings) makes the ERP bigger on this computer only (for a big monitor).
 // ─────────────────────────────────────────────────────────────
@@ -72,6 +74,7 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
 <div class="p-admin" hx-boost="true">
   <nav class="p-sidebar" aria-label="ERP">
     <span class="p-wordmark p-sidebar__brand">PASSENGERS</span>
+    <button type="button" class="p-btn p-btn--tinted p-btn--sm p-sidebar__amounts" data-erp-amounts>Show amounts</button>
     ${MENU.map((group) => ({ ...group, items: group.items.filter((i) => !hiddenMenu.has(i.id) || i.id === section) })).filter((g) => g.items.length).map((group) => html`
       <h6>${group.group}</h6>
       ${group.items.map((item) => html`

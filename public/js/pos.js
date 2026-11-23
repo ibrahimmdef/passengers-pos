@@ -104,6 +104,21 @@
   };
   sizeLabel();
   document.body.addEventListener('htmx:afterSettle', sizeLabel);   // the button is on ERP → Settings
+
+  // ERP "Show amounts" / "Hide amounts": amounts start blurred (someone may be watching).
+  // Shown stays shown in this browser tab until the ERP is locked (the login screen blurs again).
+  const amountsLabel = () => {
+    const btn = document.querySelector('[data-erp-amounts]');
+    if (btn) btn.textContent = document.documentElement.classList.contains('is-private') ? 'Show amounts' : 'Hide amounts';
+  };
+  amountsLabel();
+  document.body.addEventListener('htmx:afterSettle', amountsLabel);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-erp-amounts]')) return;
+    const hidden = document.documentElement.classList.toggle('is-private');
+    try { sessionStorage.setItem('erp-amounts', hidden ? 'hidden' : 'shown'); } catch { /* private window */ }
+    amountsLabel();
+  });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-erp-size]')) return;
     const large = document.documentElement.classList.toggle('is-large');
