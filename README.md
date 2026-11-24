@@ -81,6 +81,7 @@ src/
 │       ├── sales.ts     Günün çekləri (yalnız satış, maya dəyəri, gross profit)
 │       ├── order.ts     Bir çek: Fix payment / Refund (bağlı smenada da: nağd / bank / pul gəlməyib)
 │       ├── usage.ts     Usage & stock history: ayın sərfi, resept üzrə vs real, istənilən günün stoku
+│       ├── sql.ts       SQL: sorğu qutusu, cavab cədvəli, CSV, cədvəllərin siyahısı
 │       ├── cash.ts      Cash & bank: qalıqlar, sayım, köçürmə, sahibkar, ayın hərəkəti
 │       ├── log.ts       Change log: kim nəyi dəyişib
 │       ├── products.ts  Məhsullar, məhsul formu + resept, kateqoriyalar
