@@ -5,7 +5,7 @@
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
-//   Amounts are blurred when the ERP opens (someone may be looking); "Show amounts" at the top of
+//   Money shows as dots when the ERP opens (someone may be looking); "Show amounts" at the top of
 //   the menu shows them until the ERP is locked or the browser is closed.
 //   Menu items can be hidden in ERP → Settings (Dashboard and Settings always stay).
 //   "Larger text" (ERP → Settings) makes the ERP bigger on this computer only (for a big monitor).

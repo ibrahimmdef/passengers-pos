@@ -44,7 +44,7 @@ export function page({ title, theme, body, flash, idleLock }: PageOptions): Safe
 <link rel="stylesheet" href="/css/tokens.css">
 <link rel="stylesheet" href="/css/components.css">
 <script>/* ERP "Larger text" is remembered per computer (see pos.js) */try{if(localStorage.getItem('erp-size')==='large')document.documentElement.classList.add('is-large')}catch(e){}
-/* ERP amounts are blurred until "Show amounts" is pressed; the login screen blurs them again (see pos.js) */try{if(location.pathname.startsWith('/pos/login'))sessionStorage.removeItem('erp-amounts');if(sessionStorage.getItem('erp-amounts')!=='shown')document.documentElement.classList.add('is-private')}catch(e){document.documentElement.classList.add('is-private')}</script>
+/* ERP money is hidden (dots) until "Show amounts" is pressed; the login screen blurs them again (see pos.js) */try{if(location.pathname.startsWith('/pos/login'))sessionStorage.removeItem('erp-amounts');if(sessionStorage.getItem('erp-amounts')!=='shown')document.documentElement.classList.add('is-private')}catch(e){document.documentElement.classList.add('is-private')}</script>
 <script src="/vendor/htmx/htmx.min.js" defer></script>
 <script src="/js/pos.js" defer></script>
 </head>

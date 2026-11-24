@@ -105,19 +105,38 @@
   sizeLabel();
   document.body.addEventListener('htmx:afterSettle', sizeLabel);   // the button is on ERP → Settings
 
-  // ERP "Show amounts" / "Hide amounts": amounts start blurred (someone may be watching).
-  // Shown stays shown in this browser tab until the ERP is locked (the login screen blurs again).
-  const amountsLabel = () => {
+  // ERP "Show amounts" / "Hide amounts": money starts hidden as ••••• (someone may be watching).
+  // Shown stays shown in this browser tab until the ERP is locked (the login screen hides it again).
+  // Only the amounts are swapped ("Ingredients 412.50 ₼" → "Ingredients •••••"): labels, counts,
+  // dates and names stay readable; buttons and form fields are left alone.
+  const MONEY = /[−-]?\d[\d,]*(?:\.\d+)?\s?₼/g;
+  const SKIP = 'button, select, option, textarea, input, script, template';
+  const isPrivate = () => document.documentElement.classList.contains('is-private');
+  let hiddenTexts = [];   // [text node, original text]
+  const applyAmounts = () => {
+    const main = document.querySelector('.p-admin__main');
+    if (!main) return;
+    if (isPrivate()) {
+      const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.data.includes('₼') || n.parentElement?.closest(SKIP)) continue;
+        hiddenTexts.push([n, n.data]);
+        n.data = n.data.replace(MONEY, '•••••');
+      }
+    } else {
+      for (const [n, text] of hiddenTexts) if (n.isConnected) n.data = text;
+      hiddenTexts = [];
+    }
     const btn = document.querySelector('[data-erp-amounts]');
-    if (btn) btn.textContent = document.documentElement.classList.contains('is-private') ? 'Show amounts' : 'Hide amounts';
+    if (btn) btn.textContent = isPrivate() ? 'Show amounts' : 'Hide amounts';
   };
-  amountsLabel();
-  document.body.addEventListener('htmx:afterSettle', amountsLabel);
+  applyAmounts();
+  document.body.addEventListener('htmx:afterSettle', applyAmounts);
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-erp-amounts]')) return;
     const hidden = document.documentElement.classList.toggle('is-private');
     try { sessionStorage.setItem('erp-amounts', hidden ? 'hidden' : 'shown'); } catch { /* private window */ }
-    amountsLabel();
+    applyAmounts();
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-erp-size]')) return;
