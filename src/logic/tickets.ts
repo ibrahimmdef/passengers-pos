@@ -84,61 +84,6 @@ export function barTicket(o: { table: string; orderNo: string; cashier: string; 
 
 // ══ Guest receipt ═══════════════════════════════════════════
 
-/** The words printed on the receipt and the bill. Changeable in ERP → Settings → Receipt words. */
-export const RECEIPT_WORDS = {
-  bill: 'HESAB',
-  cashier: 'Kassir:',
-  order: 'Sifariş',
-  date: 'Tarix:',
-  item: 'Məhsul',
-  qty: 'Say',
-  price: 'Qiymət',
-  total: 'Cəm',
-  treat: 'ikram (pulsuz)',
-  subtotal: 'Ara cəm',
-  discount: 'ENDİRİM',
-  grandTotal: 'YEKUN',
-  cashGiven: 'NAĞD VERİLDİ',
-  cash: 'NAĞD',
-  card: 'KART',
-  change: 'QAYTARILAN',
-};
-export type ReceiptWords = typeof RECEIPT_WORDS;
-export type ReceiptWord = keyof ReceiptWords;
-
-/** For ERP → Settings: what each word is, and the longest it can be (so the columns stay straight) */
-export const RECEIPT_WORD_INFO: Record<ReceiptWord, { label: string; max: number }> = {
-  bill: { label: 'Bill title (before payment)', max: 30 },
-  cashier: { label: 'Cashier', max: 16 },
-  order: { label: 'Order (before the number)', max: 16 },
-  date: { label: 'Date', max: 16 },
-  item: { label: 'Column: product', max: 20 },
-  qty: { label: 'Column: quantity', max: 3 },
-  price: { label: 'Column: price', max: 7 },
-  total: { label: 'Column: line total', max: 8 },
-  treat: { label: 'Treat line', max: 20 },
-  subtotal: { label: 'Before discount', max: 20 },
-  discount: { label: 'Discount', max: 16 },
-  grandTotal: { label: 'To pay (large letters)', max: 12 },
-  cashGiven: { label: 'Cash given (cash payment)', max: 20 },
-  cash: { label: 'Cash part (cash + card)', max: 20 },
-  card: { label: 'Card', max: 20 },
-  change: { label: 'Change', max: 20 },
-};
-
-/** Saved words (JSON in settings.receiptWords) over the defaults; empty or unknown ones are ignored. */
-export function receiptWords(json: string): ReceiptWords {
-  const words = { ...RECEIPT_WORDS };
-  try {
-    const saved = JSON.parse(json || '{}') as Record<string, unknown>;
-    for (const key of Object.keys(RECEIPT_WORDS) as ReceiptWord[]) {
-      const v = saved[key];
-      if (typeof v === 'string' && v.trim()) words[key] = v.trim().slice(0, RECEIPT_WORD_INFO[key].max);
-    }
-  } catch { /* broken JSON: the defaults */ }
-  return words;
-}
-
 export interface ReceiptData {
   header: string;
   footer: string;
@@ -163,8 +108,6 @@ export interface ReceiptData {
   bill?: boolean;
   /** Logo picture on top; then every header line is small (otherwise the first one is large) */
   logo?: boolean;
-  /** Printed words (ERP → Settings); the defaults when not given */
-  words?: ReceiptWords;
 }
 
 /** Splits a long header / footer line at spaces so nothing is cut off on narrow paper. */
@@ -197,34 +140,33 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
   const headerLines = r.header.split('\n').filter((x) => x.trim());
   const row = (left: string, right: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}) => t(twoCols(left, right, width), extra);
   const at = when(r.paidAt ?? new Date()).replace(',', '');
-  const w = r.words ?? RECEIPT_WORDS;
   return {
     lines: [
       ...(r.logo ? [{ logo: true } as Line] : []),
       ...headerLines.flatMap((h, i) => (i === 0 && !r.logo ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
-      ...(r.bill ? [{ feed: 1 } as Line, t(w.bill, { bold: true, align: 'center' })] : []),
+      ...(r.bill ? [{ feed: 1 } as Line, t('HESAB', { bold: true, align: 'center' })] : []),
       { rule: true, dots: true },
-      row(w.cashier, r.cashier),
-      row(`${w.order} ${r.orderNo}`, r.table),
-      row(w.date, at),
+      row('Kassir:', r.cashier),
+      row(`Sifariş ${r.orderNo}`, r.table),
+      row('Tarix:', at),
       { rule: true, dots: true },
-      t(`${printable(w.item).padEnd(width - COLS_WIDTH)}${columns(printable(w.qty), printable(w.price), printable(w.total))}`),
+      t(`${'Məhsul'.padEnd(width - COLS_WIDTH)}${columns('Say', 'Qiymət', 'Cəm')}`),
       { feed: 1 },
       ...r.items.flatMap((i) => [
         ...itemLines(i.name, String(i.qty), money(i.unitPrice), money(i.unitPrice * i.qty), width).map((x) => t(x)),
-        ...(i.treat ? itemLines(`  ${w.treat}`, String(i.treat), money(i.unitPrice), money(-i.unitPrice * i.treat), width).map((x) => t(x, { bold: true })) : []),   // treats stand out
+        ...(i.treat ? itemLines('  ikram (pulsuz)', String(i.treat), money(i.unitPrice), money(-i.unitPrice * i.treat), width).map((x) => t(x, { bold: true })) : []),   // treats stand out
       ]),
       { rule: true, dots: true },
       ...(r.discount ? [
-        row(w.subtotal, money(r.subtotal)),
-        row(r.discountPercent ? `${w.discount} ${r.discountPercent}%` : w.discount, money(-r.discount)),
+        row('Ara cəm', money(r.subtotal)),
+        row(r.discountPercent ? `ENDİRİM ${r.discountPercent}%` : 'ENDİRİM', money(-r.discount)),
       ] : []),
       // big text is double width, so the line holds half the characters
-      t(twoCols(w.grandTotal, `${money(r.total)} AZN`, Math.floor(width / 2)), { big: true }),   // big is enough, not bold
+      t(twoCols('YEKUN', `${money(r.total)} AZN`, Math.floor(width / 2)), { big: true }),   // big is enough, not bold
       ...(r.bill ? [] : [
-        ...(r.cash ? [row(r.card ? w.cash : w.cashGiven, money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
-        ...(r.card ? [row(w.card, money(r.card))] : []),
-        ...(r.change ? [row(w.change, money(r.change))] : []),
+        ...(r.cash ? [row(r.card ? 'NAĞD' : 'NAĞD VERİLDİ', money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
+        ...(r.card ? [row('KART', money(r.card))] : []),
+        ...(r.change ? [row('QAYTARILAN', money(r.change))] : []),
       ]),
       { feed: 1 },
       t('.'.repeat(Math.floor(width * 0.6)), { align: 'center' }),

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // ERP PANEL FRAME
 //   Menu on the left (Dashboard, Monthly report, Period report, Sales, Shifts, Expenses, Cash & bank, Suppliers, Products, Ingredients,
-//   Counted items, Usage, Tables, Staff use, Users, Settings, Change log, SQL),
+//   Counted items, Usage, Tables, Staff use, Users, Settings, Change log),
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
@@ -15,7 +15,7 @@ import { page, type Flash } from '../layout.ts';
 
 export type { Flash };
 
-export type AdminSection = 'dashboard' | 'month' | 'period' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'usage' | 'cash' | 'tables' | 'staff' | 'users' | 'settings' | 'log' | 'sql';
+export type AdminSection = 'dashboard' | 'month' | 'period' | 'sales' | 'shifts' | 'expenses' | 'suppliers' | 'products' | 'ingredients' | 'stock' | 'usage' | 'cash' | 'tables' | 'staff' | 'users' | 'settings' | 'log';
 
 export const MENU: { group: string; items: { id: AdminSection; label: string; href: string }[] }[] = [
   { group: 'Overview', items: [
@@ -42,7 +42,6 @@ export const MENU: { group: string; items: { id: AdminSection; label: string; hr
     { id: 'users', label: 'Users', href: '/admin/users' },
     { id: 'settings', label: 'Settings', href: '/admin/settings' },
     { id: 'log', label: 'Change log', href: '/admin/log' },
-    { id: 'sql', label: 'SQL', href: '/admin/sql' },
   ] },
 ];
 

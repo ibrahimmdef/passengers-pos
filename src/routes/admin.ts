@@ -54,7 +54,7 @@
 // Forms: after saving, redirect back to the same page and
 // show a green "Saved" or a red error toast.
 // ─────────────────────────────────────────────────────────────
-import { RECEIPT_WORDS, type Line, type ReceiptWord } from '../logic/tickets.ts';
+import type { Line } from '../logic/tickets.ts';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../database/db.ts';
 import { UserError } from '../logic/errors.ts';
@@ -69,8 +69,6 @@ import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
 import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
-import { sqlScreen } from '../screens/admin/sql.ts';
-import * as sql from '../logic/sql.ts';
 import { backupStatus } from '../logic/backup-status.ts';
 import { salesScreen, salesMonthScreen } from '../screens/admin/sales.ts';
 import { orderScreen } from '../screens/admin/order.ts';
@@ -496,29 +494,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   // ── Change log ──
-  // ── SQL (read only) ──
-  app.get<{ Querystring: { q?: string } }>('/admin/sql', (req, reply) => {
-    const q = (req.query.q ?? '').trim();
-    let result = null;
-    let error: string | null = null;
-    if (q) {
-      try { result = sql.runQuery(q); } catch (err) { error = (err as Error).message; }
-    }
-    send(reply, sqlScreen({ q, result, error, tables: sql.tablesAndColumns() }));
-  });
-
-  /** The same answer as a CSV file (opens in Excel / LibreOffice) */
-  app.get<{ Querystring: { q?: string } }>('/admin/sql.csv', (req, reply) => {
-    try {
-      const r = sql.runQuery(req.query.q ?? '');
-      const esc = (v: unknown) => (v === null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-      const csv = [r.columns, ...r.rows].map((row) => row.map(esc).join(',')).join('\r\n');
-      reply.header('content-disposition', 'attachment; filename="passengers-query.csv"').type('text/csv; charset=utf-8').send('\ufeff' + csv);
-    } catch (err) {
-      reply.code(400).type('text/plain; charset=utf-8').send((err as Error).message);
-    }
-  });
-
   app.get<{ Querystring: { date?: string; user?: string } }>('/admin/log', (req, reply) => {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date ?? '') ? req.query.date! : '';
     const userId = Number(req.query.user) > 0 ? Number(req.query.user) : null;
@@ -892,9 +867,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         plainLetters: last(b.plainLetters) === 'on',
         receiptHeader: (last(b.receiptHeader) ?? '').replace(/\r/g, '').trim(),
         receiptFooter: (last(b.receiptFooter) ?? '').replace(/\r/g, '').trim(),
-        receiptWords: JSON.stringify(Object.fromEntries((Object.keys(RECEIPT_WORDS) as ReceiptWord[])
-          .map((k) => [k, (last(b[`word_${k}`]) ?? '').trim()] as const)
-          .filter(([k, v]) => v && v !== RECEIPT_WORDS[k]))),   // only the changed words are kept
       });
       return 'Settings saved';
     });

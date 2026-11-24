@@ -32,8 +32,6 @@ export interface Settings {
 
   receiptHeader: string;
   receiptFooter: string;
-  /** Changed receipt words as JSON ({"grandTotal": "CƏMİ"}); the rest are the defaults in tickets.ts */
-  receiptWords: string;
 
   /** ERP menu items you don't want to see, comma separated ("usage,log") */
   hiddenMenu: string;
@@ -53,7 +51,6 @@ export const DEFAULT_SETTINGS: Settings = {
   // the logo already says PASSENGERS · Coffeeshop & Cosmic Station, so the text is only the address
   receiptHeader: 'Bakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
   receiptFooter: 'Bizimlə səyahət etdiyiniz üçün təşəkkürlər!\nFiskal çek deyil',
-  receiptWords: '{}',
   hiddenMenu: '',
 };
 

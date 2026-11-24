@@ -12,7 +12,7 @@ import { currentShift, closeShift } from '../src/logic/shifts.ts';
 import * as shiftsModule from '../src/logic/shifts.ts';
 import { salesByHour } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
-import { toAscii, printable, receiptWords, type Line } from '../src/logic/tickets.ts';
+import { toAscii, printable, type Line } from '../src/logic/tickets.ts';
 
 function setup() {
   const db = testDb();
@@ -146,17 +146,4 @@ test('a Z report can be printed any time later, even after the next shift opened
   const z = jobs(db).at(-1)!;
   assert.equal(z.kind, 'z_report');
   assert.match(text(z.body), new RegExp(`Shift #${first.id}`));
-});
-
-test('receipt words can be changed in Settings; empty ones go back to the default', () => {
-  const { db, latte, table } = setup();
-  saveSettings(db, { receiptWords: JSON.stringify({ grandTotal: 'CƏMİ', qty: 'Əd', card: '' }) });
-  orders.addItem(db, table, latte);
-  orders.pay(db, table, { method: 'card', received: null });
-  const receipt = text(jobs(db).at(-1)!.body);
-  assert.match(receipt, /^CƏMİ\s+5\.80 AZN$/m);
-  assert.match(receipt, /Məhsul\s+Əd\s+Qiymət\s+Cəm/);
-  assert.match(receipt, /^KART\s+5\.80$/m);                     // empty → default
-  assert.equal(receiptWords('not json').grandTotal, 'YEKUN');
-  assert.equal(receiptWords('{"qty":"Miqdar"}').qty, 'Miq');       // cut to fit the column
 });
