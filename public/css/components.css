@@ -341,4 +341,8 @@
 .p-stat--key{box-shadow:inset 0 0 0 1.5px var(--accent);background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--surface)}
 
 .p-sidebar__amounts{margin:0 var(--s2) var(--s3);justify-content:center}
-.p-paper__logo{display:block;width:32ch;margin:0 auto var(--s2)}
+.p-paper__logo{display:block;width:24ch;margin:0 auto var(--s2)}
+.p-paper__line{white-space:pre;overflow:hidden;min-height:1.35em}
+.p-paper__line.is-bold{font-weight:800}
+.p-paper__line.is-big{font-size:2em;line-height:1.2}
+.p-paper__line.is-tall{transform:scaleY(2);transform-origin:top;margin-bottom:1.35em}

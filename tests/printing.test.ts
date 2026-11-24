@@ -12,7 +12,7 @@ import { currentShift, closeShift } from '../src/logic/shifts.ts';
 import * as shiftsModule from '../src/logic/shifts.ts';
 import { salesByHour } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
-import { toAscii, type Line } from '../src/logic/tickets.ts';
+import { toAscii, printable, type Line } from '../src/logic/tickets.ts';
 
 function setup() {
   const db = testDb();
@@ -61,7 +61,7 @@ test('paying sends what is left to the bar, then prints the receipt', () => {
   const receipt = text(all2[1]!.body);
   assert.ok('logo' in (JSON.parse(all2[1]!.body) as Line[])[0]!);              // logo on top
   const bytes = printing.encodeEscPos(JSON.parse(all2[1]!.body) as Line[], 48);
-  assert.ok(bytes.includes(Buffer.from([0x1d, 0x76, 0x30, 0, 48, 0, 190, 0])));  // GS v 0: 48 bytes x 190 dots
+  assert.ok(bytes.includes(Buffer.from([0x1d, 0x76, 0x30, 0, 36, 0, 142, 0])));  // GS v 0: 36 bytes (288 dots) x 142 dots
   saveSettings(db, { printLogo: false, receiptHeader: 'PASSENGERS\nBaku' });
   orders.addItem(db, table, latte);
   orders.pay(db, table, { method: 'card', received: null });
@@ -105,11 +105,20 @@ test('the queue: preview mode marks jobs printed, an unreachable printer marks t
   assert.equal(printing.failedCount(db), 0);
 });
 
-test('ESC/POS bytes start with init and end with a cut; text is plain ASCII', () => {
+test('ESC/POS bytes start with init and end with a cut; Azerbaijani letters are printed', () => {
   const bytes = printing.encodeEscPos([{ text: 'Hi' }], 48);
   assert.deepEqual([...bytes.subarray(0, 2)], [0x1b, 0x40]);
   assert.deepEqual([...bytes.subarray(-4)], [0x1d, 0x56, 0x42, 0x00]);
+  // Turkish code page (ESC t 13) + our own ə in place of "{"
+  const az = printing.encodeEscPos([{ text: printable('Şəkərli çay 5 ₼') }], 48);
+  assert.ok(az.includes(Buffer.from([0x1b, 0x74, 13])));
+  assert.ok(az.includes(Buffer.from([0x9e, 0x7b, 0x6b, 0x7b, 0x72, 0x6c, 0x69, 0x20, 0x87, 0x61, 0x79, 0x20, 0x35, 0x20, 0x41, 0x5a, 0x4e])));
+  // "Plain letters": e s c, no code page
+  const plain = printing.encodeEscPos([{ text: 'Şəkərli' }], 48, 'plain');
+  assert.ok(plain.includes(Buffer.from('Sekerli')));
+  assert.ok(!plain.includes(Buffer.from([0x1b, 0x74, 13])));
   assert.equal(toAscii('Şəkərli çay 5 ₼'), 'Sekerli cay 5 AZN');
+  assert.equal(printable('{x} 5 ₼'), '(x) 5 AZN');
 });
 
 test('bad printer addresses are refused', () => {

@@ -54,6 +54,7 @@
 // Forms: after saving, redirect back to the same page and
 // show a green "Saved" or a red error toast.
 // ─────────────────────────────────────────────────────────────
+import type { Line } from '../logic/tickets.ts';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../database/db.ts';
 import { UserError } from '../logic/errors.ts';
@@ -842,7 +843,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   // ── Settings ──
   app.get<FlashQuery>('/admin/settings', (req, reply) => {
     const s = settingsLogic.getSettings(db);
-    const jobs = printing.listJobs(db).map((j) => ({ ...j, preview: printing.renderText(JSON.parse(j.body), s.paperChars) }));
+    const jobs = printing.listJobs(db).map((j) => ({ ...j, lines: JSON.parse(j.body) as Line[] }));
     send(reply, settingsScreen(s, jobs, flashFrom(req.query)));
   });
 
@@ -861,6 +862,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         barPrinterMode: last(b.barPrinterMode) as settingsLogic.Settings['barPrinterMode'],
         barPrinterTarget: (last(b.barPrinterTarget) ?? '').trim(),
         paperChars: last(b.paperChars) === '32' ? 32 : 48,
+        plainLetters: last(b.plainLetters) === 'on',
         receiptHeader: (last(b.receiptHeader) ?? '').replace(/\r/g, '').trim(),
         receiptFooter: (last(b.receiptFooter) ?? '').replace(/\r/g, '').trim(),
       });

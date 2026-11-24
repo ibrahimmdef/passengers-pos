@@ -2,13 +2,14 @@
 // TICKET TEXT: what is printed on paper
 //   • bar ticket      — new items for the barista (and CANCEL lines)
 //   • guest receipt   — after payment, in Azerbaijani: "Kruasan   2   4.00   8.00" (name, quantity,
-//                       unit price, line total), treats as minus lines, Ara cem, ENDIRIM % (tall), YEKUN (big), payment
+//                       unit price, line total), treats as minus lines, Ara cəm, ENDİRİM % (tall), YEKUN (big), payment
 //   • bill            — the same before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
 //   • test page
-// A ticket is a list of lines; printing.ts turns it into printer bytes
-// (or plain text for the preview). Thermal printers can't print ə, ş, ₼ …
-// so text is converted to plain ASCII (ə → e, ₼ → AZN).
+// A ticket is a list of lines; printing.ts turns it into printer bytes.
+// Text keeps the Azerbaijani letters (ə ş ç ğ ı ö ü); printing.ts prints them with the
+// Turkish code page + a home-made ə (or as e s c … when "Plain letters" is on).
+// Other signs a printer can't print are replaced here (₼ → AZN, — → -).
 // ─────────────────────────────────────────────────────────────
 import type { Qepik } from './types.ts';
 import type { ShiftSummary } from './shifts.ts';
@@ -24,14 +25,23 @@ export interface Ticket {
   lines: Line[];
 }
 
-const ASCII: Record<string, string> = {
-  'ə': 'e', 'Ə': 'E', 'ş': 's', 'Ş': 'S', 'ç': 'c', 'Ç': 'C', 'ğ': 'g', 'Ğ': 'G', 'ı': 'i', 'İ': 'I',
-  'ö': 'o', 'Ö': 'O', 'ü': 'u', 'Ü': 'U', '₼': 'AZN', '·': '-', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '×': 'x', '−': '-',
+/** The Azerbaijani letters the printer can print (see printing.ts) */
+export const AZ_LETTERS = 'əƏşŞçÇğĞıİöÖüÜ';
+const SIGNS: Record<string, string> = {
+  '₼': 'AZN', '·': '-', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '×': 'x', '−': '-', '{': '(', '}': ')',
+};
+const PLAIN: Record<string, string> = {
+  'ə': 'e', 'Ə': 'E', 'ş': 's', 'Ş': 'S', 'ç': 'c', 'Ç': 'C', 'ğ': 'g', 'Ğ': 'G', 'ı': 'i', 'İ': 'I', 'ö': 'o', 'Ö': 'O', 'ü': 'u', 'Ü': 'U',
 };
 
-/** Plain ASCII that any thermal printer can print. */
+/** Text the printer can print: ASCII + Azerbaijani letters; other signs replaced (₼ → AZN). */
+export function printable(text: string): string {
+  return [...text].map((ch) => SIGNS[ch] ?? (ch.charCodeAt(0) < 128 || AZ_LETTERS.includes(ch) ? ch : '?')).join('');
+}
+
+/** Plain ASCII for printers without Azerbaijani letters: ə → e, ş → s, ₼ → AZN. */
 export function toAscii(text: string): string {
-  return [...text].map((ch) => ASCII[ch] ?? (ch.charCodeAt(0) < 128 ? ch : '?')).join('');
+  return [...printable(text)].map((ch) => PLAIN[ch] ?? ch).join('');
 }
 
 /** 1840 → "18.40" (the currency is written once at the top/bottom) */
@@ -39,14 +49,14 @@ const money = (q: Qepik) => `${q < 0 ? '-' : ''}${(Math.abs(q) / 100).toFixed(2)
 
 /** "Latte x2 ............ 11.60" — left text and right text on one line. */
 export function twoCols(left: string, right: string, width: number): string {
-  const l = toAscii(left);
-  const r = toAscii(right);
+  const l = printable(left);
+  const r = printable(right);
   const space = width - r.length - 1;
   const cut = l.length > space ? `${l.slice(0, Math.max(0, space - 1))}.` : l;
   return `${cut}${' '.repeat(Math.max(1, width - cut.length - r.length))}${r}`;
 }
 
-const t = (text: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}): Line => ({ text: toAscii(text), ...extra });
+const t = (text: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}): Line => ({ text: printable(text), ...extra });
 const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // ══ Bar ticket ══════════════════════════════════════════════
@@ -104,7 +114,7 @@ export interface ReceiptData {
 function wrap(text: string, width: number): string[] {
   const out: string[] = [];
   let line = '';
-  for (const word of toAscii(text).split(' ')) {
+  for (const word of printable(text).split(' ')) {
     if (line && (line + ' ' + word).length > width) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word;
   }
   if (line) out.push(line);
@@ -118,13 +128,13 @@ const COLS_WIDTH = COLS[0] + COLS[1] + COLS[2];
 
 /** "Kruasan                 2    4.00     8.00": name, quantity, unit price, line total. */
 function itemLines(name: string, qty: string, price: string, total: string, width: number): string[] {
-  const left = toAscii(name);
+  const left = printable(name);
   const right = columns(qty, price, total);
   if (left.length <= width - COLS_WIDTH - 1) return [left.padEnd(width - COLS_WIDTH) + right];
   return [left.slice(0, width), ' '.repeat(width - COLS_WIDTH) + right];   // long name: numbers on the next line
 }
 
-// The guest receipt and the bill are in Azerbaijani (printed as plain ASCII: ə → e, ş → s …).
+// The guest receipt and the bill are in Azerbaijani.
 // Clean layout: logo, address, who / when, Mehsul · Say · Qiymet · Cem, Ara cem, ENDIRIM, YEKUN, payment, thank you.
 export function receiptTicket(r: ReceiptData, width: number): Ticket {
   const headerLines = r.header.split('\n').filter((x) => x.trim());

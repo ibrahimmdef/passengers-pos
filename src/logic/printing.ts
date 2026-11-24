@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { connect } from 'node:net';
 import { type Db, one, all, run } from '../database/db.ts';
 import { getSettings, type Settings, type PrinterMode } from './settings.ts';
-import { shiftReportTicket, testTicket, type Line, type Ticket } from './tickets.ts';
+import { shiftReportTicket, testTicket, toAscii, type Line, type Ticket } from './tickets.ts';
 import { shiftSummary } from './shifts.ts';
 import { UserError } from './errors.ts';
 
@@ -99,10 +99,41 @@ const ESC = 0x1b;
 const GS = 0x1d;
 
 /** ESC/POS bytes: works with most 58/80 mm thermal printers (Xprinter, Epson TM, Rongta …). */
-export function encodeEscPos(lines: Line[], width: number): Buffer {
+// ── Azerbaijani letters ──
+// Most thermal printers have the Turkish code page PC857 (ESC t 13): ş ç ğ ı İ ö ü are there.
+// ə is not in any code page, so we teach the printer our own ə and Ə (12 x 24 dots, font A)
+// in place of "{" and "}" (receipts never use them; printable() turns them into "( )").
+const CP857: Record<string, number> = {
+  'Ç': 0x80, 'ü': 0x81, 'ç': 0x87, 'ı': 0x8d, 'ö': 0x94, 'İ': 0x98, 'Ö': 0x99, 'Ü': 0x9a, 'Ş': 0x9e, 'ş': 0x9f, 'Ğ': 0xa6, 'ğ': 0xa7,
+};
+const SCHWA = 0x7b;   // "{" prints as ə
+const SCHWA_CAP = 0x7d; // "}" prints as Ə
+/** 12 columns x 3 bytes (24 dots, top to bottom), drawn from DejaVu Sans Mono */
+const SCHWA_DOTS = [0, 0, 0, 0, 14, 0, 0, 143, 128, 1, 136, 192, 1, 136, 192, 1, 136, 192, 1, 136, 192, 1, 136, 192, 0, 255, 128, 0, 127, 0, 0, 0, 0, 0, 0, 0];
+const SCHWA_CAP_DOTS = [0, 0, 0, 0, 60, 0, 0, 63, 128, 12, 49, 128, 12, 48, 192, 12, 48, 192, 12, 48, 192, 12, 48, 192, 7, 255, 128, 3, 255, 0, 0, 0, 0, 0, 0, 0];
+
+/** One character → printer byte (Azerbaijani letters as above; anything else unknown → "?") */
+function letterByte(ch: string): number {
+  if (ch === 'ə') return SCHWA;
+  if (ch === 'Ə') return SCHWA_CAP;
+  const code = ch.charCodeAt(0);
+  return CP857[ch] ?? (code >= 0x20 && code < 0x7f && code !== SCHWA && code !== SCHWA_CAP ? code : 0x3f);
+}
+
+/**
+ * letters: 'az' = real Azerbaijani letters (Turkish code page + our ə),
+ *          'plain' = e s c g i o u (for a printer that prints the letters wrong).
+ */
+export function encodeEscPos(lines: Line[], width: number, letters: 'az' | 'plain' = 'az'): Buffer {
   const bytes: number[] = [ESC, 0x40]; // initialise
   const push = (...b: number[]) => bytes.push(...b);
-  const text = (s: string) => push(...Buffer.from(s, 'ascii'), 0x0a);
+  const text = (s: string) => push(...(letters === 'az' ? [...s].map(letterByte) : [...Buffer.from(toAscii(s), 'ascii')]), 0x0a);
+  if (letters === 'az') {
+    push(ESC, 0x74, 13);                                         // code page PC857 (Turkish)
+    push(ESC, 0x26, 3, SCHWA, SCHWA, 12, ...SCHWA_DOTS);         // define ə
+    push(ESC, 0x26, 3, SCHWA_CAP, SCHWA_CAP, 12, ...SCHWA_CAP_DOTS); // define Ə
+    push(ESC, 0x25, 1);                                          // use the defined characters
+  }
 
   for (const line of lines) {
     if ('logo' in line) {
@@ -116,11 +147,11 @@ export function encodeEscPos(lines: Line[], width: number): Buffer {
     if ('rule' in line) { push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0); text((line.double ? '=' : line.dots ? '.' : '-').repeat(width)); continue; }
     if ('feed' in line) { push(ESC, 0x64, line.feed); continue; }
     push(ESC, 0x61, line.align === 'center' ? 1 : line.align === 'right' ? 2 : 0); // align
-    push(ESC, 0x45, line.bold ? 1 : 0);                                            // bold
+    push(ESC, 0x45, line.bold ? 1 : 0, ESC, 0x47, line.bold ? 1 : 0);              // bold + double strike (darker)
     push(GS, 0x21, line.big ? 0x11 : line.tall ? 0x01 : 0x00);                    // double size / double height
     text(line.big ? line.text.slice(0, Math.floor(width / 2)) : line.text.slice(0, width));
   }
-  push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0);
+  push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x47, 0, ESC, 0x61, 0);
   push(GS, 0x56, 0x42, 0x00); // feed and cut
   return Buffer.from(bytes);
 }
@@ -165,7 +196,7 @@ export async function processQueue(db: Db): Promise<void> {
     for (const job of jobs) {
       try {
         const lines = JSON.parse(job.body) as Line[];
-        await send(targetFor(job.kind, settings), encodeEscPos(lines, settings.paperChars));
+        await send(targetFor(job.kind, settings), encodeEscPos(lines, settings.paperChars, settings.plainLetters ? 'plain' : 'az'));
         run(db, "UPDATE print_jobs SET status = 'printed', printed_at = datetime('now','localtime'), attempts = attempts + 1, error = NULL WHERE id = ?", job.id);
       } catch (err) {
         run(db, "UPDATE print_jobs SET status = 'failed', attempts = attempts + 1, error = ? WHERE id = ?", (err as Error).message, job.id);

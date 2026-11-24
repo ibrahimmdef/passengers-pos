@@ -10,7 +10,8 @@
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, MENU, ALWAYS_SHOWN, type Flash } from './layout.ts';
 import type { Settings } from '../../logic/settings.ts';
-import { LOGO_MARK, type PrintJob } from '../../logic/printing.ts';
+import type { PrintJob } from '../../logic/printing.ts';
+import type { Line } from '../../logic/tickets.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
   bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
@@ -38,12 +39,18 @@ function modeSelect(name: string, value: string, withSame: boolean): SafeHtml {
   </select>`;
 }
 
-/** The preview text; the logo line ([logo]) is shown as the logo picture. */
-function paper(preview: string): SafeHtml {
-  return html`${preview.split(LOGO_MARK).map((part, i) => (i === 0 ? part : html`<img class="p-paper__logo" src="/img/receipt-logo.png" alt="Passengers logo">${part.replace(/^\n/, '')}`))}`;
+/** The ticket as it looks on paper: logo, big / tall / bold lines, rules. */
+function paper(lines: Line[], width: number): SafeHtml {
+  return html`<div class="p-paper" style="width:calc(${width}ch + 2 * var(--s4))">${lines.map((l) => {
+    if ('logo' in l) return html`<img class="p-paper__logo" src="/img/receipt-logo.png" alt="Passengers logo">`;
+    if ('rule' in l) return html`<div class="p-paper__line">${(l.double ? '=' : l.dots ? '.' : '-').repeat(width)}</div>`;
+    if ('feed' in l) return Array.from({ length: l.feed }, () => html`<div class="p-paper__line"> </div>`);
+    const cls = `p-paper__line${l.big ? ' is-big' : ''}${l.tall ? ' is-tall' : ''}${l.bold ? ' is-bold' : ''}`;
+    return html`<div class="${cls}" style="text-align:${l.align ?? 'left'}">${l.text.slice(0, l.big ? Math.floor(width / 2) : width)}</div>`;
+  })}</div>`;
 }
 
-export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string })[], flash: Flash | null): SafeHtml {
+export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })[], flash: Flash | null): SafeHtml {
   const hidden = new Set(s.hiddenMenu.split(','));
   return adminPage({
     title: 'Settings',
@@ -83,6 +90,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
           <option value="32" ${s.paperChars === 32 ? 'selected' : ''}>58 mm (32 characters per line)</option>
         </select>
       </div>
+      ${toggle('plainLetters', 'Plain letters', 'Prints ə, ş, ç, ğ, ı, ö, ü as e, s, c, g, i, o, u. Turn on only if the printer prints these letters wrong.', s.plainLetters)}
 
       <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt text</h2>
       <div class="p-field">
@@ -92,7 +100,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
       <div class="p-field">
         <label for="receiptFooter">Bottom</label>
         <textarea class="p-input p-textarea" id="receiptFooter" name="receiptFooter" rows="2">${s.receiptFooter}</textarea>
-        <span class="p-field__hint">Letters like ə, ş, ç are printed as e, s, c — thermal printers can’t print them. ₼ is printed as AZN.</span>
+        <span class="p-field__hint">Azerbaijani letters (ə, ş, ç…) are printed as they are. ₼ is printed as AZN.</span>
       </div>
 
       <div class="p-form__actions">
@@ -146,7 +154,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
                 : html`<span class="p-badge p-badge--danger" title="${j.error ?? ''}">Failed</span>`}
           </summary>
           ${j.error ? html`<p class="t-footnote" style="color:var(--danger);margin:0">${j.error}</p>` : ''}
-          <pre class="p-paper">${paper(j.preview)}</pre>
+          ${paper(j.lines, s.paperChars)}
         </details>`)}
       </div>`}
     </section>`,

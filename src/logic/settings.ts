@@ -25,6 +25,8 @@ export interface Settings {
   /** Bar tickets go to their own printer, or the receipt printer when "same" */
   barPrinterMode: PrinterMode | 'same';
   barPrinterTarget: string;
+  /** Print ə ş ç … as e s c (for a printer without the Turkish code page) */
+  plainLetters: boolean;
   /** Characters per line: 48 for 80 mm paper, 32 for 58 mm */
   paperChars: 48 | 32;
 
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   receiptPrinterTarget: '/dev/usb/lp0',
   barPrinterMode: 'same',
   barPrinterTarget: '',
+  plainLetters: false,
   paperChars: 48,
   // the logo already says PASSENGERS · Coffeeshop & Cosmic Station, so the text is only the address
   receiptHeader: 'Bakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
@@ -52,7 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 type Key = keyof Settings;
-const BOOLEANS: Key[] = ['printBar', 'printReceipt', 'printLogo', 'printReports'];
+const BOOLEANS: Key[] = ['printBar', 'printReceipt', 'printLogo', 'printReports', 'plainLetters'];
 
 export function getSettings(db: Db): Settings {
   const stored = new Map(all<{ key: string; value: string }>(db, 'SELECT key, value FROM settings').map((r) => [r.key, r.value]));
