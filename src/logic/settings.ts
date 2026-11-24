@@ -42,8 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   barPrinterMode: 'same',
   barPrinterTarget: '',
   paperChars: 48,
-  receiptHeader: 'PASSENGERS\nCoffeeshop & Cosmic Station\nBaku, 9th microdistrict, Mir Jalal str. 103a',
-  receiptFooter: 'Thank you for travelling with us!\nNon-fiscal receipt',
+  receiptHeader: 'PASSENGERS\nCoffeeshop & Cosmic Station\nBakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
+  receiptFooter: 'Bizimlə səyahət etdiyiniz üçün təşəkkürlər!\nFiskal çek deyil',
   hiddenMenu: '',
 };
 

@@ -182,11 +182,11 @@ test('bill before payment: items, discount, treat and total, no payment; the ord
   const job = one<{ kind: string; body: string }>(db, "SELECT kind, body FROM print_jobs ORDER BY id DESC LIMIT 1")!;
   assert.equal(job.kind, 'bill');
   const text = renderText(JSON.parse(job.body), 48);
-  assert.match(text, /BILL - NOT PAID YET/);
-  assert.match(text, /^2x Latte\s+5\.80\s+11\.60$/m);                                // qty x name, price, line total
-  assert.match(text, /^   1x treat \(free\)\s+-5\.80$/m);
-  assert.match(text, /T O T A L   A Z N\s+5 \. 8 0/);
-  assert.doesNotMatch(text, /^(Cash received|Paid |Change) /m);                            // no payment lines
+  assert.match(text, /HESAB - ODENILMEYIB/);
+  assert.match(text, /^Latte\s+2\s+5\.80\s+11\.60$/m);                                // name, quantity, price, line total
+  assert.match(text, /^  ikram \(pulsuz\) 1\s+-5\.80$/m);
+  assert.match(text, /Y E K U N   A Z N\s+5 \. 8 0/);
+  assert.doesNotMatch(text, /^(Nagd|Kart|Qaytarilan)/m);                            // no payment lines
   assert.equal(orders.openOrder(db, table)!.status, 'open');                       // still open
   assert.equal(one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'paid'")!.n, 0);
 });
