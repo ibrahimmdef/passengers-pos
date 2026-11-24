@@ -1,8 +1,9 @@
 // ─────────────────────────────────────────────────────────────
 // TICKET TEXT: what is printed on paper
 //   • bar ticket      — new items for the barista (and CANCEL lines)
-//   • guest receipt   — after payment
-//   • bill            — before payment, for the guest to check (no payment lines)
+//   • guest receipt   — after payment: "2x Croissant   4.00   8.00" (qty x name, price, line total),
+//                       treats as minus lines, Subtotal, DISCOUNT % (tall), TOTAL (big), payment
+//   • bill            — the same before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
 //   • test page
 // A ticket is a list of lines; printing.ts turns it into printer bytes
@@ -13,8 +14,9 @@ import type { Qepik } from './types.ts';
 import type { ShiftSummary } from './shifts.ts';
 
 export type Line =
-  | { text: string; bold?: boolean; big?: boolean; align?: 'left' | 'center' | 'right' }
-  | { rule: true }   // ------------------------
+  // big = double width and height (half the characters fit); tall = double height only
+  | { text: string; bold?: boolean; big?: boolean; tall?: boolean; align?: 'left' | 'center' | 'right' }
+  | { rule: true; double?: boolean }   // ------------------------  (double: ========)
   | { feed: number }; // empty lines
 
 export interface Ticket {
@@ -95,35 +97,61 @@ export interface ReceiptData {
   bill?: boolean;
 }
 
+/** Splits a long header / footer line at spaces so nothing is cut off on narrow paper. */
+function wrap(text: string, width: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of toAscii(text).split(' ')) {
+    if (line && (line + ' ' + word).length > width) { out.push(line); line = word; } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/** "2x Croissant            4.00     8.00": name on the left, unit price and line total in columns. */
+function itemLines(qty: number, name: string, price: string, total: string, width: number): string[] {
+  const right = `${price.padStart(8)}${total.padStart(9)}`;
+  const left = toAscii(`${qty}x ${name}`);
+  const room = width - right.length - 1;
+  if (left.length <= room) return [left.padEnd(width - right.length) + right];
+  return [left.slice(0, width), ' '.repeat(width - right.length) + right];   // long name: numbers on the next line
+}
+
 export function receiptTicket(r: ReceiptData, width: number): Ticket {
   const headerLines = r.header.split('\n').filter((x) => x.trim());
+  const row = (left: string, right: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}) => t(twoCols(left, right, width), extra);
+  const at = when(r.paidAt ?? new Date()).replace(',', '');
   return {
     lines: [
-      ...headerLines.map((h, i) => t(h, { align: 'center', big: i === 0, bold: i === 0 })),
-      { rule: true },
-      ...(r.bill ? [t('BILL', { bold: true, big: true, align: 'center' }), t('Not paid yet', { align: 'center' }), { rule: true } as Line] : []),
-      t(twoCols(`${r.orderNo}  ${r.table}`, when(r.paidAt ?? new Date()), width)),
-      t(`Cashier: ${r.cashier}`),
+      ...headerLines.flatMap((h, i) => (i === 0 ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
+      { feed: 1 },
+      ...(r.bill ? [t('BILL - NOT PAID YET', { bold: true, tall: true, align: 'center' })] : []),
+      { rule: true, double: true },
+      row(`Order ${r.orderNo}`, r.table),
+      row(at, `Cashier: ${r.cashier}`),
+      { rule: true, double: true },
+      t(`${'Item'.padEnd(width - 17)}${'Price'.padStart(8)}${'Total'.padStart(9)}`, { bold: true }),
       { rule: true },
       ...r.items.flatMap((i) => [
-        t(twoCols(i.name, money(i.total), width)),
-        ...(i.qty > 1 ? [t(`  ${i.qty} x ${money(i.unitPrice)}`)] : []),
-        ...(i.treat ? [t(`  ${i.treat} x treat - free`)] : []),
+        ...itemLines(i.qty, i.name, money(i.unitPrice), money(i.unitPrice * i.qty), width).map((x) => t(x)),
+        ...(i.treat ? [t(twoCols(`   ${i.treat}x treat (free)`, money(-i.unitPrice * i.treat), width))] : []),
       ]),
       { rule: true },
       ...(r.discount ? [
-        t(twoCols('Subtotal', money(r.subtotal), width)),
-        t(twoCols(r.discountPercent ? `Discount ${r.discountPercent}%` : 'Discount', money(-r.discount), width)),
+        row('Subtotal', money(r.subtotal)),
+        row(r.discountPercent ? `DISCOUNT ${r.discountPercent}%` : 'DISCOUNT', money(-r.discount), { bold: true, tall: true }),
       ] : []),
+      { rule: true, double: true },
       // big text is double width, so the line holds half the characters
       t(twoCols('TOTAL AZN', money(r.total), Math.floor(width / 2)), { bold: true, big: true }),
+      { rule: true, double: true },
       ...(r.bill ? [] : [
-      ...(r.cash ? [t(twoCols('Cash', money(r.card ? r.cash : (r.received ?? r.cash)), width))] : []),
-      ...(r.card ? [t(twoCols('Card', money(r.card), width))] : []),
-      ...(r.change ? [t(twoCols('Change', money(r.change), width))] : []),
+        ...(r.cash ? [row(r.card ? 'Paid in cash' : 'Cash received', money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
+        ...(r.card ? [row('Paid by card', money(r.card))] : []),
+        ...(r.change ? [row('Change', money(r.change))] : []),
+        ...(r.cash || r.card ? [{ feed: 1 } as Line] : []),
       ]),
-      { rule: true },
-      ...r.footer.split('\n').filter((x) => x.trim()).map((f) => t(f, { align: 'center' })),
+      ...r.footer.split('\n').filter((x) => x.trim()).flatMap((f) => wrap(f, width).map((x) => t(x, { align: 'center' }))),
       { feed: 3 },
     ],
   };
