@@ -2,7 +2,7 @@
 // TICKET TEXT: what is printed on paper
 //   • bar ticket      — new items for the barista (and CANCEL lines)
 //   • guest receipt   — after payment, in Azerbaijani: "Kruasan   2   4.00   8.00" (name, quantity,
-//                       unit price, line total), treats as minus lines, Ara cəm, ENDİRİM % (tall), YEKUN (big), payment
+//                       unit price, line total), treats as minus lines, Ara cəm, ENDİRİM %, YEKUN (big), payment
 //   • bill            — the same before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
 //   • test page
