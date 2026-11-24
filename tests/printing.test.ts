@@ -59,7 +59,14 @@ test('paying sends what is left to the bar, then prints the receipt', () => {
   const all2 = jobs(db);
   assert.deepEqual(all2.map((j) => j.kind), ['bar', 'receipt']);
   const receipt = text(all2[1]!.body);
-  assert.match(receipt, /PASSENGERS/);
+  assert.ok('logo' in (JSON.parse(all2[1]!.body) as Line[])[0]!);              // logo on top
+  const bytes = printing.encodeEscPos(JSON.parse(all2[1]!.body) as Line[], 48);
+  assert.ok(bytes.includes(Buffer.from([0x1d, 0x76, 0x30, 0, 48, 0, 190, 0])));  // GS v 0: 48 bytes x 190 dots
+  saveSettings(db, { printLogo: false, receiptHeader: 'PASSENGERS\nBaku' });
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'card', received: null });
+  const noLogo = text(jobs(db).at(-1)!.body);
+  assert.match(noLogo, /^PASSENGERS$/m);                                          // first line (large) instead
   assert.match(receipt, /YEKUN\s+5\.80 AZN/);
   assert.match(receipt, /QAYTARILAN\s+4\.20/);
 });

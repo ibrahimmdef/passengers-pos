@@ -14,6 +14,8 @@ export interface Settings {
   printBar: boolean;
   /** Print a receipt for the guest after payment */
   printReceipt: boolean;
+  /** Print the Passengers logo (public/img/receipt-logo.pbm) at the top of the receipt and the bill */
+  printLogo: boolean;
   /** Allow printing X and Z reports */
   printReports: boolean;
 
@@ -36,19 +38,21 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   printBar: true,
   printReceipt: true,
+  printLogo: true,
   printReports: true,
   receiptPrinterMode: 'preview',
   receiptPrinterTarget: '/dev/usb/lp0',
   barPrinterMode: 'same',
   barPrinterTarget: '',
   paperChars: 48,
-  receiptHeader: 'PASSENGERS\nCoffeeshop & Cosmic Station\nBakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
+  // the logo already says PASSENGERS · Coffeeshop & Cosmic Station, so the text is only the address
+  receiptHeader: 'Bakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
   receiptFooter: 'Bizimlə səyahət etdiyiniz üçün təşəkkürlər!\nFiskal çek deyil',
   hiddenMenu: '',
 };
 
 type Key = keyof Settings;
-const BOOLEANS: Key[] = ['printBar', 'printReceipt', 'printReports'];
+const BOOLEANS: Key[] = ['printBar', 'printReceipt', 'printLogo', 'printReports'];
 
 export function getSettings(db: Db): Settings {
   const stored = new Map(all<{ key: string; value: string }>(db, 'SELECT key, value FROM settings').map((r) => [r.key, r.value]));

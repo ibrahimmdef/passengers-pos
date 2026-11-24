@@ -854,6 +854,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       settingsLogic.saveSettings(db, {
         printBar: last(b.printBar) === 'on',
         printReceipt: last(b.printReceipt) === 'on',
+        printLogo: last(b.printLogo) === 'on',
         printReports: last(b.printReports) === 'on',
         receiptPrinterMode: last(b.receiptPrinterMode) as settingsLogic.PrinterMode,
         receiptPrinterTarget: (last(b.receiptPrinterTarget) ?? '').trim(),

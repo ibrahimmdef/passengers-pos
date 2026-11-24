@@ -10,7 +10,7 @@
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, MENU, ALWAYS_SHOWN, type Flash } from './layout.ts';
 import type { Settings } from '../../logic/settings.ts';
-import type { PrintJob } from '../../logic/printing.ts';
+import { LOGO_MARK, type PrintJob } from '../../logic/printing.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
   bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
@@ -38,6 +38,11 @@ function modeSelect(name: string, value: string, withSame: boolean): SafeHtml {
   </select>`;
 }
 
+/** The preview text; the logo line ([logo]) is shown as the logo picture. */
+function paper(preview: string): SafeHtml {
+  return html`${preview.split(LOGO_MARK).map((part, i) => (i === 0 ? part : html`<img class="p-paper__logo" src="/img/receipt-logo.png" alt="Passengers logo">${part.replace(/^\n/, '')}`))}`;
+}
+
 export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string })[], flash: Flash | null): SafeHtml {
   const hidden = new Set(s.hiddenMenu.split(','));
   return adminPage({
@@ -50,6 +55,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
       <h2 class="t-title3" style="margin:0">What to print</h2>
       ${toggle('printBar', 'Bar tickets', '“Send to bar” prints new items for the barista. Paying sends anything not sent yet. Cancelled items print a CANCEL ticket.', s.printBar)}
       ${toggle('printReceipt', 'Guest receipt', 'Prints a receipt after each payment.', s.printReceipt)}
+      ${toggle('printLogo', 'Logo on receipts', 'The Passengers logo at the top of the receipt and the bill. Off: the first line of the text below is printed large instead.', s.printLogo)}
       ${toggle('printReports', 'X and Z reports', 'Allows printing the X report (open shift) and Z report (closed shift). Z is never printed automatically.', s.printReports)}
 
       <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt printer</h2>
@@ -80,7 +86,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
 
       <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt text</h2>
       <div class="p-field">
-        <label for="receiptHeader">Top (first line is printed large)</label>
+        <label for="receiptHeader">Top, under the logo (address, phone…)</label>
         <textarea class="p-input p-textarea" id="receiptHeader" name="receiptHeader" rows="3">${s.receiptHeader}</textarea>
       </div>
       <div class="p-field">
@@ -140,7 +146,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { preview: string 
                 : html`<span class="p-badge p-badge--danger" title="${j.error ?? ''}">Failed</span>`}
           </summary>
           ${j.error ? html`<p class="t-footnote" style="color:var(--danger);margin:0">${j.error}</p>` : ''}
-          <pre class="p-paper">${j.preview}</pre>
+          <pre class="p-paper">${paper(j.preview)}</pre>
         </details>`)}
       </div>`}
     </section>`,

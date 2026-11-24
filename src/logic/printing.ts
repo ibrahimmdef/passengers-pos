@@ -11,6 +11,8 @@
 //   • A failed job stays "failed" until someone presses Retry.
 // ─────────────────────────────────────────────────────────────
 import { writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { connect } from 'node:net';
 import { type Db, one, all, run } from '../database/db.ts';
 import { getSettings, type Settings, type PrinterMode } from './settings.ts';
@@ -52,10 +54,32 @@ export function retry(db: Db, id?: number): void {
 
 // ══ Turning lines into text / printer bytes ═════════════════
 
+/** Where the logo stands in the preview text (ERP → Settings shows the picture there) */
+export const LOGO_MARK = '[logo]';
+
+/**
+ * The logo for the printer: a black-and-white PBM picture (P4), 384 dots wide (fits 58 and 80 mm).
+ * Its rows are already packed 8 dots per byte, 1 = black — exactly what the printer wants.
+ * Made from the logo PDF: magick logo.png -trim -resize 384x -threshold 55% receipt-logo.pbm
+ */
+let logoCache: { width: number; height: number; data: Buffer } | null | undefined;
+function loadLogo(): { width: number; height: number; data: Buffer } | null {
+  if (logoCache !== undefined) return logoCache;
+  try {
+    const file = readFileSync(join(import.meta.dirname, '../../public/img/receipt-logo.pbm'));
+    const head = /^P4\s+(\d+)\s+(\d+)\s/.exec(file.subarray(0, 32).toString('latin1'));
+    logoCache = head ? { width: Number(head[1]), height: Number(head[2]), data: file.subarray(head[0].length) } : null;
+  } catch {
+    logoCache = null; // no logo file: the receipt prints without it
+  }
+  return logoCache;
+}
+
 /** Plain text, as the paper will look (used for the preview). */
 export function renderText(lines: Line[], width: number): string {
   const out: string[] = [];
   for (const line of lines) {
+    if ('logo' in line) { out.push(LOGO_MARK); continue; }
     if ('rule' in line) out.push((line.double ? '=' : line.dots ? '.' : '-').repeat(width));
     else if ('feed' in line) for (let i = 0; i < line.feed; i++) out.push('');
     else {
@@ -81,6 +105,14 @@ export function encodeEscPos(lines: Line[], width: number): Buffer {
   const text = (s: string) => push(...Buffer.from(s, 'ascii'), 0x0a);
 
   for (const line of lines) {
+    if ('logo' in line) {
+      const logo = loadLogo();
+      if (!logo) continue;
+      const xBytes = logo.width / 8;
+      // centred raster picture: GS v 0, width in bytes, height in dots, then the dots
+      push(ESC, 0x61, 1, GS, 0x76, 0x30, 0, xBytes & 0xff, xBytes >> 8, logo.height & 0xff, logo.height >> 8, ...logo.data, 0x0a);
+      continue;
+    }
     if ('rule' in line) { push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0); text((line.double ? '=' : line.dots ? '.' : '-').repeat(width)); continue; }
     if ('feed' in line) { push(ESC, 0x64, line.feed); continue; }
     push(ESC, 0x61, line.align === 'center' ? 1 : line.align === 'right' ? 2 : 0); // align

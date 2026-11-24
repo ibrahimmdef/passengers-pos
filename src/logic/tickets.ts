@@ -17,6 +17,7 @@ export type Line =
   // big = double width and height (half the characters fit); tall = double height only
   | { text: string; bold?: boolean; big?: boolean; tall?: boolean; align?: 'left' | 'center' | 'right' }
   | { rule: true; double?: boolean; dots?: boolean }   // ------------  (double: ======, dots: ......)
+  | { logo: true }   // the Passengers logo picture (public/img/receipt-logo.pbm), centred
   | { feed: number }; // empty lines
 
 export interface Ticket {
@@ -95,6 +96,8 @@ export interface ReceiptData {
   paidAt?: Date;
   /** A bill before payment: "HESAB - ODENILMEYIB" on top, no cash / card / change */
   bill?: boolean;
+  /** Logo picture on top; then every header line is small (otherwise the first one is large) */
+  logo?: boolean;
 }
 
 /** Splits a long header / footer line at spaces so nothing is cut off on narrow paper. */
@@ -122,14 +125,15 @@ function itemLines(name: string, qty: string, price: string, total: string, widt
 }
 
 // The guest receipt and the bill are in Azerbaijani (printed as plain ASCII: ə → e, ş → s …).
-// Clean layout: header, who / when, Mehsul · Say · Qiymet · Cem, Ara cem, ENDIRIM, YEKUN, payment, thank you.
+// Clean layout: logo, address, who / when, Mehsul · Say · Qiymet · Cem, Ara cem, ENDIRIM, YEKUN, payment, thank you.
 export function receiptTicket(r: ReceiptData, width: number): Ticket {
   const headerLines = r.header.split('\n').filter((x) => x.trim());
   const row = (left: string, right: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}) => t(twoCols(left, right, width), extra);
   const at = when(r.paidAt ?? new Date()).replace(',', '');
   return {
     lines: [
-      ...headerLines.flatMap((h, i) => (i === 0 ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
+      ...(r.logo ? [{ logo: true } as Line] : []),
+      ...headerLines.flatMap((h, i) => (i === 0 && !r.logo ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
       ...(r.bill ? [{ feed: 1 } as Line, t('HESAB - ÖDƏNİLMƏYİB', { bold: true, tall: true, align: 'center' })] : []),
       { rule: true, dots: true },
       row('Kassir:', r.cashier),

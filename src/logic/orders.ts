@@ -428,6 +428,7 @@ export function printBill(db: Db, tableId: number, userId: number | null): void 
     discountPercent: order.discount_percent,
     cash: 0, card: 0, received: null, change: null,
     bill: true,
+    logo: settings.printLogo,
   }, settings.paperChars));
 }
 
@@ -438,6 +439,7 @@ function printReceipt(db: Db, orderId: number, tableName: string, userId: number
   const order = getOrder(db, orderId)!;
   const ctx = ticketContext(db, orderId, userId);
   enqueue(db, 'receipt', `Receipt · ${tableName} · ${ctx.orderNo}`, receiptTicket({
+    logo: settings.printLogo,
     header: settings.receiptHeader,
     footer: settings.receiptFooter,
     table: tableName,
