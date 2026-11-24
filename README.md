@@ -47,6 +47,8 @@ src/
 │   ├── usage.ts         Xammal sərfi (resept üzrə və real), istənilən günün stoku və dəyəri
 │   ├── cashbank.ts      Kassa və bank qalığı, sayım (səhv tərəfə yazılmış xərc ipucu), köçürmə, sahibkar pulu
 │   ├── audit.ts         Dəyişiklik jurnalı: kim, nə vaxt, nəyi dəyişib (əvvəl → sonra)
+│   ├── backup-status.ts Son backup-ın nəticəsi (backups/last.json): oldu? USB? mail?
+│   ├── sql.ts           ERP → SQL: yalnız oxuyan sorğular (SELECT), PIN və girişlər gizli
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff, aylıq xalis mənfəət, anbar dəyəri
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
@@ -175,6 +177,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 - **Bar tickets** — sifarişdə **Send to bar** yalnız yeni məhsulları çap edir; ödənişdə göndərilməmiş qalan özü gedir; azaldılan/ləğv olunan məhsul üçün **CANCEL** çeki.
 - **Guest receipt** — ödənişdən sonra qəbz. Başlıq və alt yazı Settings-də dəyişir.
+- **Receipt words** — çekdəki sözlər (HESAB, Kassir, Məhsul, Say, Qiymət, Cəm, ikram, ENDİRİM, YEKUN, NAĞD, KART, QAYTARILAN …) Settings-də ayrıca xanalardadır. Boş xana = boz yazılan standart söz. Sütun sözləri qısadır (Say 3, Qiymət 7, Cəm 8 hərf), ki sütunlar düz qalsın.
 - **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena. Z **istənilən vaxt sonra** da çap olunur: kassada **Reports** (yuxarı zolaq və Open shift ekranı) və ERP → **Shifts** → smenanı aç → **Print Z report**.
 
 **Logo**: qəbz və hesab çekinin üstündə Passengers logosu çap olunur (`public/img/receipt-logo.pbm` — 288 nöqtə enində qara-ağ şəkil, 80 mm-də enin yarısı; ERP-də önizləmə `receipt-logo.png`, fonu şəffaf). Settings → "Logo on receipts" ilə bağlanır; bağlı olanda "Receipt text"-in ilk sətri böyük yazılır. Logoda ad artıq var, ona görə yuxarı mətndə yalnız ünvan qalır. Yeni logo: `magick logo.png -trim -colorspace gray -resize 288x -threshold 60% public/img/receipt-logo.pbm`, sonra `magick public/img/receipt-logo.pbm -transparent white public/img/receipt-logo.png`.
@@ -184,6 +187,15 @@ ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 Qoşulma: **Preview** (printer yoxdursa — çeklər Settings-də ekranda görünür), **USB** (`/dev/usb/lp0`), **Network** (`192.168.1.50:9100`). 80 mm və 58 mm kağız. Çap alınmasa satış dayanmır — çek növbədə qalır, kassada qırmızı "Printer … Retry" düyməsi çıxır.
 USB printer üçün kassa kompüterində istifadəçini `lp` qrupuna əlavə edin: `sudo usermod -aG lp kassa`.
 Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa aparatı) tələb olunur.
+
+## SQL (ERP → SQL)
+
+Bazaya istənilən sualı SQL ilə verə bilərsiniz: qutuya `SELECT …` yazın, **Run** — cavab cədvəl kimi çıxır, **Download CSV** ilə Excel / LibreOffice-də açılır. Hazır nümunələr (bu ayın satışı gün-gün, ən çox satılanlar, xərclər, kassir üzrə satış, xammal) və sağda bütün cədvəllər sütunları ilə.
+
+- Yalnız **oxuyur**: bazaya ayrıca "read-only" bağlantı ilə qoşulur, INSERT / UPDATE / DELETE mümkün deyil — səhv sorğu heç nəyi poza bilməz.
+- Pul qəpiklədir: `580` = 5.80 ₼ → `total / 100.0`.
+- PIN-lər (`pin_hash`) və girişlər (`sessions`) göstərilmir.
+- Ən çox 1000 sətir göstərilir. Bazanı dəyişmək lazım olsa (nadir hallarda): kompüterdə **DB Browser for SQLite** proqramı (`sudo pacman -S sqlitebrowser` / `sudo apt install sqlitebrowser`) — əvvəlcə backup götürün və proqramı dayandırın.
 
 ## Vacib qaydalar
 
@@ -218,5 +230,7 @@ Bu əmr: proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini
 - `passengers-kiosk.desktop` — `kassa` girəndə kassa ekranı tam ekranda açılır
 
 Sonra yalnız `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail.
+
+**Backup yoxlaması**: ERP → Settings → **Backup** — son backup nə vaxt olub, USB-yə köçübmü, maillə gedibmi. Nəsə qaydasında deyilsə (backup alınmayıb, 26 saatdan köhnədir, fləş taxılmayıb, mail getməyib), Dashboard-un ən üstündə sarı xəbərdarlıq çıxır.
 
 **Backup parolu nə üçündür?** Hər backup faylı bu parolla kilidlənir (şifrələnir). Backup USB fləşdə və mailbox-da durur; fləş itsə və ya mail oğurlansa, parolu bilməyən faylı aça bilməz — satışlar, işçilər, maaşlar, tədarikçilər görünmür. Parolu itirsəniz backup-lar açılmaz, ona görə kağıza yazıb saxlayın. Boş qoysanız backup kilidsiz olur.

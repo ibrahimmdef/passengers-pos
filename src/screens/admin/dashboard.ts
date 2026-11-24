@@ -5,6 +5,7 @@
 //   busy hours, daily profit / loss, top sellers, low stock.
 //   Staff use is never a sale; its cost lowers the daily profit.
 // ─────────────────────────────────────────────────────────────
+import type { BackupView } from '../../logic/backup-status.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
@@ -30,11 +31,13 @@ interface DashboardData {
   hoursPeriod: 1 | 7 | 30;
   /** This month (1st → today): money in vs money out */
   month: MonthMoney;
+  /** Last backup — a warning is shown only when something is wrong */
+  backup: BackupView;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod, month }: DashboardData): SafeHtml {
+export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod, month, backup }: DashboardData): SafeHtml {
   const weekTotal = week.reduce((sum, d) => sum + d.revenue, 0);
 
   return adminPage({
@@ -42,6 +45,12 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     section: 'dashboard',
     subtitle: 'Sales are paid orders only. Staff use is not a sale, but its cost lowers the profit.',
     body: html`
+    ${backup.problems.length ? html`
+    <div class="p-notice" style="display:grid;gap:var(--s2)">
+      <span class="t-headline">Backup needs a look</span>
+      ${backup.problems.map((p) => html`<span class="t-subhead">${p}</span>`)}
+      <a class="p-link t-footnote" href="/admin/settings#backup">Details in Settings ›</a>
+    </div>` : ''}
     <div class="p-stats">
       ${statCard('Sales today', azn(today.revenue), `${today.orders} ${today.orders === 1 ? 'order' : 'orders'} · avg ${azn(today.average)}`)}
       ${statCard('Gross profit', azn(today.profit), profitNote(today))}

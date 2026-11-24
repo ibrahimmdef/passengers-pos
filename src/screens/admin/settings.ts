@@ -11,7 +11,8 @@ import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, MENU, ALWAYS_SHOWN, type Flash } from './layout.ts';
 import type { Settings } from '../../logic/settings.ts';
 import type { PrintJob } from '../../logic/printing.ts';
-import type { Line } from '../../logic/tickets.ts';
+import { RECEIPT_WORDS, RECEIPT_WORD_INFO, receiptWords, type Line, type ReceiptWord } from '../../logic/tickets.ts';
+import type { BackupView } from '../../logic/backup-status.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
   bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
@@ -50,8 +51,39 @@ function paper(lines: Line[], width: number): SafeHtml {
   })}</div>`;
 }
 
-export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })[], flash: Flash | null): SafeHtml {
+/** "copied" → ✓ Copied; "not set" → Not set up; "failed: …" → ✗ Failed */
+function backupPart(value: string | undefined): SafeHtml {
+  if (!value || value === 'not set') return html`<span class="p-badge">Not set up</span>`;
+  if (value.startsWith('failed')) return html`<span class="p-badge p-badge--danger" title="${value}">Failed</span>`;
+  return html`<span class="p-badge p-badge--ready">${value[0]!.toUpperCase()}${value.slice(1)}</span>`;
+}
+
+function backupSection(b: BackupView): SafeHtml {
+  const at = b.last ? new Date(b.last.at).toLocaleString('en-GB', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return html`
+    <section class="p-section" id="backup" style="max-width:640px">
+      <h2>Backup</h2>
+      <span class="p-field__hint">Twice a day (14:00 and 02:30) the database is copied, locked with the backup password and sent to the USB stick and by mail.</span>
+      ${b.last ? html`
+      <div class="p-table-wrap">
+        <table class="p-table p-table--compact">
+          <tbody>
+            <tr><td>Last backup</td><td class="r">${at} ${b.last.ok ? html`<span class="p-badge p-badge--ready">OK</span>` : html`<span class="p-badge p-badge--danger">Failed</span>`}</td></tr>
+            ${b.last.ok ? html`
+            <tr><td>File</td><td class="r t-secondary">${b.last.file} · ${((b.last.size ?? 0) / 1024 / 1024).toFixed(1)} MB</td></tr>
+            <tr><td>USB stick</td><td class="r">${backupPart(b.last.usb)}</td></tr>
+            <tr><td>Mail</td><td class="r">${backupPart(b.last.mail)}</td></tr>` : html`
+            <tr><td>Error</td><td class="r">${b.last.error ?? ''}</td></tr>`}
+          </tbody>
+        </table>
+      </div>` : ''}
+      ${b.problems.length ? html`<div class="p-notice" style="display:grid;gap:var(--s1)">${b.problems.map((p) => html`<span>${p}</span>`)}</div>` : ''}
+    </section>`;
+}
+
+export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })[], backup: BackupView, flash: Flash | null): SafeHtml {
   const hidden = new Set(s.hiddenMenu.split(','));
+  const words = receiptWords(s.receiptWords);
   return adminPage({
     title: 'Settings',
     section: 'settings',
@@ -103,6 +135,16 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
         <span class="p-field__hint">Azerbaijani letters (ə, ş, ç…) are printed as they are. ₼ is printed as AZN.</span>
       </div>
 
+      <h2 class="t-title3" style="margin:var(--s3) 0 0">Receipt words</h2>
+      <span class="p-field__hint">The words printed on the receipt and the bill. Leave a box empty to go back to the word in grey.</span>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--s2) var(--s3)">
+        ${(Object.keys(RECEIPT_WORDS) as ReceiptWord[]).map((key) => html`
+        <div class="p-field">
+          <label for="word_${key}">${RECEIPT_WORD_INFO[key].label}</label>
+          <input class="p-input" id="word_${key}" name="word_${key}" value="${words[key] === RECEIPT_WORDS[key] ? '' : words[key]}" placeholder="${RECEIPT_WORDS[key]}" maxlength="${RECEIPT_WORD_INFO[key].max}">
+        </div>`)}
+      </div>
+
       <div class="p-form__actions">
         <button class="p-btn p-btn--filled">Save settings</button>
       </div>
@@ -129,6 +171,8 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
         <button type="button" class="p-btn p-btn--tinted" data-erp-size>Larger text</button>
       </div>
     </div>
+
+    ${backupSection(backup)}
 
     <section class="p-section">
       <div class="p-inline" style="justify-content:space-between">

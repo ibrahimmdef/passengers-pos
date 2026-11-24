@@ -21,7 +21,7 @@ import { freezeOrderCosts } from './costs.ts';
 import { currentShift, getShift, shiftSummary } from './shifts.ts';
 import { getSettings } from './settings.ts';
 import { enqueue } from './printing.ts';
-import { barTicket, receiptTicket, type BarLine } from './tickets.ts';
+import { barTicket, receiptTicket, receiptWords, type BarLine } from './tickets.ts';
 import { orderNo as formatOrderNo } from './money.ts';
 import type { Table, TableOverview, OrderWithItems, Order, OrderItem, Product, Qepik } from './types.ts';
 
@@ -429,6 +429,7 @@ export function printBill(db: Db, tableId: number, userId: number | null): void 
     cash: 0, card: 0, received: null, change: null,
     bill: true,
     logo: settings.printLogo,
+    words: receiptWords(settings.receiptWords),
   }, settings.paperChars));
 }
 
@@ -440,6 +441,7 @@ function printReceipt(db: Db, orderId: number, tableName: string, userId: number
   const ctx = ticketContext(db, orderId, userId);
   enqueue(db, 'receipt', `Receipt · ${tableName} · ${ctx.orderNo}`, receiptTicket({
     logo: settings.printLogo,
+    words: receiptWords(settings.receiptWords),
     header: settings.receiptHeader,
     footer: settings.receiptFooter,
     table: tableName,
