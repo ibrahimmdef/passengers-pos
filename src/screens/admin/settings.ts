@@ -75,7 +75,7 @@ function backupSection(b: BackupView, d: DiskView): SafeHtml {
   const at = b.last ? bakuTime(b.last.at) : '';
   const problems = [...d.problems, ...b.problems];
   return html`
-    <section class="p-section" id="backup" style="max-width:640px">
+    <section class="p-section" id="backup">
       <h2>Backup</h2>
       <span class="p-field__hint">Every 2 hours the database is copied, locked with the backup password and put on the USB stick. Twice a day (14:00 and 02:30) it is also sent by mail. Once a day the disk is checked for wear.</span>
       <div class="p-table-wrap">
@@ -104,7 +104,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
     subtitle: 'Printing, receipts, menu and text size.',
     flash,
     body: html`
-    <form class="p-form" method="post" action="/admin/settings" style="max-width:640px">
+    <form class="p-form p-form--wide" method="post" action="/admin/settings">
       <h2 class="t-title3" style="margin:0">What to print</h2>
       ${toggle('printBar', 'Bar tickets', '“Send to bar” prints new items for the barista. Paying sends anything not sent yet. Cancelled items print a CANCEL ticket.', s.printBar)}
       ${toggle('printReceipt', 'Guest receipt', 'Prints a receipt after each payment.', s.printReceipt)}
@@ -154,7 +154,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
       </div>
     </form>
 
-    <form class="p-form" method="post" action="/admin/settings/menu" style="max-width:640px">
+    <form class="p-form p-form--wide" method="post" action="/admin/settings/menu">
       <h2 class="t-title3" style="margin:0">Menu</h2>
       <span class="p-field__hint">Untick what you don’t need — it disappears from the menu on the left. Nothing is deleted; tick it again to bring it back.</span>
       ${MENU.map((g) => html`
@@ -168,7 +168,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
       <div class="p-form__actions"><button class="p-btn p-btn--filled">Save menu</button></div>
     </form>
 
-    <div class="p-form" style="max-width:640px">
+    <div class="p-form p-form--wide">
       <h2 class="t-title3" style="margin:0">Text size</h2>
       <div class="p-inline" style="justify-content:space-between">
         <span class="p-field__hint">Makes the ERP 30% bigger — on this computer only (for a big monitor; a notebook keeps the normal size).</span>
@@ -176,7 +176,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
       </div>
     </div>
 
-    <form class="p-form" style="max-width:640px" method="post" action="/admin/settings/close-pos"
+    <form class="p-form p-form--wide" method="post" action="/admin/settings/close-pos"
           data-ask="Close the POS screen on the café computer?">
       <h2 class="t-title3" style="margin:0">POS screen</h2>
       <div class="p-inline" style="justify-content:space-between">
