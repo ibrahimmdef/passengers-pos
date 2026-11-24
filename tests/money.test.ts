@@ -182,7 +182,7 @@ test('bill before payment: items, discount, treat and total, no payment; the ord
   const job = one<{ kind: string; body: string }>(db, "SELECT kind, body FROM print_jobs ORDER BY id DESC LIMIT 1")!;
   assert.equal(job.kind, 'bill');
   const text = renderText(JSON.parse(job.body), 48);
-  assert.match(text, /HESAB - ÖDƏNİLMƏYİB/);
+  assert.match(text, /^\s*HESAB$/m);
   assert.match(text, /^Latte\s+2\s+5\.80\s+11\.60$/m);                                // name, quantity, unit price, line total
   assert.match(text, /^  ikram \(pulsuz\)\s+1\s+5\.80\s+-5\.80$/m);
   assert.match(text, /Y E K U N\s+5 \. 8 0   A Z N/);

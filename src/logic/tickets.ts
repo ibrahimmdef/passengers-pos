@@ -104,7 +104,7 @@ export interface ReceiptData {
   received: Qepik | null;
   change: Qepik | null;
   paidAt?: Date;
-  /** A bill before payment: "HESAB - ODENILMEYIB" on top, no cash / card / change */
+  /** A bill before payment: "HESAB" on top, no cash / card / change */
   bill?: boolean;
   /** Logo picture on top; then every header line is small (otherwise the first one is large) */
   logo?: boolean;
@@ -144,7 +144,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
     lines: [
       ...(r.logo ? [{ logo: true } as Line] : []),
       ...headerLines.flatMap((h, i) => (i === 0 && !r.logo ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
-      ...(r.bill ? [{ feed: 1 } as Line, t('HESAB - ÖDƏNİLMƏYİB', { bold: true, tall: true, align: 'center' })] : []),
+      ...(r.bill ? [{ feed: 1 } as Line, t('HESAB', { bold: true, align: 'center' })] : []),
       { rule: true, dots: true },
       row('Kassir:', r.cashier),
       row(`Sifariş ${r.orderNo}`, r.table),
@@ -159,10 +159,10 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       { rule: true, dots: true },
       ...(r.discount ? [
         row('Ara cəm', money(r.subtotal)),
-        row(r.discountPercent ? `ENDİRİM ${r.discountPercent}%` : 'ENDİRİM', money(-r.discount), { bold: true, tall: true }),
+        row(r.discountPercent ? `ENDİRİM ${r.discountPercent}%` : 'ENDİRİM', money(-r.discount)),
       ] : []),
       // big text is double width, so the line holds half the characters
-      t(twoCols('YEKUN', `${money(r.total)} AZN`, Math.floor(width / 2)), { bold: true, big: true }),
+      t(twoCols('YEKUN', `${money(r.total)} AZN`, Math.floor(width / 2)), { big: true }),   // big is enough, not bold
       ...(r.bill ? [] : [
         ...(r.cash ? [row(r.card ? 'NAĞD' : 'NAĞD VERİLDİ', money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
         ...(r.card ? [row('KART', money(r.card))] : []),

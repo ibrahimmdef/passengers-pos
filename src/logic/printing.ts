@@ -147,11 +147,11 @@ export function encodeEscPos(lines: Line[], width: number, letters: 'az' | 'plai
     if ('rule' in line) { push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0); text((line.double ? '=' : line.dots ? '.' : '-').repeat(width)); continue; }
     if ('feed' in line) { push(ESC, 0x64, line.feed); continue; }
     push(ESC, 0x61, line.align === 'center' ? 1 : line.align === 'right' ? 2 : 0); // align
-    push(ESC, 0x45, line.bold ? 1 : 0, ESC, 0x47, line.bold ? 1 : 0);              // bold + double strike (darker)
+    push(ESC, 0x45, line.bold ? 1 : 0);                                            // bold
     push(GS, 0x21, line.big ? 0x11 : line.tall ? 0x01 : 0x00);                    // double size / double height
     text(line.big ? line.text.slice(0, Math.floor(width / 2)) : line.text.slice(0, width));
   }
-  push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x47, 0, ESC, 0x61, 0);
+  push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0);
   push(GS, 0x56, 0x42, 0x00); // feed and cut
   return Buffer.from(bytes);
 }
