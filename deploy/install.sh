@@ -101,6 +101,10 @@ AUTOSTART="$HOME_DIR/.config/autostart"
 XFCONF="$HOME_DIR/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$AUTOSTART" "$XFCONF"
 cp deploy/passengers-kiosk.desktop "$AUTOSTART/"
+#   desktop icon that opens the POS again after "Close POS screen" in the ERP
+mkdir -p "$HOME_DIR/Desktop"
+install -m 755 deploy/passengers-open.desktop "$HOME_DIR/Desktop/passengers-pos.desktop"
+chown -R "$APP_USER":"$APP_USER" "$HOME_DIR/Desktop"
 #   the screen lockers that start at login are switched off for kassa
 for locker in light-locker xfce4-screensaver; do
   printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$locker" > "$AUTOSTART/$locker.desktop"

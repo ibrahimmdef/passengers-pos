@@ -71,6 +71,7 @@ import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
 import { backupStatus } from '../logic/backup-status.ts';
 import { diskStatus } from '../logic/disk-health.ts';
+import { closeKiosk } from '../logic/kiosk.ts';
 import { salesScreen, salesMonthScreen } from '../screens/admin/sales.ts';
 import { orderScreen } from '../screens/admin/order.ts';
 import * as orders from '../logic/orders.ts';
@@ -887,6 +888,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
 
   app.post('/admin/settings/test', (req, reply) => {
     handleForm(reply, '/admin/settings', () => { printing.printTestPage(db); return 'Test page sent'; });
+  });
+
+  app.post('/admin/settings/close-pos', (req, reply) => {
+    handleForm(reply, '/admin/settings', () => { closeKiosk(); return 'POS screen closed · the "Passengers POS" icon on the desktop opens it again'; });
   });
 
   app.post('/admin/settings/retry', (req, reply) => {

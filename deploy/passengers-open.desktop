@@ -1,0 +1,8 @@
+[Desktop Entry]
+# On kassa's desktop: opens the POS screen again after "Close POS screen" (deploy/kiosk.sh)
+Type=Application
+Name=Passengers POS
+Comment=Open the POS screen again
+Exec=rm -f /opt/passengers-pos/data/kiosk-closed
+Icon=web-browser
+Terminal=false

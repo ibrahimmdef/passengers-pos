@@ -49,6 +49,7 @@ src/
 │   ├── audit.ts         Dəyişiklik jurnalı: kim, nə vaxt, nəyi dəyişib (əvvəl → sonra)
 │   ├── backup-status.ts Son backup-ın nəticəsi (backups/last.json): oldu? USB? mail?
 │   ├── disk-health.ts   Diskin sağlamlığı (backups/disk.json): köhnəlib? xarab yerləri var?
+│   ├── kiosk.ts         "Close POS screen": kassa ekranını bağlayır (data/kiosk-closed, deploy/kiosk.sh)
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff, aylıq xalis mənfəət, anbar dəyəri
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
@@ -211,7 +212,7 @@ Sistem: **Xubuntu 26.04 LTS** (64-bit). Quraşdırma vaxtı internet lazımdır.
 
 **1. Kompüterin başında (bir dəfə):**
 
-- BIOS-da "Restore on AC power loss" → **Power On** (işıq gələndə kompüter özü açılır).
+- BIOS-da "Restore on AC power loss" → **Power On**: işıq gedib-gələndə kompüter özü açılır (heç kim düyməni basmasa da), proqram, backup və kassa ekranı da özü başlayır.
 - Xubuntu-nu qurun: "Erase disk", saat qurşağı **Baku**, istifadəçi — öz adınız (idarəçi), kompüterin adı `passengers-kassa`. `kassa` istifadəçisini skript özü yaradır.
 - Terminalda:
 
@@ -238,7 +239,7 @@ Bu əmr kodu yoxlayır (`npm run check`, `npm test`), SSH ilə kassa kompüterin
 - `passengers-backup.timer` — gündə 2 dəfə tam backup: 14:00 və 02:30 (iş günü bitəndən sonra). Kompüter o vaxt sönülüdürsə, açılan kimi çıxarılır. Hər tam backup: `backups/`, USB və mail. Kompüterdə 30 gün + hər aydan biri (12 ay), USB-də son 7 gün (`BACKUP_USB_KEEP_DAYS`) saxlanır.
 - `passengers-disk.timer` — gündə bir dəfə (11:00 və kompüter açılandan 10 dəqiqə sonra) diskin sağlamlığını yoxlayır (`smartctl`): xarab yerlər, oxunmayan yerlər, köhnəlmə.
 - `passengers-sql.service` — SQL ekranı (sqlite-web), aşağıya baxın
-- `passengers-kiosk.desktop` + `kiosk.sh` — kompüter açılanda `kassa` parolsuz özü girir, kassa ekranı Chromium-da tam ekranda açılır; brauzer bağlansa 2 saniyəyə yenidən açılır. Ekran qaralmır, kilidlənmir, kompüter yuxu rejiminə keçmir. Snap yeniləmələri yalnız gecə 03:00–05:00.
+- `passengers-kiosk.desktop` + `kiosk.sh` — kompüter açılanda `kassa` parolsuz özü girir, kassa ekranı Chromium-da tam ekranda açılır; brauzer bağlansa 2 saniyəyə yenidən açılır. Masaüstünə keçmək üçün: ERP → Settings → **Close POS screen** (yalnız admin); masaüstündəki **Passengers POS** ikonu (ilk dəfə "Mark executable" soruşa bilər) və ya kompüteri yenidən başlatmaq kassanı geri açır. Ekran qaralmır, kilidlənmir, kompüter yuxu rejiminə keçmir. Snap yeniləmələri yalnız gecə 03:00–05:00.
 - **Tailscale** və **RustDesk** — uzaqdan giriş, aşağıya baxın
 
 Sonra `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail, SQL ekranının parolu (`SQLITE_WEB_PASSWORD`).

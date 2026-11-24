@@ -176,6 +176,15 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
       </div>
     </div>
 
+    <form class="p-form" style="max-width:640px" method="post" action="/admin/settings/close-pos"
+          data-ask="Close the POS screen on the café computer?">
+      <h2 class="t-title3" style="margin:0">POS screen</h2>
+      <div class="p-inline" style="justify-content:space-between">
+        <span class="p-field__hint">Closes the full-screen POS on the café computer, so you can use its desktop. The "Passengers POS" icon on the desktop (or restarting the computer) opens it again.</span>
+        <button class="p-btn p-btn--tinted">Close POS screen</button>
+      </div>
+    </form>
+
     ${backupSection(backup, disk)}
 
     <section class="p-section">
