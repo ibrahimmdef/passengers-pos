@@ -56,7 +56,7 @@ export function retry(db: Db, id?: number): void {
 export function renderText(lines: Line[], width: number): string {
   const out: string[] = [];
   for (const line of lines) {
-    if ('rule' in line) out.push((line.double ? '=' : '-').repeat(width));
+    if ('rule' in line) out.push((line.double ? '=' : line.dots ? '.' : '-').repeat(width));
     else if ('feed' in line) for (let i = 0; i < line.feed; i++) out.push('');
     else {
       const w = line.big ? Math.floor(width / 2) : width;
@@ -81,7 +81,7 @@ export function encodeEscPos(lines: Line[], width: number): Buffer {
   const text = (s: string) => push(...Buffer.from(s, 'ascii'), 0x0a);
 
   for (const line of lines) {
-    if ('rule' in line) { push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0); text((line.double ? '=' : '-').repeat(width)); continue; }
+    if ('rule' in line) { push(ESC, 0x61, 0, ESC, 0x45, 0, GS, 0x21, 0); text((line.double ? '=' : line.dots ? '.' : '-').repeat(width)); continue; }
     if ('feed' in line) { push(ESC, 0x64, line.feed); continue; }
     push(ESC, 0x61, line.align === 'center' ? 1 : line.align === 'right' ? 2 : 0); // align
     push(ESC, 0x45, line.bold ? 1 : 0);                                            // bold

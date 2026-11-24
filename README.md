@@ -54,7 +54,7 @@ src/
 │   ├── payroll.ts       Aylıq ödənişlər (maaş + kirayə, kommunal…): bu ay ödənilən / qalan, "Pay"
 │   ├── suppliers.ts     Tədarikçilər: nə gətirirlər, mal qəbulu (stok + borc), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
-│   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz (Azərbaycanca: "Kruasan  2  4.00  8.00" — məhsul, say, qiymət, cəm), X/Z hesabat
+│   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz (Azərbaycanca: "Kruasan   2   8.00" — məhsul, say, qiymət (say × qiymət)), X/Z hesabat
 │   ├── printing.ts      Çap növbəsi + ESC/POS (USB / şəbəkə printer)
 │   ├── money.ts         Pul formatı (18.40 ₼), tarix, sifariş nömrəsi
 │   └── errors.ts        İstifadəçiyə göstərilən səhv (qırmızı bildiriş)
@@ -150,7 +150,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 - **Bir çek** (Sales-də çek nömrəsinə basın): mallar, endirim, necə ödənib. **Fix payment** — kassada səhv düymə basılıbsa (Cash əvəzinə Card) düzəldin; cəm dəyişmir, smena bağlıdırsa onun gözlənilən nağdı yenidən hesablanır. **Refund** — qonağa bütün pulu qaytarmaq (səbəb yazılır). Smena açıqdırsa pul siyirmədən çıxır, Z-də "Refunds" sətri çıxır. Smena bağlıdırsa seçirsiniz: **Given back in cash** / **by bank** (pul bu gün kassadan / bankdan çıxır, Cash & bank-da görünür) və ya **Money never came** (pul heç gəlməyib — satışdan silinir, həmin smenanın gözlənilən nağdı yenidən hesablanır). Hər halda satış 0 olur, hazırlanan malın maya dəyəri itki (Treats) sayılır.
 - **Kim satıb**: ERP → Sales və ERP → Shifts → smena səhifəsində hər çekin yanında "By" — çeki bağlayan (pulu alan) şəxs. "Switch user" ilə başqası keçəndə onun satışları onun adı ilə görünür; "Murad → Aysel" = Murad açıb, Aysel bağlayıb.
 - **Counted items** (ədədlə satılan: desert, Coca-Cola …): siyahıda ad, kim gətirir, qiymət, maya dəyəri, stok. **New counted item**: ad, kateqoriya, qiymət, maya dəyəri, indi neçə var, kim gətirir (tədarikçinin sifariş formunda çıxır). Mala basanda: **Count** (indi neçə var), **Waste** (neçə xarab oldu, niyə), detallar və həmin malın tarixçəsi.
-- Endirim satış və mənfəətdən çıxılır. Çekdə "Ara cəm", sonra hündür (2 qat) hərflə "ENDİRİM 10%  −2.25", sonra böyük "YEKUN AZN", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%" və ya məbləğ.
+- Endirim satış və mənfəətdən çıxılır. Çekdə "Ara cəm", sonra hündür (2 qat) hərflə "ENDİRİM 10%  −2.25", sonra böyük "YEKUN … AZN", Z hesabatında "Discounts" görünür, ERP → Sales-də çekin yanında "−10%" və ya məbləğ.
 - **Cash + Card** (hissəli ödəniş): kartla ödənən hissəni numpad-la yazırsınız, qalanı nağddır. Kassada gözlənilən pula yalnız nağd hissə düşür; hesabatlarda nağd və kart ayrıca sayılır.
 - **Discount · Treat** (Pay-ın üstündə): üç bölmə — **Percent %**: hazır −10% / −20% / −25% / −50% və ya numpad-la öz faiziniz; **Amount ₼**: numpad-la məbləğ; **Treat** (ikram): hər malın yanında − n + ilə neçəsinin pulsuz olduğunu seçirsiniz. Faiz sifarişə mal əlavə olunanda özü yenidən hesablanır, məbləğ sabit qalır (mal çıxarılıb cəm azalsa endirim müvəqqəti kiçilir, mal geri əlavə olunanda yazdığınız məbləğə qayıdır), "No discount" silir.
 - **Cancel order** bara göndərilmiş mal varsa soruşur: **hazırlanıb** (waste kimi stokdan və xammaldan silinir, Monthly report-da itki) və ya **hazırlanmayıb** (stok dəyişmir). Ödəniş pəncərəsində cəm artıq endirimli və ikramsızdır.

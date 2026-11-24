@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // TICKET TEXT: what is printed on paper
 //   • bar ticket      — new items for the barista (and CANCEL lines)
-//   • guest receipt   — after payment, in Azerbaijani: "Kruasan   2   4.00   8.00" (name, quantity,
-//                       price, line total), treats as minus lines, Ara cem, ENDIRIM % (tall), YEKUN (big), payment
+//   • guest receipt   — after payment, in Azerbaijani: "Kruasan    2    8.00" (name, quantity, price
+//                       of the line), treats as minus lines, Ara cem, ENDIRIM % (tall), YEKUN (big), payment
 //   • bill            — the same before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
 //   • test page
@@ -16,7 +16,7 @@ import type { ShiftSummary } from './shifts.ts';
 export type Line =
   // big = double width and height (half the characters fit); tall = double height only
   | { text: string; bold?: boolean; big?: boolean; tall?: boolean; align?: 'left' | 'center' | 'right' }
-  | { rule: true; double?: boolean }   // ------------------------  (double: ========)
+  | { rule: true; double?: boolean; dots?: boolean }   // ------------  (double: ======, dots: ......)
   | { feed: number }; // empty lines
 
 export interface Ticket {
@@ -108,20 +108,20 @@ function wrap(text: string, width: number): string[] {
   return out;
 }
 
-/** Column widths after the product name: quantity, unit price, line total */
-const COLS = [4, 8, 9] as const;
-const columns = (qty: string, price: string, total: string) => `${qty.padStart(COLS[0])}${price.padStart(COLS[1])}${total.padStart(COLS[2])}`;
-const COLS_WIDTH = COLS[0] + COLS[1] + COLS[2];
+/** Column widths after the product name: quantity, price (quantity x unit price) */
+const COLS = [6, 11] as const;
+const columns = (qty: string, price: string) => `${qty.padStart(COLS[0])}${price.padStart(COLS[1])}`;
+const COLS_WIDTH = COLS[0] + COLS[1];
 
-/** "Kruasan             2    4.00    8.00": name, then quantity, unit price and line total in columns. */
-function itemLines(name: string, qty: number, price: string, total: string, width: number): string[] {
-  const right = columns(String(qty), price, total);
+/** "Kruasan                      2       8.00": name, quantity, price of the line. */
+function itemLines(name: string, qty: string, price: string, width: number): string[] {
   const left = toAscii(name);
-  if (left.length <= width - COLS_WIDTH - 1) return [left.padEnd(width - COLS_WIDTH) + right];
-  return [left.slice(0, width), ' '.repeat(width - COLS_WIDTH) + right];   // long name: numbers on the next line
+  if (left.length <= width - COLS_WIDTH - 1) return [left.padEnd(width - COLS_WIDTH) + columns(qty, price)];
+  return [left.slice(0, width), ' '.repeat(width - COLS_WIDTH) + columns(qty, price)];   // long name: numbers on the next line
 }
 
 // The guest receipt and the bill are in Azerbaijani (printed as plain ASCII: ə → e, ş → s …).
+// Clean layout: header, who / when, Mehsul · Say · Qiymet, Ara cem, ENDIRIM, YEKUN, payment, thank you.
 export function receiptTicket(r: ReceiptData, width: number): Ticket {
   const headerLines = r.header.split('\n').filter((x) => x.trim());
   const row = (left: string, right: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}) => t(twoCols(left, right, width), extra);
@@ -129,33 +129,32 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
   return {
     lines: [
       ...headerLines.flatMap((h, i) => (i === 0 ? [t(h, { align: 'center', big: true, bold: true })] : wrap(h, width).map((x) => t(x, { align: 'center' })))),
-      { feed: 1 },
-      ...(r.bill ? [t('HESAB - ÖDƏNİLMƏYİB', { bold: true, tall: true, align: 'center' })] : []),
-      { rule: true, double: true },
+      ...(r.bill ? [{ feed: 1 } as Line, t('HESAB - ÖDƏNİLMƏYİB', { bold: true, tall: true, align: 'center' })] : []),
+      { rule: true, dots: true },
+      row('Kassir:', r.cashier),
       row(`Sifariş ${r.orderNo}`, r.table),
-      row(at, `Kassir: ${r.cashier}`),
-      { rule: true, double: true },
-      t(`${'Məhsul'.padEnd(width - COLS_WIDTH)}${columns('Say', 'Qiymət', 'Cəm')}`, { bold: true }),
-      { rule: true },
+      row('Tarix:', at),
+      { rule: true, dots: true },
+      t(`${'Məhsul'.padEnd(width - COLS_WIDTH)}${columns('Say', 'Qiymət')}`),
+      { feed: 1 },
       ...r.items.flatMap((i) => [
-        ...itemLines(i.name, i.qty, money(i.unitPrice), money(i.unitPrice * i.qty), width).map((x) => t(x)),
-        ...(i.treat ? [t(twoCols(`  ikram (pulsuz) ${i.treat}`, money(-i.unitPrice * i.treat), width))] : []),
+        ...itemLines(i.name, String(i.qty), money(i.unitPrice * i.qty), width).map((x) => t(x)),
+        ...(i.treat ? itemLines('  ikram (pulsuz)', String(i.treat), money(-i.unitPrice * i.treat), width).map((x) => t(x)) : []),
       ]),
-      { rule: true },
+      { rule: true, dots: true },
       ...(r.discount ? [
         row('Ara cəm', money(r.subtotal)),
         row(r.discountPercent ? `ENDİRİM ${r.discountPercent}%` : 'ENDİRİM', money(-r.discount), { bold: true, tall: true }),
       ] : []),
-      { rule: true, double: true },
       // big text is double width, so the line holds half the characters
-      t(twoCols('YEKUN AZN', money(r.total), Math.floor(width / 2)), { bold: true, big: true }),
-      { rule: true, double: true },
+      t(twoCols('YEKUN', `${money(r.total)} AZN`, Math.floor(width / 2)), { bold: true, big: true }),
       ...(r.bill ? [] : [
-        ...(r.cash ? [row(r.card ? 'Nağd' : 'Nağd verildi', money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
-        ...(r.card ? [row('Kart', money(r.card))] : []),
-        ...(r.change ? [row('Qaytarılan', money(r.change))] : []),
-        ...(r.cash || r.card ? [{ feed: 1 } as Line] : []),
+        ...(r.cash ? [row(r.card ? 'NAĞD' : 'NAĞD VERİLDİ', money(r.card ? r.cash : (r.received ?? r.cash)))] : []),
+        ...(r.card ? [row('KART', money(r.card))] : []),
+        ...(r.change ? [row('QAYTARILAN', money(r.change))] : []),
       ]),
+      { feed: 1 },
+      t('.'.repeat(Math.floor(width * 0.6)), { align: 'center' }),
       ...r.footer.split('\n').filter((x) => x.trim()).flatMap((f) => wrap(f, width).map((x) => t(x, { align: 'center' }))),
       { feed: 3 },
     ],

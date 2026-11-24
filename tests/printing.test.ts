@@ -60,8 +60,8 @@ test('paying sends what is left to the bar, then prints the receipt', () => {
   assert.deepEqual(all2.map((j) => j.kind), ['bar', 'receipt']);
   const receipt = text(all2[1]!.body);
   assert.match(receipt, /PASSENGERS/);
-  assert.match(receipt, /YEKUN AZN\s+5\.80/);
-  assert.match(receipt, /Qaytarilan\s+4\.20/);
+  assert.match(receipt, /YEKUN\s+5\.80 AZN/);
+  assert.match(receipt, /QAYTARILAN\s+4\.20/);
 });
 
 test('turning prints off stops them (items are still marked as sent)', () => {
