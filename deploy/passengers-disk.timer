@@ -1,0 +1,11 @@
+# Once a day at 11:00, and 10 minutes after the computer is turned on.
+[Unit]
+Description=Passengers disk health check — daily
+
+[Timer]
+OnCalendar=*-*-* 11:00:00
+OnBootSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

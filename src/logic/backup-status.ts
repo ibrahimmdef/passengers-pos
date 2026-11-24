@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // LAST BACKUP: did it work, did it reach the USB stick and the mailbox?
-//   The backup (npm run backup, twice a day) writes its result to backups/last.json.
+//   The backup (npm run backup: every 2 hours, mail twice a day) writes its result
+//   to backups/last.json.
 //   This file reads it for the ERP: Settings shows it always, the Dashboard only
 //   when something is wrong (failed, too old, USB missing, mail not sent).
 // ─────────────────────────────────────────────────────────────
@@ -16,8 +17,12 @@ export interface BackupStatus {
   size?: number;
   /** "copied", "not set" or "failed: …" */
   usb?: string;
-  /** "sent", "sent (without file)", "not set" or "failed: …" */
+  /** "sent", "sent (without file)", "not set" or "failed: …" — from the last full backup */
   mail?: string;
+  /** When the last mail was tried (quick backups send none and keep this) */
+  mailAt?: string;
+  /** Quick backup (every 2 hours, no mail) */
+  quick?: boolean;
   error?: string;
 }
 
@@ -27,7 +32,8 @@ export interface BackupView {
   problems: string[];
 }
 
-/** Backups run at 14:00 and 02:30, so more than 26 hours without one means one was missed. */
+/** Full backups run at 14:00 and 02:30 (quick ones every 2 hours), so more than 26 hours
+ *  without any means the computer was off or the backup stopped. */
 const TOO_OLD_HOURS = 26;
 
 const backupDir = () => resolve(import.meta.dirname, '../..', process.env.BACKUP_DIR ?? 'backups');

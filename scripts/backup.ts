@@ -1,11 +1,15 @@
 // ─────────────────────────────────────────────────────────────
-// BACKUP   npm run backup   (runs twice a day: deploy/passengers-backup.timer)
+// BACKUP   npm run backup
+//   Full backup twice a day (14:00 and 02:30, deploy/passengers-backup.timer).
+//   Quick backup every 2 hours (--quick, deploy/passengers-backup-quick.timer):
+//   the same copy, but no mail, and kept for only 2 days.
 //
 //   1. Makes a live copy of the database (safe while the app is running)
 //   2. Checks the copy (a damaged copy is never kept)
 //   3. Compresses (gzip) and encrypts it with the password
-//   4. Saves to backups/, copies to USB, sends by mail
-//   5. Prunes old ones: keeps all of the last 30 days + one per month for 12 months
+//   4. Saves to backups/, copies to USB, sends by mail (full backup only)
+//   5. Prunes old ones: full backups — all of the last 30 days + one per month
+//      for 12 months; quick backups — the last 2 days
 //   On failure, a warning mail is sent.
 //
 // Settings live in .env (see .env.example).
@@ -13,7 +17,7 @@
 import { DatabaseSync, backup } from 'node:sqlite';
 import {
   createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync,
-  statSync, unlinkSync, copyFileSync, renameSync, writeFileSync,
+  statSync, unlinkSync, copyFileSync, renameSync, writeFileSync, readFileSync,
 } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
@@ -31,11 +35,14 @@ const KEEP_DAYS = Number(env.BACKUP_KEEP_DAYS ?? 30);
 const KEEP_MONTHS = Number(env.BACKUP_KEEP_MONTHS ?? 12);
 const MAIL_SIZE_LIMIT = 20 * 1024 * 1024;           // Gmail allows 25 MB; 20 MB leaves headroom
 const MAIL_ENABLED = Boolean(env.SMTP_HOST && env.BACKUP_MAIL_TO);
+/** Quick backup: no mail, file name ends in "-q", kept for QUICK_KEEP_DAYS */
+const QUICK = process.argv.includes('--quick');
+const QUICK_KEEP_DAYS = 2;
 
 /** Timestamp for file names: "2026-11-18_1430" */
 const stamp = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Baku', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-}).format(new Date()).replace(' ', '_').replace(':', '');
+}).format(new Date()).replace(' ', '_').replace(':', '') + (QUICK ? '-q' : '');
 
 const toMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 
@@ -51,11 +58,14 @@ async function main(): Promise<void> {
   console.log(`Backup: ${basename(finalPath)} (${toMb(size)})`);
 
   const usb = copyToUsb(finalPath);
-  const mail = await mailBackup(finalPath, size, usb, paidOrders);
+  // A quick backup sends no mail, so it keeps the result of the last full one
+  const before = previousStatus();
+  const mail = QUICK ? before.mail : await mailBackup(finalPath, size, usb, paidOrders);
+  const mailAt = QUICK ? before.mailAt : new Date().toISOString();
   const removed = removeOldBackups(BACKUP_DIR);
 
-  saveStatus({ ok: true, file: basename(finalPath), size, usb, mail, removed });
-  console.log(`USB: ${usb} · Mail: ${mail} · Old backups removed: ${removed}`);
+  saveStatus({ ok: true, quick: QUICK, file: basename(finalPath), size, usb, mail, mailAt, removed });
+  console.log(`USB: ${usb} · Mail: ${QUICK ? 'none (quick backup)' : mail} · Old backups removed: ${removed}`);
 }
 
 /** 1–2: live copy + check. Returns the temp file path. */
@@ -135,21 +145,30 @@ async function mailBackup(filePath: string, size: number, usb: string, paidOrder
   return tooBig ? 'sent (without file)' : 'sent';
 }
 
-/** 5: prune. Keeps everything from the last KEEP_DAYS days + the newest file of each of the last KEEP_MONTHS months. */
+/** 5: prune. Full backups: everything from the last KEEP_DAYS days + the newest file of each of
+ *  the last KEEP_MONTHS months. Quick backups ("-q"): the last QUICK_KEEP_DAYS days. */
 function removeOldBackups(dir: string): number {
-  const pattern = /^passengers-(\d{4}-\d{2})-(\d{2})_\d{4}\.db\.gz(\.enc)?$/;
-  const files = readdirSync(dir).filter((f) => pattern.test(f)).sort();
+  const pattern = /^passengers-(\d{4}-\d{2})-(\d{2})_\d{4}(-q)?\.db\.gz(\.enc)?$/;
+  const all = readdirSync(dir).filter((f) => pattern.test(f)).sort();
+  const ageDays = (f: string) => (Date.now() - new Date(`${f.slice(11, 21)}T00:00:00+04:00`).getTime()) / 86_400_000;
+  const isQuick = (f: string) => f.includes('-q.');
+
+  let removed = 0;
+  for (const f of all.filter(isQuick)) {
+    if (ageDays(f) <= QUICK_KEEP_DAYS) continue;
+    unlinkSync(join(dir, f));
+    removed++;
+  }
+
+  const files = all.filter((f) => !isQuick(f));
 
   const lastOfEachMonth = new Map<string, string>();
   for (const f of files) lastOfEachMonth.set(f.slice(11, 18), f); // "2026-11" → that month's newest file
   const keptMonths = [...lastOfEachMonth.keys()].sort().slice(-KEEP_MONTHS);
   const monthlyKeepers = new Set(keptMonths.map((m) => lastOfEachMonth.get(m)));
 
-  let removed = 0;
   for (const f of files) {
-    const day = new Date(`${f.slice(11, 21)}T00:00:00+04:00`);
-    const ageDays = (Date.now() - day.getTime()) / 86_400_000;
-    if (ageDays <= KEEP_DAYS || monthlyKeepers.has(f)) continue;
+    if (ageDays(f) <= KEEP_DAYS || monthlyKeepers.has(f)) continue;
     unlinkSync(join(dir, f));
     removed++;
   }
@@ -176,7 +195,16 @@ async function sendMail(message: MailMessage): Promise<void> {
   await transport.sendMail({ from: env.SMTP_FROM ?? env.SMTP_USER, to: env.BACKUP_MAIL_TO, ...message });
 }
 
-/** Result of the last backup: backups/last.json (to be shown in the ERP later). */
+/** The last result, so a quick backup can keep the mail result of the last full one. */
+function previousStatus(): { mail?: string; mailAt?: string } {
+  try {
+    return JSON.parse(readFileSync(join(BACKUP_DIR, 'last.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Result of the last backup: backups/last.json (shown in the ERP: logic/backup-status.ts). */
 function saveStatus(status: Record<string, unknown>): void {
   writeFileSync(join(BACKUP_DIR, 'last.json'), JSON.stringify({ at: new Date().toISOString(), ...status }, null, 2));
 }

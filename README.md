@@ -48,6 +48,7 @@ src/
 │   ├── cashbank.ts      Kassa və bank qalığı, sayım (səhv tərəfə yazılmış xərc ipucu), köçürmə, sahibkar pulu
 │   ├── audit.ts         Dəyişiklik jurnalı: kim, nə vaxt, nəyi dəyişib (əvvəl → sonra)
 │   ├── backup-status.ts Son backup-ın nəticəsi (backups/last.json): oldu? USB? mail?
+│   ├── disk-health.ts   Diskin sağlamlığı (backups/disk.json): köhnəlib? xarab yerləri var?
 │   ├── reports.ts       Hesabatlar: günlük satış, dashboard, staff, aylıq xalis mənfəət, anbar dəyəri
 │   ├── auth.ts          Giriş: PIN, sessiya, rollar (admin / cashier)
 │   ├── shifts.ts        Smena: açmaq, bağlamaq, təhvil (hand over), kassa sayımı, Z-hesabat
@@ -101,9 +102,9 @@ public/                  Brauzerə gedən fayllar
 ├── css/components.css   Düymə, kart, siyahı və s. görünüşü
 └── js/pos.js          Brauzerdə işləyən hissə: numpad, saat, bildirişlər
 
-scripts/                 Ayrıca işləyən əmrlər: seed, demo (demo baza), backup, restore
+scripts/                 Ayrıca işləyən əmrlər: seed, demo (demo baza), backup, restore, disk-check
 tests/                   Avtomatik yoxlamalar
-deploy/                  Kassa kompüterinə quraşdırma faylları (avtomatik açılış, backup vaxtı)
+deploy/                  Kassa kompüterinə quraşdırma faylları (avtomatik açılış, backup vaxtı, disk yoxlaması, SQL ekranı)
 data/                    BAZA FAYLI (passengers.db) — silməyin!
 backups/                 Backup-lar
 ```
@@ -206,20 +207,64 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 
 ## Kassa kompüterinə quraşdırma
 
-Node 24 və ya daha yenisi lazımdır. Hamısını bir əmr qurur:
+Tövsiyə olunan sistem: **Xubuntu 26.04 LTS** (64-bit). Node 24 və ya daha yenisi lazımdır. Quraşdırma vaxtı internet lazımdır. Hamısını bir əmr qurur:
 
 ```bash
 sudo bash deploy/install.sh
 ```
 
-Bu əmr: proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini yaradır (printer üçün `lp` qrupunda), paketləri qurur, `.env` faylını yaradır və bunları işə salır (`deploy/` qovluğu):
+Bu əmr: lazımi proqramları qurur (`rsync`, `smartmontools`, `sqlite3`, `pipx`, `curl`), proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini yaradır (printer üçün `lp` qrupunda), paketləri qurur, `.env` faylını yaradır və bunları işə salır (`deploy/` qovluğu):
 
 - `passengers.service` — kompüter açılanda proqram avtomatik başlayır
-- `passengers-backup.timer` — gündə 2 dəfə backup: 14:00 və 02:30 (iş günü bitəndən sonra). Kompüter o vaxt sönülüdürsə, açılan kimi çıxarılır. Hər backup: `backups/`, USB və mail.
+- `passengers-backup-quick.timer` — hər 2 saatdan bir (01:00, 03:00 … 23:00) sürətli backup: `backups/` və USB, mail yoxdur. Fayl adının sonunda `-q` olur, 2 gün saxlanır. Disk xarab olsa, ən çoxu son 2 saatın satışı itir.
+- `passengers-backup.timer` — gündə 2 dəfə tam backup: 14:00 və 02:30 (iş günü bitəndən sonra). Kompüter o vaxt sönülüdürsə, açılan kimi çıxarılır. Hər tam backup: `backups/`, USB və mail; 30 gün + 12 ay saxlanır.
+- `passengers-disk.timer` — gündə bir dəfə (11:00 və kompüter açılandan 10 dəqiqə sonra) diskin sağlamlığını yoxlayır (`smartctl`): xarab yerlər, oxunmayan yerlər, köhnəlmə.
+- `passengers-sql.service` — SQL ekranı (sqlite-web), aşağıya baxın
 - `passengers-kiosk.desktop` — `kassa` girəndə kassa ekranı tam ekranda açılır
+- **Tailscale** və **RustDesk** — uzaqdan giriş, aşağıya baxın
 
-Sonra yalnız `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail.
+Sonra `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail, SQL ekranının parolu (`SQLITE_WEB_PASSWORD`).
 
-**Backup yoxlaması**: ERP → Settings → **Backup** — son backup nə vaxt olub, USB-yə köçübmü, maillə gedibmi. Nəsə qaydasında deyilsə (backup alınmayıb, 26 saatdan köhnədir, fləş taxılmayıb, mail getməyib), Dashboard-un ən üstündə sarı xəbərdarlıq çıxır.
+**Elektrik kəsiləndə**: baza hər satışı dərhal diskə yazır (`PRAGMA synchronous = FULL`), ona görə işıq qəfil getsə də son satış itmir və baza zədələnmir.
+
+**Backup və disk yoxlaması**: ERP → Settings → **Backup** — son backup nə vaxt olub, USB-yə köçübmü, maillə gedibmi (son tam backup-ın vaxtı ilə), disk sağlamdırmı və neçə gündür işləyir. Nəsə qaydasında deyilsə (backup alınmayıb, 26 saatdan köhnədir, fləş taxılmayıb, mail getməyib, diskdə xarab yerlər var), Dashboard-un ən üstündə sarı xəbərdarlıq çıxır. Disk xəbərdarlığı çıxanda: USB-dəki backup-ın təzə olduğunu yoxlayın və diski tezliklə dəyişin.
 
 **Backup parolu nə üçündür?** Hər backup faylı bu parolla kilidlənir (şifrələnir). Backup USB fləşdə və mailbox-da durur; fləş itsə və ya mail oğurlansa, parolu bilməyən faylı aça bilməz — satışlar, işçilər, maaşlar, tədarikçilər görünmür. Parolu itirsəniz backup-lar açılmaz, ona görə kağıza yazıb saxlayın. Boş qoysanız backup kilidsiz olur.
+
+### Uzaqdan giriş: Tailscale və RustDesk
+
+İkisi fərqli işlər görür:
+
+- **RustDesk** — kassa kompüterinin **ekranını** evdən görüb idarə etmək (AnyDesk kimi). Tailscale-siz də işləyir. Quraşdırmadan sonra RustDesk-i menyudan açın, ID-ni yazın, Settings → Security-də daimi parol qoyun və "Start on boot"-u açın.
+- **Tailscale** — kassa kompüteri ilə telefonunuz / noutbukunuz arasında **gizli şəxsi şəbəkə**. Ekranı paylaşmadan, birbaşa brauzerdə ERP-ni və SQL ekranını açırsınız; internetə heç nə açılmır. Bir dəfə:
+
+```bash
+sudo tailscale up
+```
+
+```bash
+sudo tailscale serve --bg --http=8000 localhost:8000
+```
+
+```bash
+sudo tailscale serve --bg --http=8080 localhost:8080
+```
+
+Telefonda / noutbukda da Tailscale qurub eyni hesabla girin. Sonra brauzerdə: `http://<kompüterin-adı>:8000/admin` (ERP) və `http://<kompüterin-adı>:8080` (SQL ekranı). Kompüterin adı Tailscale tətbiqində görünür.
+
+### SQL ekranı (sqlite-web)
+
+Bazaya SQL yazmaq üçün brauzer ekranı: solda cədvəllər, **Query** bölməsində SQL yazıb işlədirsiniz. Kassa kompüterində `http://localhost:8080`, evdən Tailscale ilə. Parol `.env`-dəki `SQLITE_WEB_PASSWORD`-dur (dəyişəndən sonra `sudo systemctl restart passengers-sql`).
+
+**Diqqət**: SQL ilə dəyişiklik ERP-nin qaydalarından keçmir və dəyişiklik jurnalına düşmür. Hər dəyişiklikdən əvvəl backup götürün (`npm run backup`) və `BEGIN; … COMMIT;` içində yazın. Nümunə — test çekini (məs. #123) bütün izləri ilə silmək:
+
+```sql
+BEGIN;
+DELETE FROM stock_moves      WHERE order_id = 123;  -- stock goes back
+DELETE FROM ingredient_moves WHERE order_id = 123;  -- ingredients go back
+DELETE FROM money_moves      WHERE order_id = 123;  -- refund money moves
+DELETE FROM orders           WHERE id = 123;        -- order_items go with it
+COMMIT;
+```
+
+Çekin smenası artıq bağlıdırsa, həmin smenanın "gözlənilən nağd" rəqəmi köhnə qalır (Z hesabatında fərq görünə bilər). Terminalda `sqlite3` ilə işləyəndə əvvəlcə `PRAGMA foreign_keys = ON;` yazın, yoxsa `order_items` avtomatik silinmir (SQL ekranında bu artıq açıqdır).

@@ -6,6 +6,7 @@
 //   Staff use is never a sale; its cost lowers the daily profit.
 // ─────────────────────────────────────────────────────────────
 import type { BackupView } from '../../logic/backup-status.ts';
+import type { DiskView } from '../../logic/disk-health.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { azn } from '../../logic/money.ts';
@@ -33,11 +34,13 @@ interface DashboardData {
   month: MonthMoney;
   /** Last backup — a warning is shown only when something is wrong */
   backup: BackupView;
+  /** Disk health — a warning is shown only when something is wrong */
+  disk: DiskView;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod, month, backup }: DashboardData): SafeHtml {
+export function dashboardScreen({ today, week, top, lowStock, lowIngredients, openTables, byType, results, hours, hoursPeriod, month, backup, disk }: DashboardData): SafeHtml {
   const weekTotal = week.reduce((sum, d) => sum + d.revenue, 0);
 
   return adminPage({
@@ -45,6 +48,12 @@ export function dashboardScreen({ today, week, top, lowStock, lowIngredients, op
     section: 'dashboard',
     subtitle: 'Sales are paid orders only. Staff use is not a sale, but its cost lowers the profit.',
     body: html`
+    ${disk.problems.length ? html`
+    <div class="p-notice" style="display:grid;gap:var(--s2)">
+      <span class="t-headline">The disk needs a look</span>
+      ${disk.problems.map((p) => html`<span class="t-subhead">${p}</span>`)}
+      <a class="p-link t-footnote" href="/admin/settings#backup">Details in Settings ›</a>
+    </div>` : ''}
     ${backup.problems.length ? html`
     <div class="p-notice" style="display:grid;gap:var(--s2)">
       <span class="t-headline">Backup needs a look</span>

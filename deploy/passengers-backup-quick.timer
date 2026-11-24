@@ -1,0 +1,11 @@
+# Every 2 hours, at odd hours (01:00, 03:00 … 23:00), so it never meets the full
+# backup at 14:00 and 02:30. If the computer is off, nothing is missed: nothing
+# changes while it is off, and the full backup catches up when it is turned on.
+[Unit]
+Description=Passengers quick backup — every 2 hours
+
+[Timer]
+OnCalendar=*-*-* 01/2:00:00
+
+[Install]
+WantedBy=timers.target

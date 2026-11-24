@@ -20,7 +20,7 @@ export function openDb(path: string = DB_PATH): Db {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA journal_mode = WAL;      -- readers and writers don’t block each other
-    PRAGMA synchronous = NORMAL;    -- safe with WAL, fast on an HDD
+    PRAGMA synchronous = FULL;      -- every sale is on the disk at once, even if the power goes off
     PRAGMA foreign_keys = ON;       -- reject orders for missing tables/products
     PRAGMA busy_timeout = 5000;
   `);

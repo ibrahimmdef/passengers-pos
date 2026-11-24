@@ -1,0 +1,9 @@
+# Quick backup (no mail) — started every 2 hours by passengers-backup-quick.timer
+[Unit]
+Description=Passengers quick backup (USB, no mail)
+
+[Service]
+Type=oneshot
+User=kassa
+WorkingDirectory=/opt/passengers-pos
+ExecStart=/usr/bin/node --env-file-if-exists=.env scripts/backup.ts --quick

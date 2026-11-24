@@ -70,6 +70,7 @@ import type { SafeHtml } from '../screens/html.ts';
 import type { Flash } from '../screens/admin/layout.ts';
 import { dashboardScreen } from '../screens/admin/dashboard.ts';
 import { backupStatus } from '../logic/backup-status.ts';
+import { diskStatus } from '../logic/disk-health.ts';
 import { salesScreen, salesMonthScreen } from '../screens/admin/sales.ts';
 import { orderScreen } from '../screens/admin/order.ts';
 import * as orders from '../logic/orders.ts';
@@ -158,6 +159,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       hoursPeriod,
       month: expenses.monthMoney(db, reports.currentMonth()),
       backup: backupStatus(),
+      disk: diskStatus(),
     }));
   });
 
@@ -846,7 +848,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.get<FlashQuery>('/admin/settings', (req, reply) => {
     const s = settingsLogic.getSettings(db);
     const jobs = printing.listJobs(db).map((j) => ({ ...j, lines: JSON.parse(j.body) as Line[] }));
-    send(reply, settingsScreen(s, jobs, backupStatus(), flashFrom(req.query)));
+    send(reply, settingsScreen(s, jobs, backupStatus(), diskStatus(), flashFrom(req.query)));
   });
 
   app.post<{ Body: Record<string, string | string[] | undefined> }>('/admin/settings', (req, reply) => {

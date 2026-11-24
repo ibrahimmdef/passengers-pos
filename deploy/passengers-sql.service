@@ -1,0 +1,17 @@
+# SQL screen (sqlite-web) for the database: write and run SQL in the browser.
+# Only on this computer (127.0.0.1:8080); from home through Tailscale
+# (tailscale serve, see README). Password: SQLITE_WEB_PASSWORD in .env.
+[Unit]
+Description=Passengers SQL screen (sqlite-web)
+After=passengers.service
+
+[Service]
+User=kassa
+WorkingDirectory=/opt/passengers-pos
+EnvironmentFile=/opt/passengers-pos/.env
+ExecStart=/bin/sh -c '[ -n "$$SQLITE_WEB_PASSWORD" ] || { echo "Set SQLITE_WEB_PASSWORD in .env"; exit 1; }; exec /usr/local/bin/sqlite_web data/passengers.db --host 127.0.0.1 --port 8080 --password --foreign-keys --no-browser --quiet'
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

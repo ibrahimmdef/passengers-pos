@@ -1,0 +1,9 @@
+# Disk check — asks the disk how worn it is (needs root for smartctl).
+# Started once a day by passengers-disk.timer; the result is shown in the ERP.
+[Unit]
+Description=Passengers disk health check
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/passengers-pos
+ExecStart=/usr/bin/node --env-file-if-exists=.env scripts/disk-check.ts

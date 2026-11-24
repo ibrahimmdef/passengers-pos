@@ -13,6 +13,7 @@ import type { Settings } from '../../logic/settings.ts';
 import type { PrintJob } from '../../logic/printing.ts';
 import type { Line } from '../../logic/tickets.ts';
 import type { BackupView } from '../../logic/backup-status.ts';
+import type { DiskView } from '../../logic/disk-health.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
   bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
@@ -58,30 +59,44 @@ function backupPart(value: string | undefined): SafeHtml {
   return html`<span class="p-badge p-badge--ready">${value[0]!.toUpperCase()}${value.slice(1)}</span>`;
 }
 
-function backupSection(b: BackupView): SafeHtml {
-  const at = b.last ? new Date(b.last.at).toLocaleString('en-GB', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const bakuTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Disk row: Healthy / Needs a look / Not checked, with the disk's age */
+function diskRow(d: DiskView): SafeHtml {
+  if (!d.last) return html`<tr><td>Disk health</td><td class="r"><span class="p-badge">Not checked</span></td></tr>`;
+  const age = d.last.hours ? html` · ${Math.round(d.last.hours / 24)} days switched on` : '';
+  const badge = d.problems.length
+    ? html`<span class="p-badge p-badge--danger">Needs a look</span>`
+    : html`<span class="p-badge p-badge--ready">Healthy</span>`;
+  return html`<tr><td>Disk health</td><td class="r"><span class="t-secondary">${bakuTime(d.last.at)}${age}</span> ${badge}</td></tr>`;
+}
+
+function backupSection(b: BackupView, d: DiskView): SafeHtml {
+  const at = b.last ? bakuTime(b.last.at) : '';
+  const problems = [...d.problems, ...b.problems];
   return html`
     <section class="p-section" id="backup" style="max-width:640px">
       <h2>Backup</h2>
-      <span class="p-field__hint">Twice a day (14:00 and 02:30) the database is copied, locked with the backup password and sent to the USB stick and by mail.</span>
-      ${b.last ? html`
+      <span class="p-field__hint">Every 2 hours the database is copied, locked with the backup password and put on the USB stick. Twice a day (14:00 and 02:30) it is also sent by mail. Once a day the disk is checked for wear.</span>
       <div class="p-table-wrap">
         <table class="p-table p-table--compact">
           <tbody>
+            ${b.last ? html`
             <tr><td>Last backup</td><td class="r">${at} ${b.last.ok ? html`<span class="p-badge p-badge--ready">OK</span>` : html`<span class="p-badge p-badge--danger">Failed</span>`}</td></tr>
             ${b.last.ok ? html`
             <tr><td>File</td><td class="r t-secondary">${b.last.file} · ${((b.last.size ?? 0) / 1024 / 1024).toFixed(1)} MB</td></tr>
             <tr><td>USB stick</td><td class="r">${backupPart(b.last.usb)}</td></tr>
-            <tr><td>Mail</td><td class="r">${backupPart(b.last.mail)}</td></tr>` : html`
-            <tr><td>Error</td><td class="r">${b.last.error ?? ''}</td></tr>`}
+            <tr><td>Mail</td><td class="r">${b.last.mailAt ? html`<span class="t-secondary">${bakuTime(b.last.mailAt)}</span> ` : ''}${backupPart(b.last.mail)}</td></tr>` : html`
+            <tr><td>Error</td><td class="r">${b.last.error ?? ''}</td></tr>`}` : ''}
+            ${diskRow(d)}
           </tbody>
         </table>
-      </div>` : ''}
-      ${b.problems.length ? html`<div class="p-notice" style="display:grid;gap:var(--s1)">${b.problems.map((p) => html`<span>${p}</span>`)}</div>` : ''}
+      </div>
+      ${problems.length ? html`<div class="p-notice" style="display:grid;gap:var(--s1)">${problems.map((p) => html`<span>${p}</span>`)}</div>` : ''}
     </section>`;
 }
 
-export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })[], backup: BackupView, flash: Flash | null): SafeHtml {
+export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })[], backup: BackupView, disk: DiskView, flash: Flash | null): SafeHtml {
   const hidden = new Set(s.hiddenMenu.split(','));
   return adminPage({
     title: 'Settings',
@@ -161,7 +176,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
       </div>
     </div>
 
-    ${backupSection(backup)}
+    ${backupSection(backup, disk)}
 
     <section class="p-section">
       <div class="p-inline" style="justify-content:space-between">
