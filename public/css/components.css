@@ -163,7 +163,7 @@
 /* ── ERP panel ── */
 .p-admin{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
 .p-sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:var(--s4) var(--s2);background:var(--surface-2);border-right:.5px solid var(--separator)}
-.p-sidebar__brand{padding:var(--s2) var(--s3) var(--s3)}
+.p-sidebar__brand{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:var(--s2) var(--s1) var(--s3) var(--s3)}
 .p-sidebar h6{margin:var(--s4) var(--s3) var(--s1);font:600 11px/1 var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--label-2)}
 .p-sidebar a{display:flex;align-items:center;min-height:36px;padding:0 var(--s3);border-radius:8px;color:var(--label);text-decoration:none;font:400 15px/1 var(--font-sans)}
 .p-sidebar a:hover{background:var(--fill)}
@@ -340,7 +340,10 @@
 .p-ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--s3)}
 .p-stat--key{box-shadow:inset 0 0 0 1.5px var(--accent);background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--surface)}
 
-.p-sidebar__amounts{margin:0 var(--s2) var(--s3);justify-content:center}
+.p-sidebar__eye{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--label-2);cursor:pointer}
+.p-sidebar__eye:hover{background:var(--fill);color:var(--label)}
+.p-sidebar__eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.is-private .p-eye--hide,html:not(.is-private) .p-eye--show{display:none}
 .p-paper__logo{display:block;width:24ch;margin:0 auto var(--s2)}
 .p-paper__line{white-space:pre;overflow:hidden;min-height:1.35em}
 .p-paper__line.is-bold{font-weight:600}

@@ -5,8 +5,8 @@
 //   page content on the right. Follows the computer's light/dark theme.
 //   Links and forms inside the ERP swap only the page content (htmx boost), so
 //   the screen does not flash or jump; POS and Lock load a full page.
-//   Money shows as dots when the ERP opens (someone may be looking); "Show amounts" at the top of
-//   the menu shows them until the ERP is locked or the browser is closed.
+//   Money shows as dots when the ERP opens (someone may be looking); the eye next to PASSENGERS
+//   shows them until the ERP is locked or the browser is closed.
 //   Menu items can be hidden in ERP → Settings (Dashboard and Settings always stay).
 //   "Larger text" (ERP → Settings) makes the ERP bigger on this computer only (for a big monitor).
 // ─────────────────────────────────────────────────────────────
@@ -73,8 +73,13 @@ export function adminPage({ title, section, subtitle, actions, flash, body }: Ad
     body: html`
 <div class="p-admin" hx-boost="true">
   <nav class="p-sidebar" aria-label="ERP">
-    <span class="p-wordmark p-sidebar__brand">PASSENGERS</span>
-    <button type="button" class="p-btn p-btn--tinted p-btn--sm p-sidebar__amounts" data-erp-amounts>Show amounts</button>
+    <div class="p-sidebar__brand">
+      <span class="p-wordmark">PASSENGERS</span>
+      <button type="button" class="p-sidebar__eye" data-erp-amounts aria-label="Show amounts" title="Show amounts">
+        <svg class="p-eye--show" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="p-eye--hide" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>
+      </button>
+    </div>
     ${MENU.map((group) => ({ ...group, items: group.items.filter((i) => !hiddenMenu.has(i.id) || i.id === section) })).filter((g) => g.items.length).map((group) => html`
       <h6>${group.group}</h6>
       ${group.items.map((item) => html`

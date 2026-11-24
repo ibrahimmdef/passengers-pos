@@ -105,7 +105,7 @@
   sizeLabel();
   document.body.addEventListener('htmx:afterSettle', sizeLabel);   // the button is on ERP → Settings
 
-  // ERP "Show amounts" / "Hide amounts": money starts hidden as ••••• (someone may be watching).
+  // ERP eye (next to PASSENGERS) = show / hide amounts: money starts hidden as ••••• (someone may be watching).
   // Shown stays shown in this browser tab until the ERP is locked (the login screen hides it again).
   // Only the amounts are swapped ("Ingredients 412.50 ₼" → "Ingredients •••••"): labels, counts,
   // dates and names stay readable; buttons and form fields are left alone.
@@ -127,8 +127,8 @@
       for (const [n, text] of hiddenTexts) if (n.isConnected) n.data = text;
       hiddenTexts = [];
     }
-    const btn = document.querySelector('[data-erp-amounts]');
-    if (btn) btn.textContent = isPrivate() ? 'Show amounts' : 'Hide amounts';
+    const btn = document.querySelector('[data-erp-amounts]');   // the eye next to PASSENGERS
+    if (btn) btn.title = btn.ariaLabel = isPrivate() ? 'Show amounts' : 'Hide amounts';
   };
   applyAmounts();
   document.body.addEventListener('htmx:afterSettle', applyAmounts);
