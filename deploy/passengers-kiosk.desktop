@@ -1,6 +1,6 @@
-# ~/.config/autostart/passengers-kiosk.desktop — opens the POS full screen at login
+# ~/.config/autostart/passengers-kiosk.desktop — opens the POS full screen at login (deploy/kiosk.sh)
 [Desktop Entry]
 Type=Application
 Name=Passengers POS
-Exec=sh -c 'until curl -sf http://localhost:8000/pos >/dev/null; do sleep 1; done; chromium --kiosk --app=http://localhost:8000/pos --noerrdialogs --disable-infobars --disable-pinch --overscroll-history-navigation=0'
+Exec=/bin/sh /opt/passengers-pos/deploy/kiosk.sh
 X-GNOME-Autostart-enabled=true

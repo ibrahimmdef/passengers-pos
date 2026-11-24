@@ -207,20 +207,38 @@ Qəbz **fiskal deyil** — Azərbaycanda fiskal çek üçün NKA (onlayn kassa a
 
 ## Kassa kompüterinə quraşdırma
 
-Tövsiyə olunan sistem: **Xubuntu 26.04 LTS** (64-bit). Node 24 və ya daha yenisi lazımdır. Quraşdırma vaxtı internet lazımdır. Hamısını bir əmr qurur:
+Sistem: **Xubuntu 26.04 LTS** (64-bit). Quraşdırma vaxtı internet lazımdır.
+
+**1. Kompüterin başında (bir dəfə):**
+
+- BIOS-da "Restore on AC power loss" → **Power On** (işıq gələndə kompüter özü açılır).
+- Xubuntu-nu qurun: "Erase disk", saat qurşağı **Baku**, istifadəçi — öz adınız (idarəçi), kompüterin adı `passengers-kassa`. `kassa` istifadəçisini skript özü yaradır.
+- Terminalda:
 
 ```bash
-sudo bash deploy/install.sh
+sudo apt update && sudo apt upgrade -y && sudo apt install -y openssh-server rsync
 ```
 
-Bu əmr: lazımi proqramları qurur (`rsync`, `smartmontools`, `sqlite3`, `pipx`, `curl`), proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini yaradır (printer üçün `lp` qrupunda), paketləri qurur, `.env` faylını yaradır və bunları işə salır (`deploy/` qovluğu):
+```bash
+hostname -I
+```
+
+**2. Öz kompüterinizdən** (IP — yuxarıdakı əmrin göstərdiyi ünvan):
+
+```bash
+bash deploy/update.sh ibrahim@192.168.1.25
+```
+
+Bu əmr kodu yoxlayır (`npm run check`, `npm test`), SSH ilə kassa kompüterinə göndərir və orada `sudo bash deploy/install.sh` işlədir. **Yeniləmə də eyni əmrdir** — baza, backup-lar və `.env` heç vaxt dəyişmir; POS bir anlıq yenidən başlayır, ona görə kafe bağlı ikən yeniləyin. Tailscale qurulandan sonra IP əvəzinə `ibrahim@passengers-kassa` yazmaq olar (hər yerdən).
+
+`install.sh`: Node.js 24, Chromium və köməkçi proqramları qurur (`rsync`, `smartmontools`, `sqlite3`, `pipx`, `curl`), proqramı `/opt/passengers-pos`-a köçürür, `kassa` istifadəçisini yaradır (printer üçün `lp` qrupunda), paketləri qurur, `.env` faylını yaradır və bunları işə salır (`deploy/` qovluğu):
 
 - `passengers.service` — kompüter açılanda proqram avtomatik başlayır
 - `passengers-backup-quick.timer` — hər 2 saatdan bir (01:00, 03:00 … 23:00) sürətli backup: `backups/` və USB, mail yoxdur. Fayl adının sonunda `-q` olur, 2 gün saxlanır. Disk xarab olsa, ən çoxu son 2 saatın satışı itir.
 - `passengers-backup.timer` — gündə 2 dəfə tam backup: 14:00 və 02:30 (iş günü bitəndən sonra). Kompüter o vaxt sönülüdürsə, açılan kimi çıxarılır. Hər tam backup: `backups/`, USB və mail; 30 gün + 12 ay saxlanır.
 - `passengers-disk.timer` — gündə bir dəfə (11:00 və kompüter açılandan 10 dəqiqə sonra) diskin sağlamlığını yoxlayır (`smartctl`): xarab yerlər, oxunmayan yerlər, köhnəlmə.
 - `passengers-sql.service` — SQL ekranı (sqlite-web), aşağıya baxın
-- `passengers-kiosk.desktop` — `kassa` girəndə kassa ekranı tam ekranda açılır
+- `passengers-kiosk.desktop` + `kiosk.sh` — kompüter açılanda `kassa` parolsuz özü girir, kassa ekranı Chromium-da tam ekranda açılır; brauzer bağlansa 2 saniyəyə yenidən açılır. Ekran qaralmır, kilidlənmir, kompüter yuxu rejiminə keçmir. Snap yeniləmələri yalnız gecə 03:00–05:00.
 - **Tailscale** və **RustDesk** — uzaqdan giriş, aşağıya baxın
 
 Sonra `/opt/passengers-pos/.env` faylındakı boş yerləri doldurmaq qalır: backup parolu, USB qovluğu, Gmail ünvanı və "App password", backup-ın gedəcəyi mail, SQL ekranının parolu (`SQLITE_WEB_PASSWORD`).
