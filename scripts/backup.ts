@@ -2,15 +2,15 @@
 // BACKUP   npm run backup
 //   Full backup twice a day (14:00 and 02:30, deploy/passengers-backup.timer).
 //   Quick backup every 2 hours (--quick, deploy/passengers-backup-quick.timer):
-//   the same copy, but no mail, and kept for only 2 days.
+//   the same full copy of the database, but no mail.
 //
 //   1. Makes a live copy of the database (safe while the app is running)
 //   2. Checks the copy (a damaged copy is never kept)
 //   3. Compresses (gzip) and encrypts it with the password
 //   4. Saves to backups/, copies to USB, sends by mail (full backup only)
 //   5. Prunes old ones. On this computer: full backups — all of the last 30 days
-//      + one per month for 12 months. On the USB stick: full backups of the last
-//      7 days. Quick backups everywhere: the last 2 days.
+//      + one per month for 12 months; quick ones — the last 2 days.
+//      On the USB stick: all backups (quick and full) of the last 7 days.
 //   On failure, a warning mail is sent.
 //
 // Settings live in .env (see .env.example).
@@ -38,7 +38,7 @@ const KEEP_MONTHS = Number(env.BACKUP_KEEP_MONTHS ?? 12);
 const USB_KEEP_DAYS = Number(env.BACKUP_USB_KEEP_DAYS ?? 7);
 const MAIL_SIZE_LIMIT = 20 * 1024 * 1024;           // Gmail allows 25 MB; 20 MB leaves headroom
 const MAIL_ENABLED = Boolean(env.SMTP_HOST && env.BACKUP_MAIL_TO);
-/** Quick backup: no mail, file name ends in "-q", kept for QUICK_KEEP_DAYS */
+/** Quick backup: no mail, file name ends in "-q"; on this computer kept QUICK_KEEP_DAYS */
 const QUICK = process.argv.includes('--quick');
 const QUICK_KEEP_DAYS = 2;
 
@@ -123,7 +123,7 @@ function copyToUsb(filePath: string): string {
   try {
     mkdirSync(USB_DIR, { recursive: true });
     copyFileSync(filePath, join(USB_DIR, basename(filePath)));
-    removeOldBackups(USB_DIR, USB_KEEP_DAYS, 0);
+    removeOldBackups(USB_DIR, USB_KEEP_DAYS, 0, USB_KEEP_DAYS);
     return 'copied';
   } catch (err) {
     return `failed: ${(err as Error).message}`;
@@ -149,9 +149,9 @@ async function mailBackup(filePath: string, size: number, usb: string, paidOrder
 }
 
 /** 5: prune. Full backups: everything from the last keepDays days + the newest file of each of
- *  the last keepMonths months. Quick backups ("-q"): the last QUICK_KEEP_DAYS days.
- *  This computer: 30 days + 12 months; USB stick: 7 days, no monthly ones. */
-function removeOldBackups(dir: string, keepDays = KEEP_DAYS, keepMonths = KEEP_MONTHS): number {
+ *  the last keepMonths months. Quick backups ("-q"): the last quickKeepDays days.
+ *  This computer: full 30 days + 12 months, quick 2 days. USB stick: everything of the last 7 days. */
+function removeOldBackups(dir: string, keepDays = KEEP_DAYS, keepMonths = KEEP_MONTHS, quickKeepDays = QUICK_KEEP_DAYS): number {
   const pattern = /^passengers-(\d{4}-\d{2})-(\d{2})_\d{4}(-q)?\.db\.gz(\.enc)?$/;
   const all = readdirSync(dir).filter((f) => pattern.test(f)).sort();
   const ageDays = (f: string) => (Date.now() - new Date(`${f.slice(11, 21)}T00:00:00+04:00`).getTime()) / 86_400_000;
@@ -159,7 +159,7 @@ function removeOldBackups(dir: string, keepDays = KEEP_DAYS, keepMonths = KEEP_M
 
   let removed = 0;
   for (const f of all.filter(isQuick)) {
-    if (ageDays(f) <= QUICK_KEEP_DAYS) continue;
+    if (ageDays(f) <= quickKeepDays) continue;
     unlinkSync(join(dir, f));
     removed++;
   }
