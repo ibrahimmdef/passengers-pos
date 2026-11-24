@@ -54,7 +54,7 @@ src/
 │   ├── payroll.ts       Aylıq ödənişlər (maaş + kirayə, kommunal…): bu ay ödənilən / qalan, "Pay"
 │   ├── suppliers.ts     Tədarikçilər: nə gətirirlər, mal qəbulu (stok + borc), ödəniş (xərc olur)
 │   ├── settings.ts      ERP → Settings: çap açıq/bağlı, printer, qəbz mətni
-│   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz (Azərbaycanca: "Kruasan   2   8.00" — məhsul, say, qiymət (say × qiymət)), X/Z hesabat
+│   ├── tickets.ts       Çeklərin mətni: bar çeki, qəbz (Azərbaycanca: "Kruasan   2   4.00   8.00" — məhsul, say, qiymət, cəm), X/Z hesabat
 │   ├── printing.ts      Çap növbəsi + ESC/POS (USB / şəbəkə printer)
 │   ├── money.ts         Pul formatı (18.40 ₼), tarix, sifariş nömrəsi
 │   └── errors.ts        İstifadəçiyə göstərilən səhv (qırmızı bildiriş)
