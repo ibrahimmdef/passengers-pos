@@ -154,7 +154,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       { feed: 1 },
       ...r.items.flatMap((i) => [
         ...itemLines(i.name, String(i.qty), money(i.unitPrice), money(i.unitPrice * i.qty), width).map((x) => t(x)),
-        ...(i.treat ? itemLines('  ikram (pulsuz)', String(i.treat), money(i.unitPrice), money(-i.unitPrice * i.treat), width).map((x) => t(x)) : []),
+        ...(i.treat ? itemLines('  ikram (pulsuz)', String(i.treat), money(i.unitPrice), money(-i.unitPrice * i.treat), width).map((x) => t(x, { bold: true })) : []),   // treats stand out
       ]),
       { rule: true, dots: true },
       ...(r.discount ? [

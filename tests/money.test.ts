@@ -186,6 +186,7 @@ test('bill before payment: items, discount, treat and total, no payment; the ord
   assert.match(text, /^Latte\s+2\s+5\.80\s+11\.60$/m);                                // name, quantity, unit price, line total
   assert.match(text, /^  ikram \(pulsuz\)\s+1\s+5\.80\s+-5\.80$/m);
   assert.match(text, /Y E K U N\s+5 \. 8 0   A Z N/);
+  assert.ok((JSON.parse(job.body) as { text?: string; bold?: boolean }[]).some((l) => l.text?.startsWith('  ikram') && l.bold));  // treat line is bold
   assert.doesNotMatch(text, /^(NAĞD|KART|QAYTARILAN)/m);                            // no payment lines
   assert.equal(orders.openOrder(db, table)!.status, 'open');                       // still open
   assert.equal(one<{ n: number }>(db, "SELECT count(*) AS n FROM orders WHERE status = 'paid'")!.n, 0);
