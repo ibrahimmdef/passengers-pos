@@ -3,6 +3,7 @@
 # Opens the POS full screen. Started when "kassa" logs in (passengers-kiosk.desktop).
 #   • waits until the server answers
 #   • the screen never goes dark (no screen saver, no power saving)
+#   • dark mode always (--force-dark-mode), whatever the desktop theme
 #   • if the browser is closed or crashes, it opens again after 2 seconds
 #   • "Close POS screen" in the ERP (Settings) leaves data/kiosk-closed: the browser
 #     is closed and stays closed until the file is gone (the "Passengers POS"
@@ -21,7 +22,8 @@ while true; do
   if [ -e "$CLOSED" ]; then sleep 2; continue; fi
 
   "$BROWSER" --kiosk --app="$URL" --noerrdialogs --disable-infobars --disable-pinch \
-    --overscroll-history-navigation=0 --disable-session-crashed-bubble --no-first-run &
+    --overscroll-history-navigation=0 --disable-session-crashed-bubble --no-first-run \
+    --force-dark-mode &
   PID=$!
   while kill -0 "$PID" 2>/dev/null; do
     if [ -e "$CLOSED" ]; then
