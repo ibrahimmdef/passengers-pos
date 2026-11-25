@@ -94,6 +94,9 @@ cat > /etc/lightdm/lightdm.conf.d/50-passengers-autologin.conf <<EOF
 autologin-user=$APP_USER
 autologin-user-timeout=0
 EOF
+#   lightdm.conf is read last: if the Ubuntu installer turned on auto-login for the
+#   admin there ("Log in automatically"), it would win — point it at kassa as well
+[ -f /etc/lightdm/lightdm.conf ] && sed -i "s/^autologin-user=.*/autologin-user=$APP_USER/" /etc/lightdm/lightdm.conf
 
 # 8) kassa's desktop: POS full screen at login, no screen lock, screen never goes dark
 HOME_DIR="/home/$APP_USER"
