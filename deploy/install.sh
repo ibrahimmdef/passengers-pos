@@ -51,6 +51,9 @@ snap set system refresh.timer=03:00-05:00
 # 2) user — in the "lp" group so it can write to the USB printer (/dev/usb/lp0)
 id "$APP_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$APP_USER"
 usermod -aG lp "$APP_USER"
+#    empty password: if someone presses "Lock" on the desktop, Enter unlocks it
+#    (useradd leaves the account locked, and then the lock screen can never be opened)
+passwd -d "$APP_USER" >/dev/null
 
 # 3) app files. --delete removes files that were deleted from the code; the excluded
 #    ones (database, backups, .env, packages) are never touched.
