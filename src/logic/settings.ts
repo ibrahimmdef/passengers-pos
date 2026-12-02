@@ -87,6 +87,7 @@ export function saveSettings(db: Db, changes: Partial<Settings>): void {
 }
 
 function checkTarget(mode: string | undefined, target: string | undefined): void {
-  if (mode === 'device' && !(target ?? '').startsWith('/dev/')) throw new UserError('USB printer path should look like /dev/usb/lp0.');
+  // Linux: the USB printer file. Windows: the printer shared under a short name (\\localhost\XP80)
+  if (mode === 'device' && !/^(\/dev\/|\\\\)/.test(target ?? '')) throw new UserError('USB printer path should look like /dev/usb/lp0 (Linux) or \\\\localhost\\XP80 (Windows).');
   if (mode === 'network' && !/^[\w.-]+(:\d{1,5})?$/.test(target ?? '')) throw new UserError('Network printer should look like 192.168.1.50 or 192.168.1.50:9100.');
 }

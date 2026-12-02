@@ -287,3 +287,20 @@ COMMIT;
 ```
 
 Çekin smenası artıq bağlıdırsa, həmin smenanın "gözlənilən nağd" rəqəmi köhnə qalır (Z hesabatında fərq görünə bilər). Terminalda `sqlite3` ilə işləyəndə əvvəlcə `PRAGMA foreign_keys = ON;` yazın, yoxsa `order_items` avtomatik silinmir (SQL ekranında bu artıq açıqdır).
+
+### Windows-a quraşdırma (test kafesi)
+
+Əsas kafe Linux-dadır; Windows yolu bir neçə günlük sınaq üçündür (SQL ekranı və disk yoxlaması yoxdur).
+
+1. GitHub-da (girişlə) **Code → Download ZIP**, ZIP-i `C:\passengers-pos`-a açın.
+2. **PowerShell**-i administrator kimi açın:
+   ```powershell
+   cd C:\passengers-pos
+   powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
+   ```
+   Node.js, paketlər, Tailscale, RustDesk qurulur; server Windows istifadəçisi girəndə özü açılır (Task Scheduler → "Passengers POS"), backup hər 2 saatdan bir + 14:00 / 02:30; kompüter yatmır.
+3. `notepad .env` — backup parolu, USB qovluğu (məs. `E:\passengers`), mail.
+4. **Printer**: Windows-da printerin driverini qurun → Control Panel → Devices and Printers → printer → Printer properties → **Sharing** → `XP80` adı ilə paylaşın. ERP → Settings → Receipt printer: **USB**, yol `\\localhost\XP80`.
+5. Kompüteri yenidən başladın: kassa tam ekran açılır (Chrome, yoxdursa Edge). **Alt+F4** bağlayır, masaüstündəki "Passengers POS" yenidən açır.
+
+Yeniləmə: yeni ZIP-i eyni qovluğa açıb (`data`, `backups`, `.env` qalır) `install.ps1`-i yenidən işlədin.

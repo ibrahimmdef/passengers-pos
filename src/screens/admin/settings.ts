@@ -116,7 +116,7 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
         <div class="p-field"><label for="receiptPrinterMode">Connection</label>${modeSelect('receiptPrinterMode', s.receiptPrinterMode, false)}</div>
         <div class="p-field">
           <label for="receiptPrinterTarget">USB path or IP address</label>
-          <input class="p-input num" id="receiptPrinterTarget" name="receiptPrinterTarget" value="${s.receiptPrinterTarget}" placeholder="/dev/usb/lp0 or 192.168.1.50:9100">
+          <input class="p-input num" id="receiptPrinterTarget" name="receiptPrinterTarget" value="${s.receiptPrinterTarget}" placeholder="/dev/usb/lp0, \\\\localhost\\XP80 (Windows) or 192.168.1.50:9100">
         </div>
       </div>
 

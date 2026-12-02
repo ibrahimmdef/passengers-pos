@@ -6,7 +6,8 @@
 //   • The server runs processQueue() every second: it sends pending jobs.
 //   • Printer connection (ERP → Settings):
 //       preview → nothing is sent; the job shows up in ERP → Settings
-//       device  → USB printer file, e.g. /dev/usb/lp0
+//       device  → USB printer file, e.g. /dev/usb/lp0 (Linux),
+//                 or a shared Windows printer, e.g. \\localhost\XP80
 //       network → network printer, e.g. 192.168.1.50:9100
 //   • A failed job stays "failed" until someone presses Retry.
 // ─────────────────────────────────────────────────────────────
@@ -192,7 +193,15 @@ function sendNetwork(address: string, data: Buffer): Promise<void> {
 
 async function send(target: Target, data: Buffer): Promise<void> {
   if (target.mode === 'preview') return;
-  if (target.mode === 'device') return writeFile(target.target, data);
+  if (target.mode === 'device') {
+    try {
+      return await writeFile(target.target, data);
+    } catch (err) {
+      // a shared Windows printer may refuse to be "created"; adding to it works
+      if (!target.target.startsWith('\\\\')) throw err;
+      return await writeFile(target.target, data, { flag: 'a' });
+    }
+  }
   return sendNetwork(target.target, data);
 }
 
