@@ -40,6 +40,9 @@ if ((Node-Major) -lt 24) {
 }
 if ((Node-Major) -lt 24) { throw 'Node.js 24 or newer is needed. Install it from nodejs.org and run this again.' }
 $Node = (Get-Command node).Source
+#    node runs in a hidden console (conhost --headless): no black window that someone could close
+$Hidden = "$env:SystemRoot\System32\conhost.exe"
+function Node-Action($arguments) { New-ScheduledTaskAction -Execute $Hidden -Argument "--headless `"$Node`" --env-file-if-exists=.env $arguments" -WorkingDirectory $App }
 Write-Host "Node.js $(& node -v)"
 
 # 2) the app's packages, folders, settings file
@@ -56,17 +59,17 @@ $Always = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoing
   -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
 
 #    the server: at login; if it stops, Task Scheduler starts it again after a minute
-$Server = New-ScheduledTaskAction -Execute $Node -Argument '--env-file-if-exists=.env src/server.ts' -WorkingDirectory $App
+$Server = Node-Action 'src/server.ts'
 Register-ScheduledTask -TaskName 'Passengers POS' -Action $Server -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $User) `
   -Principal $Principal -Settings $Always -Force | Out-Null
 
 #    backups: quick every 2 hours, full at 14:00 and 02:30 (missed ones run when the computer is on again)
 $Once = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
   -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-$Quick = New-ScheduledTaskAction -Execute $Node -Argument '--env-file-if-exists=.env scripts/backup.ts --quick' -WorkingDirectory $App
+$Quick = Node-Action 'scripts/backup.ts --quick'
 $QuickTrigger = New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Hours 2)
 Register-ScheduledTask -TaskName 'Passengers backup (quick)' -Action $Quick -Trigger $QuickTrigger -Principal $Principal -Settings $Once -Force | Out-Null
-$Full = New-ScheduledTaskAction -Execute $Node -Argument '--env-file-if-exists=.env scripts/backup.ts' -WorkingDirectory $App
+$Full = Node-Action 'scripts/backup.ts'
 $FullTriggers = @((New-ScheduledTaskTrigger -Daily -At '14:00'), (New-ScheduledTaskTrigger -Daily -At '02:30'))
 Register-ScheduledTask -TaskName 'Passengers backup' -Action $Full -Trigger $FullTriggers -Principal $Principal -Settings $Once -Force | Out-Null
 
