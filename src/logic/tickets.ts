@@ -38,7 +38,13 @@ const PLAIN: Record<string, string> = {
 
 /** Text the printer can print: ASCII + Azerbaijani letters; other signs replaced (₼ → AZN). */
 export function printable(text: string): string {
-  return [...text].map((ch) => SIGNS[ch] ?? (ch.charCodeAt(0) < 128 || AZ_LETTERS.includes(ch) ? ch : '?')).join('');
+  return [...text].map((ch) => SIGNS[ch] ?? (ch.charCodeAt(0) < 128 || AZ_LETTERS.includes(ch) ? ch : plainLatin(ch))).join('');
+}
+
+/** è é ñ … → e e n (the letter without its mark); anything else → "?" */
+function plainLatin(ch: string): string {
+  const base = ch.normalize('NFD')[0] ?? '';
+  return base.charCodeAt(0) < 128 && /[A-Za-z]/.test(base) ? base : '?';
 }
 
 /** Plain ASCII for printers without Azerbaijani letters: ə → e, ş → s, ₼ → AZN. */

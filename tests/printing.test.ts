@@ -119,6 +119,7 @@ test('ESC/POS bytes start with init and end with a cut; Azerbaijani letters are 
   assert.ok(!plain.includes(Buffer.from([0x1b, 0x26])));
   assert.equal(toAscii('Şəkərli çay 5 ₼'), 'Sekerli cay 5 AZN');
   assert.equal(printable('{x} [y] a|b; 5$ ₼'), '(x) (y) a/b, 5USD AZN');
+  assert.equal(printable('Caffè Latte ★'), 'Caffe Latte ?');
 });
 
 test('bad printer addresses are refused', () => {
