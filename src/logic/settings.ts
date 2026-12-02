@@ -43,7 +43,8 @@ export const DEFAULT_SETTINGS: Settings = {
   printLogo: true,
   printReports: true,
   receiptPrinterMode: 'preview',
-  receiptPrinterTarget: '/dev/usb/lp0',
+  // USB printer: the file on Linux, the shared printer on Windows (deploy/windows/install.ps1)
+  receiptPrinterTarget: process.platform === 'win32' ? '\\\\localhost\\XP80' : '/dev/usb/lp0',
   barPrinterMode: 'same',
   barPrinterTarget: '',
   plainLetters: false,
