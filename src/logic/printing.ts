@@ -100,39 +100,50 @@ const GS = 0x1d;
 
 /** ESC/POS bytes: works with most 58/80 mm thermal printers (Xprinter, Epson TM, Rongta …). */
 // ── Azerbaijani letters ──
-// Most thermal printers have the Turkish code page PC857 (ESC t 13): ş ç ğ ı İ ö ü are there.
-// ə is not in any code page, so we teach the printer our own ə and Ə (12 x 24 dots, font A)
-// in place of "{" and "}" (receipts never use them; printable() turns them into "( )").
-const CP857: Record<string, number> = {
-  'Ç': 0x80, 'ü': 0x81, 'ç': 0x87, 'ı': 0x8d, 'ö': 0x94, 'İ': 0x98, 'Ö': 0x99, 'Ü': 0x9a, 'Ş': 0x9e, 'ş': 0x9f, 'Ğ': 0xa6, 'ğ': 0xa7,
+// Cheap printers (our Xprinter) have no Turkish code page, and they keep only ONE
+// "own characters" command (ESC &). So each ticket starts by sending our whole font,
+// " " to "~", in one ESC & (public/img/receipt-font.bin, made by
+// scripts/make-receipt-font.py). The Azerbaijani letters sit in the places of signs
+// receipts never use; printable() (tickets.ts) turns those signs into others first.
+export const AZ_SLOTS: Record<string, string> = {
+  'ə': '{', 'Ə': '}', 'ş': '[', 'Ş': ']', 'ç': '\\', 'Ç': '^', 'ğ': '_', 'Ğ': '`',
+  'ı': '|', 'İ': '~', 'ö': '<', 'Ö': '>', 'ü': ';', 'Ü': '$',
 };
-const SCHWA = 0x7b;   // "{" prints as ə
-const SCHWA_CAP = 0x7d; // "}" prints as Ə
-/** 12 columns x 3 bytes (24 dots, top to bottom), drawn from DejaVu Sans Mono */
-const SCHWA_DOTS = [0, 0, 0, 0, 14, 0, 0, 143, 128, 1, 136, 192, 1, 136, 192, 1, 136, 192, 1, 136, 192, 1, 136, 192, 0, 255, 128, 0, 127, 0, 0, 0, 0, 0, 0, 0];
-const SCHWA_CAP_DOTS = [0, 0, 0, 0, 60, 0, 0, 63, 128, 12, 49, 128, 12, 48, 192, 12, 48, 192, 12, 48, 192, 12, 48, 192, 7, 255, 128, 3, 255, 0, 0, 0, 0, 0, 0, 0];
+const SLOT_CODES = new Set(Object.values(AZ_SLOTS).map((c) => c.charCodeAt(0)));
+
+let fontCache: Buffer | null | undefined;
+function loadFont(): Buffer | null {
+  if (fontCache !== undefined) return fontCache;
+  try {
+    const file = readFileSync(join(import.meta.dirname, '../../public/img/receipt-font.bin'));
+    fontCache = file.length === 95 * 36 ? file : null;
+  } catch {
+    fontCache = null; // no font file: the letters print plain (e s c …)
+  }
+  return fontCache;
+}
 
 /** One character → printer byte (Azerbaijani letters as above; anything else unknown → "?") */
 function letterByte(ch: string): number {
-  if (ch === 'ə') return SCHWA;
-  if (ch === 'Ə') return SCHWA_CAP;
+  const slot = AZ_SLOTS[ch];
+  if (slot) return slot.charCodeAt(0);
   const code = ch.charCodeAt(0);
-  return CP857[ch] ?? (code >= 0x20 && code < 0x7f && code !== SCHWA && code !== SCHWA_CAP ? code : 0x3f);
+  return code >= 0x20 && code < 0x7f && !SLOT_CODES.has(code) ? code : 0x3f;
 }
 
 /**
- * letters: 'az' = real Azerbaijani letters (Turkish code page + our ə),
- *          'plain' = e s c g i o u (for a printer that prints the letters wrong).
+ * letters: 'az' = real Azerbaijani letters (our own font, see above),
+ *          'plain' = e s c g i o u in the printer's own font.
  */
 export function encodeEscPos(lines: Line[], width: number, letters: 'az' | 'plain' = 'az'): Buffer {
-  const bytes: number[] = [ESC, 0x40]; // initialise
+  const bytes: number[] = [ESC, 0x40, 0x1c, 0x2e]; // initialise; FS . = Chinese characters off
   const push = (...b: number[]) => bytes.push(...b);
-  const text = (s: string) => push(...(letters === 'az' ? [...s].map(letterByte) : [...Buffer.from(toAscii(s), 'ascii')]), 0x0a);
-  if (letters === 'az') {
-    push(ESC, 0x74, 13);                                         // code page PC857 (Turkish)
-    push(ESC, 0x26, 3, SCHWA, SCHWA, 12, ...SCHWA_DOTS);         // define ə
-    push(ESC, 0x26, 3, SCHWA_CAP, SCHWA_CAP, 12, ...SCHWA_CAP_DOTS); // define Ə
-    push(ESC, 0x25, 1);                                          // use the defined characters
+  const font = letters === 'az' ? loadFont() : null;
+  const text = (s: string) => push(...(font ? [...s].map(letterByte) : [...Buffer.from(toAscii(s), 'ascii')]), 0x0a);
+  if (font) {
+    push(ESC, 0x26, 3, 0x20, 0x7e);                              // our font for " " … "~", in one go
+    for (let i = 0; i < 95; i++) push(12, ...font.subarray(i * 36, i * 36 + 36));
+    push(ESC, 0x25, 1);                                          // use it
   }
 
   for (const line of lines) {
@@ -152,6 +163,7 @@ export function encodeEscPos(lines: Line[], width: number, letters: 'az' | 'plai
     text(line.big ? line.text.slice(0, Math.floor(width / 2)) : line.text.slice(0, width));
   }
   push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0);
+  if (font) push(ESC, 0x25, 0);   // back to the printer's own font
   push(GS, 0x56, 0x42, 0x00); // feed and cut
   return Buffer.from(bytes);
 }

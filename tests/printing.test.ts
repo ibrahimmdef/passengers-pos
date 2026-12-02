@@ -109,16 +109,16 @@ test('ESC/POS bytes start with init and end with a cut; Azerbaijani letters are 
   const bytes = printing.encodeEscPos([{ text: 'Hi' }], 48);
   assert.deepEqual([...bytes.subarray(0, 2)], [0x1b, 0x40]);
   assert.deepEqual([...bytes.subarray(-4)], [0x1d, 0x56, 0x42, 0x00]);
-  // Turkish code page (ESC t 13) + our own ə in place of "{"
+  // our own font in one ESC & (" " … "~"), Chinese mode off; Azerbaijani letters in their slots
   const az = printing.encodeEscPos([{ text: printable('Şəkərli çay 5 ₼') }], 48);
-  assert.ok(az.includes(Buffer.from([0x1b, 0x74, 13])));
-  assert.ok(az.includes(Buffer.from([0x9e, 0x7b, 0x6b, 0x7b, 0x72, 0x6c, 0x69, 0x20, 0x87, 0x61, 0x79, 0x20, 0x35, 0x20, 0x41, 0x5a, 0x4e])));
-  // "Plain letters": e s c, no code page
+  assert.deepEqual([...az.subarray(0, 9)], [0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x26, 3, 0x20, 0x7e]);
+  assert.ok(az.includes(Buffer.from(']{k{rli \\ay 5 AZN')));
+  // "Plain letters": e s c in the printer's own font, no font sent
   const plain = printing.encodeEscPos([{ text: 'Şəkərli' }], 48, 'plain');
   assert.ok(plain.includes(Buffer.from('Sekerli')));
-  assert.ok(!plain.includes(Buffer.from([0x1b, 0x74, 13])));
+  assert.ok(!plain.includes(Buffer.from([0x1b, 0x26])));
   assert.equal(toAscii('Şəkərli çay 5 ₼'), 'Sekerli cay 5 AZN');
-  assert.equal(printable('{x} 5 ₼'), '(x) 5 AZN');
+  assert.equal(printable('{x} [y] a|b; 5$ ₼'), '(x) (y) a/b, 5USD AZN');
 });
 
 test('bad printer addresses are refused', () => {

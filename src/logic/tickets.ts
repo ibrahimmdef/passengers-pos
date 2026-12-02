@@ -28,7 +28,9 @@ export interface Ticket {
 /** The Azerbaijani letters the printer can print (see printing.ts) */
 export const AZ_LETTERS = 'əƏşŞçÇğĞıİöÖüÜ';
 const SIGNS: Record<string, string> = {
-  '₼': 'AZN', '·': '-', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '×': 'x', '−': '-', '{': '(', '}': ')',
+  '₼': 'AZN', '·': '-', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '×': 'x', '−': '-',
+  // these signs are where our printer font keeps the Azerbaijani letters (AZ_SLOTS in printing.ts)
+  '{': '(', '}': ')', '[': '(', ']': ')', '<': '(', '>': ')', '\\': '/', '|': '/', '^': '', '_': '-', '`': "'", '~': '-', ';': ',', '$': 'USD',
 };
 const PLAIN: Record<string, string> = {
   'ə': 'e', 'Ə': 'E', 'ş': 's', 'Ş': 'S', 'ç': 'c', 'Ç': 'C', 'ğ': 'g', 'Ğ': 'G', 'ı': 'i', 'İ': 'I', 'ö': 'o', 'Ö': 'O', 'ü': 'u', 'Ü': 'U',

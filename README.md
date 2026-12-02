@@ -182,7 +182,7 @@ ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 
 **Logo**: qəbz və hesab çekinin üstündə Passengers logosu çap olunur (`public/img/receipt-logo.pbm` — 288 nöqtə enində qara-ağ şəkil, 80 mm-də enin yarısı; ERP-də önizləmə `receipt-logo.png`, fonu şəffaf). Settings → "Logo on receipts" ilə bağlanır; bağlı olanda "Receipt text"-in ilk sətri böyük yazılır. Logoda ad artıq var, ona görə yuxarı mətndə yalnız ünvan qalır. Yeni logo: `magick logo.png -trim -colorspace gray -resize 288x -threshold 60% public/img/receipt-logo.pbm`, sonra `magick public/img/receipt-logo.pbm -transparent white public/img/receipt-logo.png`.
 
-**Azərbaycan hərfləri**: çekdə ə, ş, ç, ğ, ı, ö, ü olduğu kimi çap olunur — printer türk kod səhifəsinə (PC857) keçirilir, ə və Ə isə printerə ayrıca öyrədilir (12×24 nöqtəlik şəkil). Printer hərfləri səhv çap edərsə: Settings → "Plain letters" (ə → e, ş → s …).
+**Azərbaycan hərfləri**: çekdə ə, ş, ç, ğ, ı, ö, ü olduğu kimi çap olunur — hər çekin əvvəlində printerə bizim öz şriftimiz göndərilir (`public/img/receipt-font.bin`; ucuz Xprinter-lərdə türk hərfləri yoxdur). Şrifti dəyişmək: `python3 scripts/make-receipt-font.py`. Printer hərfləri səhv çap edərsə: Settings → "Plain letters" (ə → e, ş → s …).
 
 Qoşulma: **Preview** (printer yoxdursa — çeklər Settings-də ekranda görünür), **USB** (`/dev/usb/lp0`), **Network** (`192.168.1.50:9100`). 80 mm və 58 mm kağız. Çap alınmasa satış dayanmır — çek növbədə qalır, kassada qırmızı "Printer … Retry" düyməsi çıxır.
 USB printer üçün kassa kompüterində istifadəçini `lp` qrupuna əlavə edin: `sudo usermod -aG lp kassa`.
