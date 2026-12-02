@@ -86,6 +86,17 @@ $Desktop = [Environment]::GetFolderPath('Desktop')
 Set-Content -Path "$Startup\Passengers POS.cmd" -Value $Open -Encoding Ascii
 Set-Content -Path "$Desktop\Passengers POS.cmd" -Value $Open -Encoding Ascii
 
+# 4b) receipt printer: a USB printer that is plugged in becomes "XP80" (Windows' own
+#     Generic / Text Only driver: the app sends the printer's ESC/POS bytes as they are),
+#     shared, so the app can write to \\localhost\XP80
+$Port = Get-PrinterPort -Name 'USB001' -ErrorAction SilentlyContinue
+if ($Port -and -not (Get-Printer -Name 'XP80' -ErrorAction SilentlyContinue)) {
+  if (-not (Get-PrinterDriver -Name 'Generic / Text Only' -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name 'Generic / Text Only' }
+  Add-Printer -Name 'XP80' -DriverName 'Generic / Text Only' -PortName 'USB001'
+}
+if (Get-Printer -Name 'XP80' -ErrorAction SilentlyContinue) { Set-Printer -Name 'XP80' -Shared $true -ShareName 'XP80' }
+else { Write-Warning 'No USB printer found: plug it in and run this script again.' }
+
 # 5) a till never sleeps: no sleep, no hibernation, screen always on (when plugged in)
 powercfg /change standby-timeout-ac 0
 powercfg /change hibernate-timeout-ac 0
@@ -104,8 +115,7 @@ Write-Host ''
 Write-Host 'Done. Passengers POS runs on http://localhost:8000'
 Write-Host 'First time only:'
 Write-Host "  1. Fill in $App\.env (notepad .env): backup password, USB folder (for example E:\passengers), mail"
-Write-Host '  2. Printer: Control Panel > Devices and Printers > the printer > Printer properties > Sharing:'
-Write-Host '     share it as XP80. Then ERP > Settings > Receipt printer: USB, path \\localhost\XP80'
+Write-Host '  2. Printer: ERP > Settings > Receipt printer: USB, path \\localhost\XP80 > Print test page'
 Write-Host '  3. Restart the computer: the POS opens full screen; create the admin there'
 Write-Host '  4. Tailscale: open it from the Start menu and log in (same account as the other cafe computers)'
 Write-Host '  5. RustDesk: note the ID, set a permanent password (Settings > Security)'

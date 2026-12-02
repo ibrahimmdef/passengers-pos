@@ -300,7 +300,7 @@ COMMIT;
    ```
    Node.js, paketlər, Tailscale, RustDesk qurulur; server Windows istifadəçisi girəndə özü açılır (Task Scheduler → "Passengers POS"), backup hər 2 saatdan bir + 14:00 / 02:30; kompüter yatmır.
 3. `notepad .env` — backup parolu, USB qovluğu (məs. `E:\passengers`), mail.
-4. **Printer**: Windows-da printerin driverini qurun → Control Panel → Devices and Printers → printer → Printer properties → **Sharing** → `XP80` adı ilə paylaşın. ERP → Settings → Receipt printer: **USB**, yol `\\localhost\XP80`.
+4. **Printer**: quraşdırmadan əvvəl USB ilə taxın — skript onu Windows-un "Generic / Text Only" driveri ilə `XP80` adında qurub paylaşır (Xprinter-in öz driveri lazım deyil). ERP → Settings → Receipt printer: **USB**, yol `\\localhost\XP80` (Windows-da bu artıq default-dur).
 5. Kompüteri yenidən başladın: kassa tam ekran açılır (Chrome, yoxdursa Edge). **Alt+F4** bağlayır, masaüstündəki "Passengers POS" yenidən açır.
 
 Yeniləmə: yeni ZIP-i eyni qovluğa açıb (`data`, `backups`, `.env` qalır) `install.ps1`-i yenidən işlədin.
