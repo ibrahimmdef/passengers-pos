@@ -303,4 +303,6 @@ COMMIT;
 4. **Printer**: quraşdırmadan əvvəl USB ilə taxın — skript onu Windows-un "Generic / Text Only" driveri ilə `XP80` adında qurub paylaşır (Xprinter-in öz driveri lazım deyil). ERP → Settings → Receipt printer: **USB**, yol `\\localhost\XP80` (Windows-da bu artıq default-dur).
 5. Kompüteri yenidən başladın: kassa tam ekran açılır (Chrome, yoxdursa Edge). **Alt+F4** bağlayır, masaüstündəki "Passengers POS" yenidən açır.
 
+Printer çek çıxarmırsa və Windows onu "offline" göstərirsə, səbəb adətən fizikidir: printer sönüb və ya USB kabeli çıxıb. Kabeli **eyni USB portuna** taxın (XP80 `USB001` portuna bağlıdır; başqa port yeni port yaradır). Printer görünən kimi Windows növbəsində gözləyən çeklər özü çap olunur.
+
 Yeniləmə: yeni ZIP-i eyni qovluğa açıb (`data`, `backups`, `.env` qalır) `install.ps1`-i yenidən işlədin.
