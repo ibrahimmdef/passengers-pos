@@ -36,6 +36,10 @@
 .p-tile[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
 .p-tile[aria-pressed="true"] .p-tile__qty{display:grid}
 .p-tile:disabled{opacity:.4;cursor:not-allowed}
+/* window with the kinds of one thing (which syrup?) */
+.p-sheet.p-sheet--wide{width:min(860px,100%)}
+.p-grid--kinds{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s2)}
+.p-grid--kinds .p-tile{min-height:64px;justify-content:center;background:var(--fill)}
 
 /* ── Inset grouped list ── */
 .p-list{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:var(--r-card);overflow:hidden}

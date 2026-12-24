@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // SCREEN: ORDER ON A TABLE  (address: /pos/tables/3)
 //
-//   Left   → categories + product tiles (catalog)
+//   Left   → categories + product tiles (catalog); "Syrup: Vanilla", "Syrup: Caramel" … are one
+//            "Syrup" tile that opens a window to choose the kind (kindSheet)
 //   Right  → order panel: lines, +/−, total, Pay button
 //   On the Staff table, "Record staff use" (orange) replaces Pay.
 // ─────────────────────────────────────────────────────────────
@@ -10,6 +11,7 @@ import { page, navbar, type PosContext } from './layout.ts';
 import { azn, orderNo, since } from '../logic/money.ts';
 import type { Table, Category, Product, OrderWithItems } from '../logic/types.ts';
 import { unsentCount } from '../logic/orders.ts';
+import { menuTiles, splitKind } from '../logic/catalog.ts';
 
 interface OrderScreenData {
   table: Table;
@@ -53,9 +55,54 @@ export function catalog({ table, categories, categoryId, products, order }: Orde
   </div>
 
   <div class="p-grid">
-    ${products.map((p) => productTile(base, p, qtyInOrder.get(p.id) ?? 0))}
+    ${menuTiles(products).map((t) => 'product' in t
+      ? productTile(base, t.product, qtyInOrder.get(t.product.id) ?? 0)
+      : groupTile(base, categoryId, t.group, t.products, t.products.reduce((sum, p) => sum + (qtyInOrder.get(p.id) ?? 0), 0)))}
   </div>
 </section>`;
+}
+
+/** One tile for all kinds of something ("Syrup · 21 kinds"): opens the window to choose. */
+function groupTile(base: string, categoryId: number, group: string, products: Product[], qty: number): SafeHtml {
+  const prices = products.map((p) => p.price);
+  const low = Math.min(...prices);
+  return html`
+  <button class="p-tile" aria-pressed="${qty > 0}" aria-haspopup="dialog"
+    hx-get="${base}/kinds?cat=${categoryId}&group=${encodeURIComponent(group)}" hx-target="#sheet-root" hx-swap="innerHTML">
+    <span class="p-tile__name">${group}</span>
+    <span class="p-tile__meta">
+      <span class="p-tile__price num">${low === Math.max(...prices) ? '' : 'from '}${azn(low)}</span>
+      <span class="p-tile__stock num">${products.length} kinds ›</span>
+    </span>
+    <span class="p-tile__qty num">${qty}</span>
+  </button>`;
+}
+
+/** Window "Which syrup?": tapping a kind adds it to the order and closes the window. */
+export function kindSheet(table: Table, group: string, products: Product[], order: OrderWithItems | null): SafeHtml {
+  const qtyInOrder = new Map((order?.items ?? []).map((i) => [i.product_id, i.qty]));
+  const samePrice = products.every((p) => p.price === products[0]!.price);
+  return html`
+<div class="p-sheet-backdrop" data-close></div>
+<div class="p-sheet p-sheet--wide" role="dialog" aria-modal="true" aria-label="Choose: ${group}">
+  <div class="p-pay__head">
+    <h2 class="t-title2">${group}${samePrice ? html` <span class="t-secondary num">${azn(products[0]!.price)}</span>` : ''}</h2>
+    <button type="button" class="p-btn p-btn--plain" data-close>Close</button>
+  </div>
+  <div class="p-grid p-grid--kinds">
+    ${products.map((p) => {
+      const qty = qtyInOrder.get(p.id) ?? 0;
+      const soldOut = p.track_stock === 1 && p.stock_qty <= 0;
+      return html`
+    <button class="p-tile" aria-pressed="${qty > 0}" ${soldOut ? 'disabled' : ''}
+      hx-post="/pos/tables/${table.id}/items" hx-vals='{"product_id": ${p.id}, "sheet": 1}' hx-target="#order" hx-swap="outerHTML">
+      <span class="p-tile__name">${splitKind(p.name)?.kind ?? p.name}</span>
+      ${samePrice ? '' : html`<span class="p-tile__price num">${azn(p.price)}</span>`}
+      <span class="p-tile__qty num">${qty}</span>
+    </button>`;
+    })}
+  </div>
+</div>`;
 }
 
 function productTile(base: string, p: Product, qty: number): SafeHtml {

@@ -11,6 +11,35 @@ import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import type { Category, Product, Qepik } from './types.ts';
 
+// ── One button for many kinds ──
+// Products named "Syrup: Vanilla", "Syrup: Caramel" … share one "Syrup" button on the POS;
+// pressing it asks which one. Each kind stays a product of its own (price, recipe, stock).
+
+/** "Syrup: Vanilla" → { group: 'Syrup', kind: 'Vanilla' }; a name without ": " → null */
+export function splitKind(name: string): { group: string; kind: string } | null {
+  const m = /^([^:]+?)\s*:\s+(.+)$/.exec(name.trim());
+  return m ? { group: m[1]!, kind: m[2]! } : null;
+}
+
+export type MenuTile = { product: Product } | { group: string; products: Product[] };
+
+/** What the POS shows for a category: single products, and groups at the place of their first kind. */
+export function menuTiles(products: Product[]): MenuTile[] {
+  const kinds = new Map<string, Product[]>();
+  for (const p of products) {
+    const g = splitKind(p.name)?.group;
+    if (g) kinds.set(g, [...(kinds.get(g) ?? []), p]);
+  }
+  const tiles: MenuTile[] = [];
+  for (const p of products) {
+    const g = splitKind(p.name)?.group;
+    const list = g ? kinds.get(g)! : [];
+    if (!g || list.length < 2) tiles.push({ product: p });
+    else if (list[0] === p) tiles.push({ group: g, products: list });
+  }
+  return tiles;
+}
+
 export interface ProductRow extends Product {
   category: string;
 }

@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { menuTiles, splitKind } from '../src/logic/catalog.ts';
+import type { Product } from '../src/logic/types.ts';
 import { testDb } from './helpers.ts';
 import { run, one, type Db } from '../src/database/db.ts';
 import * as orders from '../src/logic/orders.ts';
@@ -225,4 +227,13 @@ test('running low: after a sale only what it used, on close everything low', () 
   ]);
   assert.deepEqual(stock.lowItems(db).map((i) => i.name), ['Beans', 'Milk', 'Cake']);
   void beans;
+});
+
+test('POS: "Syrup: Vanilla", "Syrup: Caramel" … are one tile; everything else stays single', () => {
+  assert.deepEqual(splitKind('Syrup: Vanilla'), { group: 'Syrup', kind: 'Vanilla' });
+  assert.equal(splitKind('Latte'), null);
+  const names = ['Extra shot', 'Syrup: Caramel', 'Latte', 'Syrup: Vanilla', 'Milk: Oat'];
+  const tiles = menuTiles(names.map((name, id) => ({ id, name }) as Product));
+  assert.deepEqual(tiles.map((t) => ('product' in t ? t.product.name : `${t.group} (${t.products.length})`)),
+    ['Extra shot', 'Syrup (2)', 'Latte', 'Milk: Oat']);   // a group of one is a normal product
 });

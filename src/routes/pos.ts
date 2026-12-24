@@ -4,7 +4,8 @@
 //
 //   GET  /pos                         tables screen
 //   GET  /pos/tables/:id              order screen for a table
-//   POST /pos/tables/:id/items        add a product
+//   POST /pos/tables/:id/items        add a product (sheet=1: chosen in a window, close it)
+//   GET  /pos/tables/:id/kinds        window to choose a kind ("Syrup" → Vanilla, Caramel …)
 //   POST /pos/items/:itemId/inc|dec   quantity +1 / −1
 //   GET  /pos/tables/:id/pay          open the payment sheet
 //   POST /pos/tables/:id/pay          confirm payment
@@ -27,10 +28,11 @@ import { azn, orderNo, parseAzn } from '../logic/money.ts';
 import type { Category, Product } from '../logic/types.ts';
 import { html, type SafeHtml } from '../screens/html.ts';
 import { tablesScreen, tablesGrid } from '../screens/tables.ts';
-import { orderScreen, catalog, orderPanel } from '../screens/order.ts';
+import { orderScreen, catalog, orderPanel, kindSheet } from '../screens/order.ts';
 import { paymentSheet } from '../screens/payment.ts';
 import { discountSheet, type DiscountTab } from '../screens/discount.ts';
 import { lowItems } from '../logic/stock.ts';
+import { splitKind } from '../logic/catalog.ts';
 import { flashFrom, type PosContext } from '../screens/layout.ts';
 import { currentShift } from '../logic/shifts.ts';
 import { getSettings } from '../logic/settings.ts';
@@ -48,8 +50,8 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     reply.type('text/html; charset=utf-8').send(content.toString());
 
   /** Order changed → tell the product tiles on the left to refresh. */
-  const sendPanel = (reply: FastifyReply, tableId: number) => {
-    reply.header('HX-Trigger', 'order-changed');
+  const sendPanel = (reply: FastifyReply, tableId: number, closeSheet = false) => {
+    reply.header('HX-Trigger', closeSheet ? headerJson({ 'order-changed': true, 'close-sheet': true }) : 'order-changed');
     return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
   };
 
@@ -112,10 +114,18 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     send(reply, catalog(catalogData(Number(req.params.id), req.query.cat)));
   });
 
-  app.post<IdParams & { Body: { product_id: string } }>('/pos/tables/:id/items', (req, reply) => {
+  app.post<IdParams & { Body: { product_id: string; sheet?: string } }>('/pos/tables/:id/items', (req, reply) => {
     const tableId = Number(req.params.id);
     orders.addItem(db, tableId, Number(req.body.product_id), userId(req));
-    sendPanel(reply, tableId);
+    sendPanel(reply, tableId, Boolean(req.body.sheet));
+  });
+
+  app.get<IdParams & { Querystring: { cat?: string; group?: string } }>('/pos/tables/:id/kinds', (req, reply) => {
+    const table = orders.getTable(db, Number(req.params.id));
+    const group = req.query.group ?? '';
+    const kinds = productsIn(Number(req.query.cat)).filter((p) => splitKind(p.name)?.group === group);
+    if (kinds.length === 0) throw new UserError('Nothing to choose from. Refresh the screen.');
+    send(reply, kindSheet(table, group, kinds, orders.openOrder(db, table.id)));
   });
 
   app.post<{ Params: { itemId: string; op: string } }>('/pos/items/:itemId/:op', (req, reply) => {
