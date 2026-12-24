@@ -161,6 +161,45 @@
     if (box && e.target.value.trim()) box.checked = true;
   });
 
+  // Search field above a list ([data-search]): leaves only the rows / tick boxes with the typed words.
+  // Letters match without their marks ("sud" finds "Süd", "seker" finds "Şəkər"). A hidden row keeps
+  // what was typed or ticked in it. The words stay after a form on the same page is saved.
+  const plain = (t) => t.toLowerCase().replace(/ı/g, 'i').replace(/ə/g, 'e').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let lastSearch = { path: '', text: '' };
+  function runSearch(field) {
+    const words = plain(field.value).split(/\s+/).filter(Boolean);
+    lastSearch = { path: location.pathname, text: field.value };
+    // everything after the field, up to the end of its section: tables, tick boxes, whole categories
+    let found = 0;
+    const hits = (text) => words.every((w) => plain(text).includes(w));
+    const filter = (area) => {
+      const rows = [...area.querySelectorAll('[data-find]')];
+      let here = 0;
+      for (const row of rows) {
+        const ok = hits(row.dataset.find);
+        row.hidden = !ok;
+        if (ok) here++;
+      }
+      found += here;
+      return rows.length > 0 && here === 0;
+    };
+    for (let el = field.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.matches('[data-search-none]')) { el.hidden = found > 0 || !words.length; break; }
+      const empty = filter(el);
+      if (el.matches('[data-find-group]')) el.hidden = words.length > 0 && (empty || !el.querySelector('[data-find]'));
+    }
+  }
+  document.addEventListener('input', (e) => { if (e.target.matches('[data-search]')) runSearch(e.target); });
+  document.addEventListener('focusin', (e) => { if (e.target.matches('[data-search]')) e.target.select(); });
+  // Enter must not send the form around the field
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-search]')) e.preventDefault(); });
+  document.body.addEventListener('htmx:afterSettle', (e) => {
+    if (!e.detail.boosted) return;
+    const field = document.querySelector('[data-search]');
+    if (field && lastSearch.text && lastSearch.path === location.pathname) { field.value = lastSearch.text; runSearch(field); }
+    else lastSearch = { path: '', text: '' };
+  });
+
   // ── ERP page swaps (hx-boost) ──
   // A click inside the ERP loads the next page in the background and swaps it in,
   // instead of a full reload. When it is the same page again (a form saved, a

@@ -6,14 +6,15 @@
 //       • New order: only what this supplier brings ("Edit items ›" → /admin/suppliers/:id/items),
 //         each row starts with last time's amount and price — tick what came;
 //         Not paid (we owe it) / Cash / Bank (paid in full now)
+//       • New item: something they bring that isn't in the ERP yet — made and put on their list in one step
 //       • Pay what we owe: cash or bank → an expense, we owe less
 //       • History (deliveries and payments) and details
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, statCard, emptyState, removeButton, type Flash } from './layout.ts';
+import { adminPage, statCard, emptyState, removeButton, searchBox, searchNone, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { Supplier, SupplierEntry, SupplierItem } from '../../logic/suppliers.ts';
-import { deliveryUnit, formatQty, qtyForDelivery } from '../../logic/units.ts';
+import { deliveryUnit, formatQty, qtyForDelivery, UNITS } from '../../logic/units.ts';
 import { paidFromChoice, paidFromText } from './expenses.ts';
 
 /** "We owe 50.00 ₼" (red), "Settled" (green) or "Paid ahead 20.00 ₼" */
@@ -103,7 +104,10 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
         <h2>New order</h2>
         <a class="p-btn p-btn--plain p-btn--sm" href="/admin/suppliers/${s.id}/items">Edit items ›</a>
       </div>
+      ${newItemForm(s)}
+      ${searchBox('Search their items', items.length)}
       ${deliveryForm(s, items, today, lastPaid)}
+      ${searchNone}
     </section>
 
     <section class="p-section">
@@ -170,7 +174,26 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
   });
 }
 
-/** One row per item they bring: how much came (kg / L / pcs) and what it cost in total. */
+/** "New item": closed until needed. Makes an ingredient and puts it on this supplier's list. */
+function newItemForm(s: Supplier): SafeHtml {
+  return html`
+  <details>
+    <summary class="t-subhead p-link" style="cursor:pointer">New item</summary>
+    <form class="p-form" method="post" action="/admin/suppliers/${s.id}/new-item" style="max-width:760px;margin-top:var(--s3)">
+      <div class="p-inline">
+        <input class="p-input" name="name" placeholder="Name, e.g. Oat milk" aria-label="Item name" required>
+        <select class="p-select" name="unit" aria-label="Unit" style="flex:none;width:180px">
+          ${UNITS.map((u) => html`<option value="${u.id}">${u.label}</option>`)}
+        </select>
+        <input class="p-input num" name="low_level" inputmode="numeric" placeholder="Low at (optional)" aria-label="Low level" style="flex:none;width:170px">
+        <button class="p-btn p-btn--filled">Add item</button>
+      </div>
+      <span class="p-field__hint">Add it before you fill in the order: the page opens again with the new item in the list.
+        Sold by the piece, like water or a dessert? <a class="p-link" href="/admin/stock/new?supplier=${s.id}">Add it as a counted item ›</a></span>
+    </form>
+  </details>`;
+}
+
 /**
  * Order form: what they bring, each row starting with last time's amount and price.
  * Tick what came (typing ticks it too), change what is different, choose how it was paid.
@@ -189,7 +212,7 @@ function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPai
           ${items.map((i) => {
             const key = `${i.kind}_${i.id}`;
             return html`
-          <tr>
+          <tr data-find="${i.name}">
             <td><label class="p-inline" style="flex-wrap:nowrap;cursor:pointer">
               <input type="checkbox" name="take_${key}" ${only ? 'checked' : ''} style="width:20px;height:20px">
               <span class="t-headline">${i.name}</span></label></td>
@@ -218,17 +241,19 @@ function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPai
 /** Tick boxes for every ingredient and counted item: what a supplier brings */
 function itemChoices(all: SupplierItem[], chosen: Set<string>): SafeHtml {
   const group = (title: string, list: SupplierItem[]) => list.length === 0 ? '' : html`
-    <div class="p-field">
+    <div class="p-field" data-find-group>
       <span>${title}</span>
       <div class="p-choices">
         ${list.map((i) => html`
-        <label class="p-choice"><input type="checkbox" name="items" value="${i.kind}:${i.id}" ${chosen.has(`${i.kind}:${i.id}`) ? 'checked' : ''}><span>${i.name}</span></label>`)}
+        <label class="p-choice" data-find="${i.name}"><input type="checkbox" name="items" value="${i.kind}:${i.id}" ${chosen.has(`${i.kind}:${i.id}`) ? 'checked' : ''}><span>${i.name}</span></label>`)}
       </div>
     </div>`;
   if (all.length === 0) return html`<p class="p-field__hint">No ingredients yet — add them on <a class="p-link" href="/admin/ingredients">Ingredients</a>.</p>`;
   return html`
+    ${searchBox('Search items', all.length)}
     ${group('Ingredients', all.filter((i) => i.kind === 'ingredient'))}
-    ${group('Counted items', all.filter((i) => i.kind === 'product'))}`;
+    ${group('Counted items', all.filter((i) => i.kind === 'product'))}
+    ${searchNone}`;
 }
 
 /** ERP → Suppliers → a supplier → Edit items: what they bring (shown in their order form). */
@@ -242,7 +267,7 @@ export function supplierItemsScreen(s: Supplier, all: SupplierItem[], items: Sup
     body: html`
     <form class="p-form" method="post" action="/admin/suppliers/${s.id}/items" style="max-width:760px">
       ${itemChoices(all, new Set(items.map((i) => `${i.kind}:${i.id}`)))}
-      <span class="p-field__hint">Something new? Add it on <a class="p-link" href="/admin/ingredients">Ingredients</a> first.</span>
+      <span class="p-field__hint">Something new? Add it with “New item” on <a class="p-link" href="/admin/suppliers/${s.id}">${s.name}</a>.</span>
       <div class="p-form__actions">
         <a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">Cancel</a>
         <button class="p-btn p-btn--filled">Save</button>

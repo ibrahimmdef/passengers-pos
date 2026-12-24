@@ -5,7 +5,7 @@
 //   Product form: /admin/products/new and /admin/products/12
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
+import { adminPage, emptyState, removeButton, searchBox, searchNone, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { ProductRow } from '../../logic/catalog.ts';
 import type { Category, Product } from '../../logic/types.ts';
@@ -24,11 +24,12 @@ export function productsScreen(
     actions: html`<a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>`,
     flash,
     body: html`
+    ${searchBox('Search products', products.length)}
     ${categories.map((c) => {
       const items = products.filter((p) => p.category_id === c.id);
       if (!c.active && items.length === 0) return '';
       return html`
-    <section class="p-section">
+    <section class="p-section" data-find-group>
       <h2>${c.name}${c.active ? '' : html` <span class="p-badge">Hidden</span>`}</h2>
       ${items.length === 0 ? emptyState('No products', `Add one with “New product” and choose ${c.name}.`) : html`
       <div class="p-table-wrap">
@@ -36,7 +37,7 @@ export function productsScreen(
           <thead><tr><th>Name</th><th>Code</th><th class="r">Price</th><th class="r">Cost · margin</th><th>Stock / recipe</th><th>Status</th><th></th></tr></thead>
           <tbody>
             ${items.map((p) => html`
-            <tr class="${p.active ? '' : 'is-muted'}">
+            <tr class="${p.active ? '' : 'is-muted'}" data-find="${p.name} ${p.sku ?? ''} ${c.name}">
               <td class="t-headline">${p.name}</td>
               <td class="t-secondary num">${p.sku ?? '—'}</td>
               <td class="r">${azn(p.price)}</td>
@@ -50,6 +51,7 @@ export function productsScreen(
       </div>`}
     </section>`;
     })}
+    ${searchNone}
 
     <section class="p-section">
       <h2>Categories</h2>

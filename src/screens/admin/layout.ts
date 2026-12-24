@@ -113,6 +113,15 @@ export function statCard(label: string, value: string, note?: string): SafeHtml 
   </div>`;
 }
 
+/** Search field above a long list: hides the rows (or tick boxes) that don't match while you type (pos.js). Short lists don't get one. */
+export function searchBox(label: string, count: number): SafeHtml | '' {
+  if (count < 8) return '';
+  return html`<input class="p-input p-search" type="search" data-search placeholder="${label}" aria-label="${label}" autocomplete="off" spellcheck="false">`;
+}
+
+/** Goes right after the searched list: shown when nothing matches (also marks where the search ends). */
+export const searchNone = html`<p class="t-subhead t-secondary" data-search-none hidden>Nothing found. Try a shorter word.</p>`;
+
 /** Empty state: "No sales yet today" */
 export function emptyState(title: string, text: string): SafeHtml {
   return html`

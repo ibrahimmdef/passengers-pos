@@ -5,7 +5,7 @@
 //   Edit form: /admin/ingredients/:id
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
+import { adminPage, emptyState, removeButton, searchBox, searchNone, type Flash } from './layout.ts';
 import { orderNo } from '../../logic/money.ts';
 import { formatQty, UNITS, costUnitLabel, costForDisplay } from '../../logic/units.ts';
 import { azn } from '../../logic/money.ts';
@@ -64,12 +64,13 @@ export function ingredientsScreen(
     ${items.length === 0
       ? emptyState('No ingredients yet', 'Add coffee beans, milk, cups and so on below. Then add them to recipes on the Products page.')
       : html`
-    <div class="p-table-wrap">
+    ${searchBox('Search ingredients or suppliers', items.length)}
+    <div class="p-table-wrap" data-find-group>
       <table class="p-table">
         <thead><tr><th>Ingredient</th><th class="r">In stock</th><th>Change stock</th></tr></thead>
         <tbody>
           ${items.map((i) => html`
-          <tr class="${i.active ? '' : 'is-muted'}">
+          <tr class="${i.active ? '' : 'is-muted'}" data-find="${i.name} ${(fromSuppliers.get(i.id) ?? []).join(' ')}">
             <td>
               <a class="t-headline p-link" href="/admin/ingredients/${i.id}">${i.name}</a>${i.active ? '' : html` <span class="p-badge">Hidden</span>`}
               <div class="t-footnote t-secondary">${usageNote(i, fromSuppliers.get(i.id))}</div>
@@ -90,6 +91,7 @@ export function ingredientsScreen(
         </tbody>
       </table>
     </div>
+    ${searchNone}
     <p class="t-footnote t-secondary">Quantities are in the ingredient’s unit: grams, millilitres or pieces (1 kg = 1000 g, 1 L = 1000 ml).
       Counted sets the exact amount you counted; the difference is shown in money (Lost / Extra). Waste takes away what spoiled.
       Goods that arrive are entered on <a class="p-link" href="/admin/suppliers">Suppliers</a> → the supplier → Delivery.</p>`}

@@ -91,6 +91,20 @@ test('expenses never change the daily profit / loss', () => {
   assert.equal(r.netProfit, r.goodsProfit - 150800);
 });
 
+test('suppliers: New item makes an ingredient on their list; a taken name changes nothing', () => {
+  const { db } = setup();
+  const farm = suppliers.saveSupplier(db, null, { name: 'Milk farm', phone: '', note: '', active: true });
+  const id = suppliers.addNewItem(db, farm, { name: ' Oat milk ', unit: 'ml', lowLevel: 1000 });
+  assert.deepEqual(suppliers.supplierItems(db, farm).map((i) => [i.id, i.name, i.unit, i.stock_qty]), [[id, 'Oat milk', 'ml', 0]]);
+  assert.equal(ing.getIngredient(db, id).low_level, 1000);
+
+  assert.throws(() => suppliers.addNewItem(db, farm, { name: 'Oat milk', unit: 'ml', lowLevel: 0 }), /Edit items/);
+  run(db, 'UPDATE ingredients SET active = 0 WHERE id = ?', id);
+  assert.throws(() => suppliers.addNewItem(db, farm, { name: 'Oat milk', unit: 'ml', lowLevel: 0 }), /hidden/);
+  assert.throws(() => suppliers.addNewItem(db, farm, { name: 'Cups', unit: 'box', lowLevel: 0 }), /unit/);
+  assert.equal(suppliers.supplierItems(db, farm).length, 1);
+});
+
 test('suppliers: a delivery offers their items, raises stock and cost, and what we owe; payments lower it', () => {
   const { db, user } = setup();
   const today = businessDate();

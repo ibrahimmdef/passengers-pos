@@ -7,7 +7,7 @@
 // Deliveries come in on Suppliers → the supplier → New order.
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, emptyState, statCard, removeButton, type Flash } from './layout.ts';
+import { adminPage, emptyState, searchBox, searchNone, statCard, removeButton, type Flash } from './layout.ts';
 import { orderNo, azn } from '../../logic/money.ts';
 import { LOW_STOCK, type StockItem, type StockMove } from '../../logic/stock.ts';
 import type { Category, Product } from '../../logic/types.ts';
@@ -43,12 +43,13 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
     ${items.length === 0
       ? emptyState('No counted items yet', 'Add desserts, bottled drinks … with “New counted item”.')
       : html`
-    <div class="p-table-wrap">
+    ${searchBox('Search items or suppliers', items.length)}
+    <div class="p-table-wrap" data-find-group>
       <table class="p-table">
         <thead><tr><th>Item</th><th>Brought by</th><th class="r">Price</th><th class="r">Cost</th><th class="r">In stock</th></tr></thead>
         <tbody>
           ${items.map((p) => html`
-          <tr class="${p.active ? '' : 'is-muted'}">
+          <tr class="${p.active ? '' : 'is-muted'}" data-find="${p.name} ${p.sku ?? ''} ${p.category} ${p.suppliers ?? ''}">
             <td>
               <a class="t-headline p-link" href="/admin/stock/${p.id}">${p.name}</a>${p.active ? '' : html` <span class="p-badge">Hidden</span>`}
               <div class="t-footnote t-secondary">${p.category}${p.sku ? ` · ${p.sku}` : ''}</div>
@@ -61,6 +62,7 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
         </tbody>
       </table>
     </div>
+    ${searchNone}
     <p class="t-footnote t-secondary">Open an item to count it, write off waste or change it. Deliveries are entered on <a class="p-link" href="/admin/suppliers">Suppliers</a>.</p>`}
 
     <section class="p-section">
@@ -70,8 +72,8 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
   });
 }
 
-/** New counted item */
-export function countedNewScreen(categories: Category[], suppliers: Option[], flash: Flash | null): SafeHtml {
+/** New counted item (`chosen` = suppliers already ticked, when it is opened from a supplier's page) */
+export function countedNewScreen(categories: Category[], suppliers: Option[], chosen: number[], flash: Flash | null): SafeHtml {
   return adminPage({
     title: 'New counted item',
     section: 'stock',
@@ -80,7 +82,7 @@ export function countedNewScreen(categories: Category[], suppliers: Option[], fl
     flash,
     body: html`
     <form class="p-form" method="post" action="/admin/stock">
-      ${detailsFields(null, categories, suppliers, [])}
+      ${detailsFields(null, categories, suppliers, chosen)}
       <div class="p-field">
         <label for="start_qty">In stock now</label>
         <input class="p-input num" id="start_qty" name="start_qty" inputmode="numeric" placeholder="0">

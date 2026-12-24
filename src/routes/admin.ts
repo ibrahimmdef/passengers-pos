@@ -43,6 +43,7 @@
 //   POST /admin/suppliers(/:id)     add / edit a supplier
 //   POST /admin/suppliers/:id/delivery  goods arrived: stock up, we owe more (maybe paid at once)
 //   POST /admin/suppliers/:id/pay   payment to a supplier (an expense, cash or bank)
+//   POST /admin/suppliers/:id/new-item  new ingredient, straight onto their list
 //   POST /admin/suppliers/:id/items add / remove an item on "what they bring"
 //   POST /admin/suppliers/delivery/:id/remove  delete a mistaken delivery (stock taken back)
 //   POST /admin/{products,categories,ingredients,suppliers,users,tables}/:id/remove
@@ -403,8 +404,10 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     active: isOn(form.active),
   });
 
-  app.get<FlashQuery>('/admin/stock/new', (req, reply) => {
-    send(reply, countedNewScreen(catalog.listCategories(db), activeSuppliers(), flashFrom(req.query)));
+  /** ?supplier=3 (from that supplier's page): already ticked */
+  app.get<{ Querystring: FlashQuery['Querystring'] & { supplier?: string } }>('/admin/stock/new', (req, reply) => {
+    const from = optionalId(req.query.supplier);
+    send(reply, countedNewScreen(catalog.listCategories(db), activeSuppliers(), from ? [from] : [], flashFrom(req.query)));
   });
 
   app.post<{ Body: Form }>('/admin/stock', (req, reply) => {
@@ -811,6 +814,15 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         paidNow: null, paidInFull: paidFrom !== '', paidFrom,
       }, req.user?.id ?? null);
       return paidFrom ? `Order received and paid (${paidFrom === 'bank' ? 'bank' : 'cash'}) · stock updated` : 'Order received · stock updated · not paid yet';
+    });
+  });
+
+  /** New item: makes an ingredient and puts it on this supplier's list */
+  app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/new-item', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/suppliers/${id}`, () => {
+      suppliers.addNewItem(db, id, { name: req.body.name ?? '', unit: req.body.unit ?? '', lowLevel: lowLevelFrom(req.body.low_level) });
+      return `${req.body.name?.trim()} added`;
     });
   });
 

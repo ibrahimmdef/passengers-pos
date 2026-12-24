@@ -8,7 +8,7 @@
 //      (with the cost of that day).
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
-import { adminPage, statCard, emptyState } from './layout.ts';
+import { adminPage, statCard, emptyState, searchBox, searchNone } from './layout.ts';
 import { monthName, monthSwitcher } from './month.ts';
 import { azn } from '../../logic/money.ts';
 import { formatQty, type Unit } from '../../logic/units.ts';
@@ -55,7 +55,8 @@ export function usageScreen(d: UsageData): SafeHtml {
     <section class="p-section">
       <h2>Usage · ${monthName(d.month)}</h2>
       ${d.rows.length === 0 ? emptyState('No stock items', 'Ingredients and counted items will show up here.') : html`
-      <div class="p-table-wrap">
+      ${searchBox('Search items', d.rows.length)}
+      <div class="p-table-wrap" data-find-group>
         <table class="p-table p-table--compact">
           <thead><tr>
             <th>Item</th><th class="r">At start</th><th class="r">Received</th><th class="r">Sold</th><th class="r">Staff</th>
@@ -64,7 +65,7 @@ export function usageScreen(d: UsageData): SafeHtml {
           </tr></thead>
           <tbody>
             ${d.rows.map((r) => html`
-            <tr>
+            <tr data-find="${r.name}">
               <td class="t-headline"><a class="p-link" href="${r.kind === 'ingredient' ? `/admin/ingredients/${r.id}` : `/admin/stock/${r.id}`}">${r.name}</a></td>
               <td class="r num t-secondary">${qty(r.atStart, r.unit)}</td>
               <td class="r num">${r.received ? `+${formatQty(r.received, r.unit as Unit)}` : dash}</td>
@@ -82,6 +83,7 @@ export function usageScreen(d: UsageData): SafeHtml {
           </tbody>
         </table>
       </div>
+      ${searchNone}
       <p class="t-footnote t-secondary">At start + Received − Sold − Staff − Waste ± Count = At end. “By recipe” = what the recipes say was used (sold + staff). “Over recipe” = what went on top: waste and what the count found missing (green = the count found more). A big % means a recipe is not followed, or something goes missing — check the recipe or count again.</p>`}
     </section>
 

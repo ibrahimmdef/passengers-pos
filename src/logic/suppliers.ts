@@ -14,7 +14,7 @@ import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
 import { addExpense } from './expenses.ts';
-import { moveIngredient, getIngredient } from './ingredients.ts';
+import { moveIngredient, getIngredient, saveIngredient } from './ingredients.ts';
 import { moveStock } from './stock.ts';
 import { formatQty, type Unit } from './units.ts';
 import type { Qepik } from './types.ts';
@@ -123,6 +123,22 @@ export function addSupplierItem(db: Db, supplierId: number, kind: string, itemId
   if (!one(db, `SELECT 1 FROM (${ITEMS}) WHERE kind = ? AND id = ?`, kind, itemId)) throw new UserError('Choose an item.');
   run(db, `INSERT INTO supplier_items (supplier_id, ${col}) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM supplier_items WHERE supplier_id = ? AND ${col} = ?)`,
     supplierId, itemId, supplierId, itemId);
+}
+
+/** A new ingredient made on the supplier's page: created and put on their list in one step. */
+export function addNewItem(db: Db, supplierId: number, input: { name: string; unit: string; lowLevel: number }): number {
+  return tx(db, () => {
+    getSupplier(db, supplierId);
+    const same = one<{ active: number }>(db, 'SELECT active FROM ingredients WHERE name = ?', input.name.trim());
+    if (same) {
+      throw new UserError(same.active
+        ? `${input.name.trim()} already exists. Tick it in “Edit items”.`
+        : `${input.name.trim()} exists but is hidden. Turn it on in Ingredients first.`);
+    }
+    const id = saveIngredient(db, null, { ...input, active: true });
+    addSupplierItem(db, supplierId, 'ingredient', id);
+    return id;
+  });
 }
 
 /** Every ingredient and counted item in use — to choose what a supplier brings */
