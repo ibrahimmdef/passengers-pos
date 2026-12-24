@@ -53,9 +53,11 @@ export function usageScreen(d: UsageData): SafeHtml {
     </div>
 
     <section class="p-section">
-      <h2>Usage · ${monthName(d.month)}</h2>
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>Usage · ${monthName(d.month)}</h2>
+        ${searchBox('Search items', d.rows.length)}
+      </div>
       ${d.rows.length === 0 ? emptyState('No stock items', 'Ingredients and counted items will show up here.') : html`
-      ${searchBox('Search items', d.rows.length)}
       <div class="p-table-wrap" data-find-group>
         <table class="p-table p-table--compact">
           <thead><tr>

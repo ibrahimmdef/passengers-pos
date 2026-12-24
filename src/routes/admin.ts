@@ -43,7 +43,7 @@
 //   POST /admin/suppliers(/:id)     add / edit a supplier
 //   POST /admin/suppliers/:id/delivery  goods arrived: stock up, we owe more (maybe paid at once)
 //   POST /admin/suppliers/:id/pay   payment to a supplier (an expense, cash or bank)
-//   POST /admin/suppliers/:id/new-item  new ingredient, straight onto their list
+//   GET / POST /admin/suppliers/:id/new-item  new ingredient, straight onto their list
 //   POST /admin/suppliers/:id/items add / remove an item on "what they bring"
 //   POST /admin/suppliers/delivery/:id/remove  delete a mistaken delivery (stock taken back)
 //   POST /admin/{products,categories,ingredients,suppliers,users,tables}/:id/remove
@@ -102,7 +102,7 @@ import { MENU, ALWAYS_SHOWN, setHiddenMenu } from '../screens/admin/layout.ts';
 import * as suppliers from '../logic/suppliers.ts';
 import { expensesScreen } from '../screens/admin/expenses.ts';
 import { monthReportScreen } from '../screens/admin/month-report.ts';
-import { suppliersScreen, supplierScreen, supplierItemsScreen } from '../screens/admin/suppliers.ts';
+import { suppliersScreen, supplierScreen, supplierItemsScreen, supplierNewItemScreen } from '../screens/admin/suppliers.ts';
 
 type IdParams = { Params: { id: string } };
 type FlashQuery = { Querystring: { saved?: string; error?: string } };
@@ -818,12 +818,16 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   });
 
   /** New item: makes an ingredient and puts it on this supplier's list */
+  app.get<IdParams & FlashQuery>('/admin/suppliers/:id/new-item', (req, reply) => {
+    send(reply, supplierNewItemScreen(suppliers.getSupplier(db, Number(req.params.id)), flashFrom(req.query)));
+  });
+
   app.post<IdParams & { Body: Form }>('/admin/suppliers/:id/new-item', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, `/admin/suppliers/${id}`, () => {
       suppliers.addNewItem(db, id, { name: req.body.name ?? '', unit: req.body.unit ?? '', lowLevel: lowLevelFrom(req.body.low_level) });
       return `${req.body.name?.trim()} added`;
-    });
+    }, `/admin/suppliers/${id}/new-item`);
   });
 
   /** "What they bring": all ingredients and counted items as tick boxes */

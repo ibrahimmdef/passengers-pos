@@ -161,7 +161,7 @@
     if (box && e.target.value.trim()) box.checked = true;
   });
 
-  // Search field above a list ([data-search]): leaves only the rows / tick boxes with the typed words.
+  // Search ([data-search], one per page): leaves only the rows / tick boxes with the typed words.
   // Letters match without their marks ("sud" finds "Süd", "seker" finds "Şəkər"). A hidden row keeps
   // what was typed or ticked in it. The words stay after a form on the same page is saved.
   const plain = (t) => t.toLowerCase().replace(/ı/g, 'i').replace(/ə/g, 'e').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -169,30 +169,23 @@
   function runSearch(field) {
     const words = plain(field.value).split(/\s+/).filter(Boolean);
     lastSearch = { path: location.pathname, text: field.value };
-    // everything after the field, up to the end of its section: tables, tick boxes, whole categories
-    let found = 0;
-    const hits = (text) => words.every((w) => plain(text).includes(w));
-    const filter = (area) => {
-      const rows = [...area.querySelectorAll('[data-find]')];
-      let here = 0;
-      for (const row of rows) {
-        const ok = hits(row.dataset.find);
-        row.hidden = !ok;
-        if (ok) here++;
-      }
-      found += here;
-      return rows.length > 0 && here === 0;
-    };
-    for (let el = field.nextElementSibling; el; el = el.nextElementSibling) {
-      if (el.matches('[data-search-none]')) { el.hidden = found > 0 || !words.length; break; }
-      const empty = filter(el);
-      if (el.matches('[data-find-group]')) el.hidden = words.length > 0 && (empty || !el.querySelector('[data-find]'));
+    const rows = [...document.querySelectorAll('[data-find]')];
+    for (const row of rows) row.hidden = !words.every((w) => plain(row.dataset.find).includes(w));
+    // a table or category with nothing left in it goes too
+    for (const group of document.querySelectorAll('[data-find-group]')) {
+      group.hidden = words.length > 0 && !group.querySelector('[data-find]:not([hidden])');
     }
+    const none = document.querySelector('[data-search-none]');
+    if (none) none.hidden = rows.some((r) => !r.hidden);
   }
   document.addEventListener('input', (e) => { if (e.target.matches('[data-search]')) runSearch(e.target); });
   document.addEventListener('focusin', (e) => { if (e.target.matches('[data-search]')) e.target.select(); });
-  // Enter must not send the form around the field
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-search]')) e.preventDefault(); });
+  // Enter must not send the form around the field; Escape clears and closes it
+  document.addEventListener('keydown', (e) => {
+    if (!e.target.matches('[data-search]')) return;
+    if (e.key === 'Enter') e.preventDefault();
+    if (e.key === 'Escape') { e.target.value = ''; runSearch(e.target); e.target.blur(); }
+  });
   document.body.addEventListener('htmx:afterSettle', (e) => {
     if (!e.detail.boosted) return;
     const field = document.querySelector('[data-search]');

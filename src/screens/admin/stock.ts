@@ -37,13 +37,12 @@ export function stockScreen(items: StockItem[], history: StockMove[], flash: Fla
     title: 'Counted items',
     section: 'stock',
     subtitle: 'Sold by the piece, like desserts and bottled drinks. Drinks made from a recipe use ingredients.',
-    actions: html`<a class="p-btn p-btn--filled" href="/admin/stock/new">New counted item</a>`,
+    actions: html`<div class="p-tools">${searchBox('Search items or suppliers', items.length)}<a class="p-btn p-btn--filled" href="/admin/stock/new">New counted item</a></div>`,
     flash,
     body: html`
     ${items.length === 0
       ? emptyState('No counted items yet', 'Add desserts, bottled drinks … with “New counted item”.')
       : html`
-    ${searchBox('Search items or suppliers', items.length)}
     <div class="p-table-wrap" data-find-group>
       <table class="p-table">
         <thead><tr><th>Item</th><th>Brought by</th><th class="r">Price</th><th class="r">Cost</th><th class="r">In stock</th></tr></thead>

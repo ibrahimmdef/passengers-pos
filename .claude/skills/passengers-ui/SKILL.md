@@ -80,6 +80,7 @@ Satış **masa üzərindən** gedir. "Gözlət" (park) yoxdur: açıq sifariş m
 - `<select>` həmişə `.p-select` (tam rəngli fon — yarımşəffaf fonda Chromium açılan siyahını ağ göstərir).
 - Formlar: `.p-form` kart, `.p-field` + `.p-input` / `.p-select`, on/off üçün `.p-check` + `.p-switch`. Cədvəl sətrində kiçik form: `.p-inline` + `.p-input--sm` + `.p-btn--sm`.
 - Seçim çipləri (radio): `.p-choices` > `label.p-choice` > `input[type=radio]` + `span` — az seçimli yerlərdə (Cash out "What for") select əvəzinə.
+- Axtarış: `searchBox()` — başlığın sağında ikon düymə, basanda sahəyə açılır; fokusda parlaq halqa yoxdur. Yeni şey yaratmaq: həmişə düymə → öz səhifəsi (New product, New item), açılan `<details>` ilə YOX.
 - Silmə kimi geri dönməyən forma: `<form data-ask="Delete …?">` — `pos.js` təsdiq soruşur. Düymə `.p-btn--plain .p-btn--danger-text`.
 - Pul: gələn = yaşıl (`.p-delta--plus`), gedən / borc = qırmızı (`.p-delta--minus`). Ay üzrə ekranlarda `monthSwitcher()` (`screens/admin/month.ts`).
 - Formdan sonra 303 redirect və `?saved=` (yaşıl) / `?error=` (qırmızı) bildirişi; ERP-də bildiriş ekranın aşağısında çıxır.

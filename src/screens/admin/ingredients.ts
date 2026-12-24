@@ -56,6 +56,7 @@ export function ingredientsScreen(
     title: 'Ingredients',
     section: 'ingredients',
     subtitle: 'Used by recipes. Every sale and staff use takes them from stock automatically.',
+    actions: searchBox('Search ingredients or suppliers', items.length),
     flash,
     body: html`
     ${needsCount ? html`
@@ -64,7 +65,6 @@ export function ingredientsScreen(
     ${items.length === 0
       ? emptyState('No ingredients yet', 'Add coffee beans, milk, cups and so on below. Then add them to recipes on the Products page.')
       : html`
-    ${searchBox('Search ingredients or suppliers', items.length)}
     <div class="p-table-wrap" data-find-group>
       <table class="p-table">
         <thead><tr><th>Ingredient</th><th class="r">In stock</th><th>Change stock</th></tr></thead>

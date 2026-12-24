@@ -21,10 +21,9 @@ export function productsScreen(
     title: 'Products',
     section: 'products',
     subtitle: `${products.filter((p) => p.active).length} on the menu · ${products.filter((p) => !p.active).length} hidden`,
-    actions: html`<a class="p-btn p-btn--filled" href="/admin/products/new">New product</a>`,
+    actions: html`<div class="p-tools">${searchBox('Search products', products.length)}<a class="p-btn p-btn--filled" href="/admin/products/new">New product</a></div>`,
     flash,
     body: html`
-    ${searchBox('Search products', products.length)}
     ${categories.map((c) => {
       const items = products.filter((p) => p.category_id === c.id);
       if (!c.active && items.length === 0) return '';

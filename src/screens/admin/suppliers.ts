@@ -6,7 +6,7 @@
 //       • New order: only what this supplier brings ("Edit items ›" → /admin/suppliers/:id/items),
 //         each row starts with last time's amount and price — tick what came;
 //         Not paid (we owe it) / Cash / Bank (paid in full now)
-//       • New item: something they bring that isn't in the ERP yet — made and put on their list in one step
+//   /admin/suppliers/:id/new-item  something they bring that isn't in the ERP yet: made and put on their list
 //       • Pay what we owe: cash or bank → an expense, we owe less
 //       • History (deliveries and payments) and details
 // ─────────────────────────────────────────────────────────────
@@ -65,7 +65,10 @@ export function suppliersScreen(list: (Supplier & { brings?: string })[], all: S
           <input class="p-input num" name="phone" placeholder="Phone (optional)" aria-label="Phone" style="flex:none;width:180px">
           <input class="p-input" name="note" placeholder="Note (optional)" aria-label="Note">
         </div>
-        <span class="t-subhead">What do they bring?</span>
+        <div class="p-inline" style="justify-content:space-between">
+          <span class="t-subhead">What do they bring?</span>
+          ${searchBox('Search items', all.length)}
+        </div>
         ${itemChoices(all, new Set())}
         <div class="p-form__actions"><button class="p-btn p-btn--filled">Add supplier</button></div>
       </form>
@@ -102,10 +105,12 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
     <section class="p-section">
       <div class="p-inline" style="justify-content:space-between">
         <h2>New order</h2>
-        <a class="p-btn p-btn--plain p-btn--sm" href="/admin/suppliers/${s.id}/items">Edit items ›</a>
+        <div class="p-tools">
+          ${searchBox('Search their items', items.length)}
+          <a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}/items">Edit items</a>
+          <a class="p-btn p-btn--tinted" href="/admin/suppliers/${s.id}/new-item">New item</a>
+        </div>
       </div>
-      ${newItemForm(s)}
-      ${searchBox('Search their items', items.length)}
       ${deliveryForm(s, items, today, lastPaid)}
       ${searchNone}
     </section>
@@ -174,26 +179,6 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
   });
 }
 
-/** "New item": closed until needed. Makes an ingredient and puts it on this supplier's list. */
-function newItemForm(s: Supplier): SafeHtml {
-  return html`
-  <details>
-    <summary class="t-subhead p-link" style="cursor:pointer">New item</summary>
-    <form class="p-form" method="post" action="/admin/suppliers/${s.id}/new-item" style="max-width:760px;margin-top:var(--s3)">
-      <div class="p-inline">
-        <input class="p-input" name="name" placeholder="Name, e.g. Oat milk" aria-label="Item name" required>
-        <select class="p-select" name="unit" aria-label="Unit" style="flex:none;width:180px">
-          ${UNITS.map((u) => html`<option value="${u.id}">${u.label}</option>`)}
-        </select>
-        <input class="p-input num" name="low_level" inputmode="numeric" placeholder="Low at (optional)" aria-label="Low level" style="flex:none;width:170px">
-        <button class="p-btn p-btn--filled">Add item</button>
-      </div>
-      <span class="p-field__hint">Add it before you fill in the order: the page opens again with the new item in the list.
-        Sold by the piece, like water or a dessert? <a class="p-link" href="/admin/stock/new?supplier=${s.id}">Add it as a counted item ›</a></span>
-    </form>
-  </details>`;
-}
-
 /**
  * Order form: what they bring, each row starting with last time's amount and price.
  * Tick what came (typing ticks it too), change what is different, choose how it was paid.
@@ -250,7 +235,6 @@ function itemChoices(all: SupplierItem[], chosen: Set<string>): SafeHtml {
     </div>`;
   if (all.length === 0) return html`<p class="p-field__hint">No ingredients yet — add them on <a class="p-link" href="/admin/ingredients">Ingredients</a>.</p>`;
   return html`
-    ${searchBox('Search items', all.length)}
     ${group('Ingredients', all.filter((i) => i.kind === 'ingredient'))}
     ${group('Counted items', all.filter((i) => i.kind === 'product'))}
     ${searchNone}`;
@@ -262,15 +246,48 @@ export function supplierItemsScreen(s: Supplier, all: SupplierItem[], items: Sup
     title: `${s.name} brings`,
     section: 'suppliers',
     subtitle: 'Tick what this supplier brings. Only these show in their order form.',
-    actions: html`<a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">‹ ${s.name}</a>`,
+    actions: html`<div class="p-tools">${searchBox('Search items', all.length)}<a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">‹ ${s.name}</a></div>`,
     flash,
     body: html`
     <form class="p-form" method="post" action="/admin/suppliers/${s.id}/items" style="max-width:760px">
       ${itemChoices(all, new Set(items.map((i) => `${i.kind}:${i.id}`)))}
-      <span class="p-field__hint">Something new? Add it with “New item” on <a class="p-link" href="/admin/suppliers/${s.id}">${s.name}</a>.</span>
+      <span class="p-field__hint">Something new? <a class="p-link" href="/admin/suppliers/${s.id}/new-item">Add a new item</a></span>
       <div class="p-form__actions">
         <a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">Cancel</a>
         <button class="p-btn p-btn--filled">Save</button>
+      </div>
+    </form>`,
+  });
+}
+
+/** ERP → Suppliers → a supplier → New item: makes an ingredient and puts it on this supplier's list. */
+export function supplierNewItemScreen(s: Supplier, flash: Flash | null): SafeHtml {
+  return adminPage({
+    title: 'New item',
+    section: 'suppliers',
+    subtitle: `Something ${s.name} brings that isn’t in the ERP yet. It shows in their order form right away.`,
+    actions: html`<a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">‹ ${s.name}</a>`,
+    flash,
+    body: html`
+    <form class="p-form" method="post" action="/admin/suppliers/${s.id}/new-item">
+      <div class="p-field">
+        <label for="name">Name</label>
+        <input class="p-input" id="name" name="name" placeholder="Oat milk" required>
+      </div>
+      <div class="p-form__row">
+        <div class="p-field">
+          <label for="unit">Unit</label>
+          <select class="p-select" id="unit" name="unit">${UNITS.map((u) => html`<option value="${u.id}">${u.label}</option>`)}</select>
+        </div>
+        <div class="p-field">
+          <label for="low_level">Show “Low” at</label>
+          <input class="p-input num" id="low_level" name="low_level" inputmode="numeric" placeholder="optional, e.g. 1000">
+        </div>
+      </div>
+      <span class="p-field__hint">Sold by the piece, like water or a dessert? <a class="p-link" href="/admin/stock/new?supplier=${s.id}">Add it as a counted item ›</a></span>
+      <div class="p-form__actions">
+        <a class="p-btn p-btn--plain" href="/admin/suppliers/${s.id}">Cancel</a>
+        <button class="p-btn p-btn--filled">Add item</button>
       </div>
     </form>`,
   });

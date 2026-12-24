@@ -185,8 +185,17 @@
 .p-input,.p-select{height:var(--touch-min);width:100%;padding:0 var(--s3);border:0;border-radius:var(--r-control);background:var(--fill);color:var(--label);font:400 16px/1 var(--font-sans);box-sizing:border-box}
 .p-input::placeholder{color:var(--label-3)}
 .p-input--sm{height:36px;font-size:15px}
-/* search field above a long list (rows are hidden by pos.js) */
-.p-search{max-width:360px}
+/* search: an icon button that opens into a field (rows are hidden by pos.js). Closed again when left empty. */
+.p-search{display:inline-flex;align-items:center;flex:none;box-sizing:border-box;width:var(--touch-min);height:var(--touch-min);padding:0 12px;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent);cursor:pointer;overflow:hidden}
+.p-search svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+.p-search input{flex:1;min-width:0;width:0;height:100%;padding:0;border:0;outline:none;background:none;color:var(--label);font:400 16px/1 var(--font-sans);opacity:0;cursor:pointer}
+.p-search input::placeholder{color:var(--label-2)}
+.p-search input::-webkit-search-cancel-button{appearance:none;width:18px;height:18px;margin-left:var(--s2);background:var(--label-2);cursor:pointer;clip-path:polygon(22% 14%,50% 42%,78% 14%,86% 22%,58% 50%,86% 78%,78% 86%,50% 58%,22% 86%,14% 78%,42% 50%,14% 22%)}
+.p-search:focus-within,.p-search:has(input:not(:placeholder-shown)){flex-shrink:1;width:300px;background:var(--fill);color:var(--label-2);cursor:text;animation:p-search-open .2s var(--ease)}
+.p-search:focus-within input,.p-search:has(input:not(:placeholder-shown)) input{margin-left:var(--s2);opacity:1;cursor:text}
+@keyframes p-search-open{from{opacity:.4;transform:translateX(16px)}}
+/* buttons next to a title: search icon, then the page's own buttons */
+.p-tools{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:flex-end;gap:var(--s2)}
 .p-check{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:var(--touch-min)}
 .p-switch{appearance:none;flex:none;width:51px;height:31px;margin:0;border-radius:var(--r-pill);background:var(--fill-strong);position:relative;cursor:pointer;transition:background .2s}
 .p-switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15);transition:transform .25s var(--ease)}
