@@ -180,6 +180,7 @@ Yəni: **routes** (ünvan) → **logic** (qayda) → **screens** (görünüş).
 ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 - **Bar tickets** — sifarişdə **Send to bar** yalnız yeni məhsulları çap edir; ödənişdə göndərilməmiş qalan özü gedir; azaldılan/ləğv olunan məhsul üçün **CANCEL** çeki.
 - **Guest receipt** — ödənişdən sonra qəbz. Başlıq və alt yazı Settings-də dəyişir.
+- **Bütün günün hesabatı (Day report)**: günün bütün smenaları bir yerdə, nağd/kart, satılan hər şeyin siyahısı. Kassada **Reports** → Whole day → günü seç → **Print day report**; ERP → **Shifts**-də hər günün yanında **Print day report**. Smena açıq olanda da çıxır (o ana qədər). Z hesabatı isə yalnız bir smenadır.
 - **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena. Z **istənilən vaxt sonra** da çap olunur: kassada **Reports** (yuxarı zolaq və Open shift ekranı) və ERP → **Shifts** → smenanı aç → **Print Z report**.
 
 **Logo**: qəbz və hesab çekinin üstündə Passengers logosu çap olunur (`public/img/receipt-logo.pbm` — 288 nöqtə enində qara-ağ şəkil, 80 mm-də enin yarısı; ERP-də önizləmə `receipt-logo.png`, fonu şəffaf). Settings → "Logo on receipts" ilə bağlanır; bağlı olanda "Receipt text"-in ilk sətri böyük yazılır. Logoda ad artıq var, ona görə yuxarı mətndə yalnız ünvan qalır. Yeni logo: `magick logo.png -trim -colorspace gray -resize 288x -threshold 60% public/img/receipt-logo.pbm`, sonra `magick public/img/receipt-logo.pbm -transparent white public/img/receipt-logo.png`.

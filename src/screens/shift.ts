@@ -5,7 +5,8 @@
 //               then "Close shift" or "Hand over" to the next person
 //   Hand over → next person picks their name and types their PIN
 //   Report    → Z report of a closed shift (can be printed any time later)
-//   Reports   → list of recent shifts: open any Z report, print X for the open shift
+//   Reports   → recent days (whole-day report) and shifts (Z reports; X for the open shift)
+//   Day       → /pos/day/2026-11-18: one working day, all shifts together, everything sold
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from './html.ts';
@@ -15,6 +16,7 @@ import { page, type Flash } from './layout.ts';
 import { azn } from '../logic/money.ts';
 import type { User } from '../logic/auth.ts';
 import type { ShiftSummary, Shift } from '../logic/shifts.ts';
+import type { DayReport, WorkDay } from '../logic/reports.ts';
 import { personCard, pinPad } from './login.ts';
 
 const time = (dt: string | null) => (dt ? dt.slice(11, 16) : '—');
@@ -156,14 +158,63 @@ export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: 
   </div>`);
 }
 
+/** One working day: totals, its shifts, everything sold — and the button to print it. */
+export function dayReportScreen(r: DayReport, canPrintReports: boolean, flash: Flash | null): SafeHtml {
+  return authPage('Day report', flash, html`
+  <div class="p-auth__head">
+    <h1 class="t-title1">${day(r.date)} · whole day</h1>
+    <p class="t-subhead t-secondary">${r.shifts.length} ${r.shifts.length === 1 ? 'shift' : 'shifts'}${r.shifts.some((s) => !s.shift.closed_at) ? ' · one is still open, totals so far' : ''}. A day ends at 02:00.</p>
+  </div>
+  <div class="p-stats">
+    <div class="p-stat"><span class="t-footnote t-secondary">Sales</span><span class="p-stat__value num">${azn(r.day.revenue)}</span><span class="t-footnote t-secondary num">${r.day.orders} paid ${r.day.orders === 1 ? 'order' : 'orders'}</span></div>
+    <div class="p-stat"><span class="t-footnote t-secondary">Cash</span><span class="p-stat__value num">${azn(r.day.cash)}</span></div>
+    <div class="p-stat"><span class="t-footnote t-secondary">Card</span><span class="p-stat__value num">${azn(r.day.card)}</span></div>
+  </div>
+  <ul class="p-list">
+    ${r.shifts.map((s) => html`
+    <li class="p-row"><div class="p-row__main">Shift ${s.shift.shift_no} <span class="t-footnote t-secondary num">${time(s.shift.opened_at)}–${s.shift.closed_at ? time(s.shift.closed_at) : 'open'} · ${s.shift.opened_by_name}</span></div><span class="p-row__end num">${azn(s.revenue)}</span></li>`)}
+    ${r.otherDay ? html`<li class="p-row"><div class="p-row__main">Tables opened or paid on another day <span class="t-footnote t-secondary">a sale belongs to the day its table was opened</span></div><span class="p-row__end num">${r.otherDay > 0 ? '' : '−'}${azn(Math.abs(r.otherDay))}</span></li>` : ''}
+    ${r.day.discount ? html`<li class="p-row"><div class="p-row__main">Discounts <span class="t-footnote t-secondary">already off the sales</span></div><span class="p-row__end num">−${azn(r.day.discount)}</span></li>` : ''}
+    ${r.cashOut ? html`<li class="p-row"><div class="p-row__main">Cash out <span class="t-footnote t-secondary">taken from the drawer</span></div><span class="p-row__end num p-delta--minus">−${azn(r.cashOut)}</span></li>` : ''}
+    ${r.day.treatItems ? html`<li class="p-row"><div class="p-row__main">Treats</div><span class="p-row__end num">${r.day.treatItems} ${r.day.treatItems === 1 ? 'item' : 'items'}</span></li>` : ''}
+    <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${r.staffItems} ${r.staffItems === 1 ? 'item' : 'items'}</span></li>
+  </ul>
+  ${r.products.length ? html`
+  <h2 class="t-title3" style="margin:0">Sold</h2>
+  <ul class="p-list">
+    ${r.products.map((p) => html`
+    <li class="p-row"><div class="p-row__main">${p.name}</div><span class="t-subhead t-secondary num">× ${p.qty}</span><span class="p-row__end num">${azn(p.revenue)}</span></li>`)}
+  </ul>` : ''}
+  <div class="p-inline" style="justify-content:center">
+    ${canPrintReports && r.shifts.length ? html`<form method="post" action="/pos/day/${r.date}/print"><button class="p-btn p-btn--filled p-btn--lg">Print day report</button></form>` : ''}
+    <a class="p-btn p-btn--plain p-btn--lg" href="/pos/reports">All reports</a>
+  </div>`);
+}
+
 /** Reports list in the POS: every recent shift with its Z report; X for the open one. */
-export function reportsScreen(list: (Shift & { revenue: number })[], canPrintReports: boolean, flash: Flash | null): SafeHtml {
+export function reportsScreen(days: WorkDay[], list: (Shift & { revenue: number })[], canPrintReports: boolean, flash: Flash | null): SafeHtml {
   const open = list.find((s) => !s.closed_at);
   return authPage('Reports', flash, html`
   <div class="p-auth__head">
-    <h1 class="t-title1">Shift reports</h1>
-    <p class="t-subhead t-secondary">Open any closed shift to see or print its Z report.</p>
+    <h1 class="t-title1">Reports</h1>
+    <p class="t-subhead t-secondary">A whole day with all its shifts, or one shift (Z report).</p>
   </div>
+  ${days.length ? html`
+  <h2 class="t-title3" style="margin:0">Whole day</h2>
+  <ul class="p-list">
+    ${days.map((d) => html`
+    <li>
+      <a class="p-row p-row--link" href="/pos/day/${d.date}">
+        <div class="p-row__main">
+          <span class="t-headline">${day(d.date)}</span>
+          <span class="t-footnote t-secondary num">${d.orders} paid ${d.orders === 1 ? 'order' : 'orders'} · ${d.shifts} ${d.shifts === 1 ? 'shift' : 'shifts'}</span>
+        </div>
+        <span class="t-subhead num">${azn(d.revenue)}</span>
+        <span class="p-row__end t-secondary">Day report ›</span>
+      </a>
+    </li>`)}
+  </ul>
+  <h2 class="t-title3" style="margin:0">Shifts</h2>` : ''}
   ${open && canPrintReports ? html`
   <form method="post" action="/pos/shift/x?back=/pos/reports" style="text-align:center">
     <button class="p-btn p-btn--tinted">Print X report · shift #${open.id} (open)</button>

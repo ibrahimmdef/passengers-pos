@@ -64,7 +64,7 @@ import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
 import * as ing from '../logic/ingredients.ts';
 import { allProductCosts, productCost } from '../logic/costs.ts';
-import { costFromInput, qtyFromDelivery } from '../logic/units.ts';
+import { costFromInput, formatQty, qtyFromDelivery } from '../logic/units.ts';
 import * as tablesAdmin from '../logic/tables-admin.ts';
 import * as reports from '../logic/reports.ts';
 import type { SafeHtml } from '../screens/html.ts';
@@ -633,6 +633,15 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     send(reply, shiftDetailScreen(z, expenses.shiftCashOuts(db, z.shift.id), reports.ordersInShift(db, z.shift.id), settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
   });
 
+  /** A whole working day on paper: all its shifts together */
+  app.post<{ Params: { date: string } }>('/admin/shifts/day/:date/print', (req, reply) => {
+    handleForm(reply, '/admin/shifts', () => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.date)) throw new UserError('Choose a date.');
+      printing.printDayReport(db, req.params.date);
+      return 'Day report sent to the printer';
+    });
+  });
+
   /** Z for a closed shift, X for the open one. Back to where the button was. */
   app.post<IdParams & { Querystring: { from?: string } }>('/admin/shifts/:id/print', (req, reply) => {
     const id = Number(req.params.id);
@@ -806,14 +815,18 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         const qty = qtyFromDelivery(req.body[`qty_${key}`], item.unit);
         if (qty === null) throw new UserError(`${item.name}: quantity is not a number.`);
         if (!isOn(req.body[`take_${key}`])) continue;
-        if (qty > 0) lines.push({ kind: item.kind, id: item.id, qty, price: optionalMoney(req.body[`price_${key}`], `${item.name} price`) });
+        if (qty === 0) throw new UserError(`${item.name} is ticked, but how much came is empty. Nothing was saved.`);
+        lines.push({ kind: item.kind, id: item.id, qty, price: optionalMoney(req.body[`price_${key}`], `${item.name} price`) });
       }
       const paidFrom = req.body.paid_from ?? '';
       suppliers.receiveDelivery(db, id, {
         lines, other: optionalMoney(req.body.other, 'Other goods'), note: req.body.note ?? '', date: req.body.date ?? '',
         paidNow: null, paidInFull: paidFrom !== '', paidFrom,
       }, req.user?.id ?? null);
-      return paidFrom ? `Order received and paid (${paidFrom === 'bank' ? 'bank' : 'cash'}) · stock updated` : 'Order received · stock updated · not paid yet';
+      // say what went up, so it is clear the stock moved: "Milk +12 L"
+      const names = lines.map((l) => { const i = items.get(`${l.kind}_${l.id}`)!; return `${i.name} +${formatQty(l.qty, i.unit)}`; });
+      const added = names.length ? `Added to stock: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'Saved · nothing added to stock';
+      return `${added} · ${paidFrom ? `paid (${paidFrom === 'bank' ? 'bank' : 'cash'})` : 'not paid yet'}`;
     });
   });
 

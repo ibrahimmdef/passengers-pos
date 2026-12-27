@@ -113,7 +113,10 @@ export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash
         const orders = list.reduce((sum, s) => sum + s.orders, 0);
         return html`
     <section class="p-section">
-      <h2>${dayTitle(day)} · <span class="num">${azn(revenue)}</span> <span class="t-subhead t-secondary">${orders} ${orders === 1 ? 'order' : 'orders'} · ${list.length} ${list.length === 1 ? 'shift' : 'shifts'}</span></h2>
+      <div class="p-inline" style="justify-content:space-between">
+        <h2>${dayTitle(day)} · <span class="num">${azn(revenue)}</span> <span class="t-subhead t-secondary">${orders} ${orders === 1 ? 'order' : 'orders'} · ${list.length} ${list.length === 1 ? 'shift' : 'shifts'}</span></h2>
+        ${canPrint ? html`<form method="post" action="/admin/shifts/day/${day}/print"><button class="p-btn p-btn--tinted p-btn--sm">Print day report</button></form>` : ''}
+      </div>
       <div class="p-table-wrap">
         <table class="p-table p-table--compact">
           <thead><tr><th>Shift</th><th>Time</th><th>Who</th><th class="r">Sales</th><th class="r">Cash difference</th><th class="r">Report</th></tr></thead>

@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { connect } from 'node:net';
 import { type Db, one, all, run } from '../database/db.ts';
 import { getSettings, type Settings, type PrinterMode } from './settings.ts';
-import { shiftReportTicket, testTicket, toAscii, type Line, type Ticket } from './tickets.ts';
+import { shiftReportTicket, dayReportTicket, testTicket, toAscii, type Line, type Ticket } from './tickets.ts';
+import { dayReport } from './reports.ts';
 import { shiftSummary } from './shifts.ts';
 import { UserError } from './errors.ts';
 
@@ -237,6 +238,15 @@ export function printShiftReport(db: Db, kind: 'X' | 'Z', shiftId: number): void
   const summary = shiftSummary(db, shiftId);
   if (kind === 'Z' && !summary.shift.closed_at) throw new UserError('A Z report is for a closed shift. Use the X report while the shift is open.');
   enqueue(db, kind === 'X' ? 'x_report' : 'z_report', `${kind} report · Shift #${shiftId}`, shiftReportTicket(kind, summary, settings.paperChars));
+}
+
+/** Queues the report of a whole working day: all its shifts together. */
+export function printDayReport(db: Db, date: string): void {
+  const settings = getSettings(db);
+  if (!settings.printReports) throw new UserError('Report printing is turned off in ERP → Settings.');
+  const report = dayReport(db, date);
+  if (report.shifts.length === 0) throw new UserError('There was no shift on this day.');
+  enqueue(db, 'z_report', `Day report · ${date}`, dayReportTicket(report, settings.paperChars));
 }
 
 export function printTestPage(db: Db): void {

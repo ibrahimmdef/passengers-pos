@@ -5,6 +5,7 @@
 //                       unit price, line total), treats as minus lines, Ara cəm, ENDİRİM %, YEKUN (big), payment
 //   • bill            — the same before payment, for the guest to check (no payment lines)
 //   • X / Z report    — shift totals (X = so far, Z = closed shift)
+//   • day report      — the whole working day: all shifts together, and everything sold
 //   • test page
 // A ticket is a list of lines; printing.ts turns it into printer bytes.
 // Text keeps the Azerbaijani letters (ə ş ç ğ ı ö ü); printing.ts prints them with the
@@ -13,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────
 import type { Qepik } from './types.ts';
 import type { ShiftSummary } from './shifts.ts';
+import type { DayReport } from './reports.ts';
 
 export type Line =
   // big = double width and height (half the characters fit); tall = double height only
@@ -222,6 +224,47 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
         row('DIFFERENCE', money(s.counted_cash - (s.expected_cash ?? 0)), true),
         ...(s.note ? [t(`Note: ${s.note}`)] : []),
       ] : []),
+      { feed: 3 },
+    ],
+  };
+}
+
+// ══ Day report ══════════════════════════════════════════════
+
+export function dayReportTicket(r: DayReport, width: number, at = new Date()): Ticket {
+  const row = (l: string, v: string, bold = false) => t(twoCols(l, v, width), { bold });
+  const open = r.shifts.some((s) => !s.shift.closed_at);
+  const hm = (dt: string | null) => (dt ? dt.slice(11, 16) : 'open');
+  return {
+    lines: [
+      t('DAY REPORT', { big: true, align: 'center', bold: true }),
+      t(`${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.${r.date.slice(0, 4)}`, { align: 'center', bold: true }),
+      ...(open ? [t('A shift is still open - totals so far', { align: 'center' })] : []),
+      { rule: true },
+      row('Printed', when(at)),
+      { rule: true },
+      row('Paid orders', String(r.day.orders)),
+      row('SALES AZN', money(r.day.revenue), true),
+      row('  Cash', money(r.day.cash)),
+      row('  Card', money(r.day.card)),
+      ...(r.day.discount ? [row('Discounts', `-${money(r.day.discount)}`)] : []),
+      ...(r.cashOut ? [row('Cash out', `-${money(r.cashOut)}`)] : []),
+      ...(r.day.treatItems ? [row('Treats (free)', `${r.day.treatItems} items`)] : []),
+      row('Staff use (not sales)', `${r.staffItems} items`),
+      { rule: true },
+      t('SHIFTS', { bold: true }),
+      ...r.shifts.flatMap((s) => {
+        const counted = s.shift.counted_cash;
+        return [
+          row(`${s.shift.shift_no}. ${hm(s.shift.opened_at)}-${hm(s.shift.closed_at)} ${s.shift.opened_by_name}`, money(s.revenue)),
+          ...(s.shift.closed_at ? [row('   Cash difference', counted === null ? 'not counted' : money(counted - (s.shift.expected_cash ?? 0)))] : []),
+        ];
+      }),
+      { rule: true },
+      ...(r.otherDay ? [row('Tables opened / paid on another day', money(r.otherDay)), { rule: true } as Line] : []),
+      t('SOLD', { bold: true }),
+      ...r.products.map((p) => row(`${p.qty} x ${p.name}`, money(p.revenue))),
+      ...(r.products.length ? [] : [t('Nothing yet')]),
       { feed: 3 },
     ],
   };

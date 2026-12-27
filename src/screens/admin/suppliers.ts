@@ -126,7 +126,7 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
           <div class="p-field"><span>Paid</span>${paidFromChoice()}</div>
           <div class="p-field"><label for="p-note">Note</label><input class="p-input" id="p-note" name="note" placeholder="optional" maxlength="160"></div>
         </div>
-        <span class="p-field__hint">Written down as an expense (Suppliers). We owe them this much less.</span>
+        <span class="p-field__hint">Money only: stock does not change here. When goods come, use “New order” above.</span>
         <div class="p-form__actions"><button class="p-btn p-btn--filled">Record payment</button></div>
       </form>
     </section>

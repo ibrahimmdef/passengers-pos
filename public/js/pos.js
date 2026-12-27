@@ -158,8 +158,26 @@
   document.addEventListener('input', (e) => {
     if (!e.target.closest('form[data-order]')) return;
     const box = e.target.closest('tr')?.querySelector('input[type=checkbox]');
-    if (box && e.target.value.trim()) box.checked = true;
+    if (box && e.target !== box && e.target.value.trim()) box.checked = true;   // the box itself can be unticked
   });
+
+  // Supplier order: a mistake is caught before sending, so what was typed is not lost
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest?.('form[data-order]');
+    if (!form) return;
+    const amount = (tr, name) => Number((tr.querySelector(`input[name^="${name}_"]`)?.value ?? '').replace(',', '.')) || 0;
+    const rows = [...form.querySelectorAll('tr')].filter((tr) => tr.querySelector('input[type=checkbox]')?.checked);
+    const name = (tr) => tr.dataset.find;
+    const noQty = rows.find((tr) => amount(tr, 'qty') <= 0);
+    const other = Number((form.elements.other?.value ?? '').replace(',', '.')) || 0;
+    const problem = rows.length === 0 && !other ? 'Tick what came and write how much. Nothing was saved.'
+      : noQty ? `${name(noQty)}: write how much came. Nothing was saved.`
+        : !other && !rows.some((tr) => amount(tr, 'price') > 0) ? 'Write the price. Nothing was saved.' : '';
+    if (!problem) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    showToast(problem, 'danger');
+  }, true);
 
   // Search ([data-search], one per page): leaves only the rows / tick boxes with the typed words.
   // Letters match without their marks ("sud" finds "Süd", "seker" finds "Şəkər"). A hidden row keeps

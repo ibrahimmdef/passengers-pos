@@ -7,6 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, one, all } from '../database/db.ts';
 import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
+import { shiftSummary, type ShiftSummary } from './shifts.ts';
 import type { Qepik } from './types.ts';
 import type { Unit } from './units.ts';
 import { SPENT_KEY } from './expenses.ts';
@@ -380,6 +381,58 @@ export function salesByHour(db: Db, endDate: string, days: number): HourSales[] 
     GROUP BY hour`, endDate, `-${days} days`, endDate);
   const byHour = new Map(rows.map((r) => [r.hour, r]));
   return Array.from({ length: 24 }, (_, hour) => byHour.get(hour) ?? { hour, orders: 0, revenue: 0 });
+}
+
+// ══ Whole-day report ════════════════════════════════════════
+
+export interface DayReport {
+  /** Working day (ends at 02:00) */
+  date: string;
+  day: DayResult;
+  /** Every shift of that day, in order — the last one may still be open */
+  shifts: ShiftSummary[];
+  /** Everything sold that day, best sellers first */
+  products: TopProduct[];
+  staffItems: number;
+  /** Cash taken from the drawer that day (POS "Cash out") */
+  cashOut: Qepik;
+  /**
+   * Day sales − the shifts' sales. Not 0 when a table was opened on one day and paid on the next:
+   * the sale belongs to the day it was opened, the money to the shift that took it.
+   */
+  otherDay: Qepik;
+}
+
+/** One working day with all its shifts together (a Z report is only one shift). */
+export function dayReport(db: Db, date: string): DayReport {
+  const shifts = all<{ id: number }>(db,
+    `SELECT id FROM shifts WHERE date(opened_at, '-${DAY_ENDS_AT_HOUR} hours') = ? ORDER BY id`, date).map((s) => shiftSummary(db, s.id));
+  const day = dailyResults(db, date, 1)[0]!;
+  return {
+    date,
+    day,
+    otherDay: day.revenue - shifts.reduce((sum, s) => sum + s.revenue, 0),
+    shifts,
+    products: topProductsBetween(db, date, date, 1000).filter((p) => p.qty > 0),
+    staffItems: salesByType(db, date).staff.items,
+    cashOut: shifts.reduce((sum, s) => sum + s.cashOut, 0),
+  };
+}
+
+export interface WorkDay {
+  date: string;
+  shifts: number;
+  orders: number;
+  revenue: Qepik;
+}
+
+/** The last working days that had a shift, newest first. */
+export function workDays(db: Db, limit = 14): WorkDay[] {
+  return all<WorkDay>(db, `
+    SELECT d.date, d.shifts, count(o.id) AS orders, coalesce(sum(o.total), 0) AS revenue
+    FROM (SELECT date(opened_at, '-${DAY_ENDS_AT_HOUR} hours') AS date, count(*) AS shifts FROM shifts GROUP BY 1) d
+    LEFT JOIN orders o ON o.business_date = d.date AND o.status = 'paid'
+    GROUP BY d.date ORDER BY d.date DESC LIMIT ?`, limit);
 }
 
 // ══ Monthly report ══════════════════════════════════════════

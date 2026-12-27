@@ -10,7 +10,7 @@ import * as printing from '../src/logic/printing.ts';
 import { saveSettings } from '../src/logic/settings.ts';
 import { currentShift, closeShift } from '../src/logic/shifts.ts';
 import * as shiftsModule from '../src/logic/shifts.ts';
-import { salesByHour } from '../src/logic/reports.ts';
+import { salesByHour, dayReport, workDays } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { toAscii, printable, type Line } from '../src/logic/tickets.ts';
 
@@ -147,4 +147,29 @@ test('a Z report can be printed any time later, even after the next shift opened
   const z = jobs(db).at(-1)!;
   assert.equal(z.kind, 'z_report');
   assert.match(text(z.body), new RegExp(`Shift #${first.id}`));
+});
+
+test('day report: all shifts of the day together, and everything sold', () => {
+  const { db, latte, mocha, table } = setup();
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'cash', received: 580, cardPart: null } as Parameters<typeof orders.pay>[2]);
+  closeShift(db, 1, currentShift(db)!.opening_cash + 580, '');
+  shiftsModule.openShift(db, 1, 0);
+  orders.addItem(db, table, mocha);
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'card', received: null, cardPart: null } as Parameters<typeof orders.pay>[2]);
+
+  const r = dayReport(db, businessDate());
+  assert.equal(r.shifts.length, 2);
+  assert.equal(r.day.revenue, 580 + 1230);
+  assert.equal(r.shifts.reduce((sum, s) => sum + s.revenue, 0), r.day.revenue);
+  assert.deepEqual(r.products.map((p) => [p.name, p.qty]), [['Latte', 2], ['Mocha', 1]]);
+  assert.deepEqual(workDays(db).map((d) => [d.shifts, d.orders, d.revenue]), [[2, 2, 1810]]);
+
+  printing.printDayReport(db, businessDate());
+  const job = jobs(db).at(-1)!;
+  assert.match(job.title, /^Day report/);
+  assert.match(text(job.body), /SALES AZN +18\.10/);
+  assert.match(text(job.body), /2 x Latte +11\.60/);
+  assert.throws(() => printing.printDayReport(db, '2020-01-01'), /no shift/);
 });
