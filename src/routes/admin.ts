@@ -29,6 +29,7 @@
 //   GET  /admin/cash?month=&check=&actual=&date=  cash and bank balance; check a count
 //   POST /admin/cash/count | transfer | owner | :id/remove
 //   GET  /admin/shifts              all shifts with cash difference
+//   GET  /admin/shifts/cash?month=  drawer money from shift to shift (information only)
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
 //   POST /admin/settings(/test|/retry|/menu)  /menu = which ERP menu items are shown
 //   GET  /admin/shifts/:id          one shift: full Z (or X) report
@@ -81,7 +82,7 @@ import { stockScreen, countedNewScreen, countedItemScreen } from '../screens/adm
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
-import { usersScreen, userFormScreen, shiftsScreen, shiftDetailScreen } from '../screens/admin/people.ts';
+import { usersScreen, userFormScreen, shiftsScreen, shiftDetailScreen, drawerScreen } from '../screens/admin/people.ts';
 import { settingsScreen } from '../screens/admin/settings.ts';
 import * as settingsLogic from '../logic/settings.ts';
 import * as printing from '../logic/printing.ts';
@@ -626,6 +627,13 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id`).map((r) => [r.shift_id, r]));
     const list = shiftsLogic.listShifts(db).map((s) => ({ ...s, revenue: totals.get(s.id)?.revenue ?? 0, orders: totals.get(s.id)?.orders ?? 0 }));
     send(reply, shiftsScreen(list, settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
+  });
+
+  app.get<{ Querystring: { month?: string } }>('/admin/shifts/cash', (req, reply) => {
+    const month = monthFrom(req.query.month);
+    send(reply, drawerScreen(shiftsLogic.drawerHistory(db, month), {
+      month, previousMonth: reports.shiftMonth(month, -1), nextMonth: reports.shiftMonth(month, 1), isCurrentMonth: month === reports.currentMonth(),
+    }));
   });
 
   app.get<IdParams & FlashQuery>('/admin/shifts/:id', (req, reply) => {

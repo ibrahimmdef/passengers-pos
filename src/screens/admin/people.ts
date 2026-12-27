@@ -3,16 +3,18 @@
 //   /admin/users      people who can log in, their role and PIN
 //   /admin/users/:id  edit a person (name, role, new PIN, active)
 //   /admin/shifts     all shifts with sales and cash difference
+//   /admin/shifts/cash  drawer money from shift to shift: left → started with → counted
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
-import type { Shift, ShiftSummary } from '../../logic/shifts.ts';
+import type { DrawerRow, Shift, ShiftSummary } from '../../logic/shifts.ts';
 import { statCard } from './layout.ts';
 import { categoryLabel, type Expense } from '../../logic/expenses.ts';
 import type { SaleRow } from '../../logic/reports.ts';
 import { ordersTable } from './sales.ts';
+import { monthSwitcher } from './month.ts';
 
 export function usersScreen(users: User[], flash: Flash | null): SafeHtml {
   return adminPage({
@@ -106,6 +108,7 @@ export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash
     section: 'shifts',
     subtitle: 'Day by day. A working day ends at 02:00. Open a shift to see or print its Z report — any time later.',
     flash,
+    actions: html`<a class="p-btn p-btn--tinted" href="/admin/shifts/cash">Cash between shifts</a>`,
     body: shifts.length === 0
       ? emptyState('No shifts yet', 'Shifts are opened on the POS before selling.')
       : html`${[...days].map(([day, list]) => {
@@ -145,6 +148,56 @@ export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash
       </div>
     </section>`;
       })}`,
+  });
+}
+
+const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${azn(Math.abs(v))}`;
+
+/** Drawer money from shift to shift: what was left, what the next shift started with, what it counted at the end. */
+export function drawerScreen(rows: DrawerRow[], d: { month: string; previousMonth: string; nextMonth: string; isCurrentMonth: boolean }): SafeHtml {
+  const sum = (pick: (r: DrawerRow) => number | null) => rows.reduce((t, r) => t + (pick(r) ?? 0), 0);
+  const between = sum((r) => r.between);
+  const during = sum((r) => r.during);
+  const notCounted = rows.filter((r) => r.closed_at && r.counted === null).length;
+  const delta = (v: number | null, none: string, zero = 'Same') => (v === null
+    ? html`<span class="t-secondary">${none}</span>`
+    : v === 0 ? html`<span class="t-secondary">${zero}</span>`
+      : html`<span class="t-headline ${v > 0 ? 'p-delta--plus' : 'p-delta--minus'}">${signed(v)}</span>`);
+
+  return adminPage({
+    title: 'Cash between shifts',
+    section: 'shifts',
+    subtitle: 'How the drawer money changed from one shift to the next. For information only: it is not an expense and does not change the profit.',
+    actions: html`<div class="p-inline"><a class="p-btn p-btn--plain" href="/admin/shifts">‹ All shifts</a>${monthSwitcher('/admin/shifts/cash', d)}</div>`,
+    body: rows.length === 0
+      ? emptyState('No shifts in this month', 'Shifts are opened on the POS before selling.')
+      : html`
+    <div class="p-stats">
+      ${statCard('Between shifts', signed(between), between < 0 ? 'taken out while no shift was open' : between > 0 ? 'put in while no shift was open' : 'nothing taken or added')}
+      ${statCard('During shifts', signed(during), 'counted − should be')}
+      ${statCard('Not counted', String(notCounted), notCounted ? 'closed by itself at 02:00, cash not counted' : 'every closed shift was counted')}
+    </div>
+    <div class="p-table-wrap">
+      <table class="p-table p-table--compact">
+        <thead><tr><th>Shift</th><th class="r">Last shift left</th><th class="r">Started with</th><th class="r">Between shifts</th><th class="r">Cash sales</th><th class="r">Cash out</th><th class="r">Should be</th><th class="r">Counted</th><th class="r">In the shift</th></tr></thead>
+        <tbody>
+          ${rows.map((r) => html`
+          <tr>
+            <td><a class="t-headline p-link p-nowrap" href="/admin/shifts/${r.id}">${when(`${r.work_day} 00:00`).slice(0, 5)} · Shift ${r.shift_no}</a>
+              <div class="t-footnote t-secondary num">${r.opened_at.slice(11, 16)}–${r.closed_at ? r.closed_at.slice(11, 16) : 'open'} · ${r.opened_by_name}</div></td>
+            <td class="r">${r.left === null ? '—' : azn(r.left)}${r.left !== null && !r.leftCounted ? html`<div class="t-footnote t-secondary">not counted</div>` : ''}</td>
+            <td class="r">${azn(r.opening)}</td>
+            <td class="r">${delta(r.between, 'First shift')}</td>
+            <td class="r">${azn(r.cashSales)}</td>
+            <td class="r">${r.cashOut ? `−${azn(r.cashOut)}` : '—'}</td>
+            <td class="r">${azn(r.expected)}</td>
+            <td class="r">${r.counted === null ? '—' : azn(r.counted)}</td>
+            <td class="r">${delta(r.during, r.closed_at ? 'Not counted' : 'Open', 'Exact')}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+    </div>
+    <p class="t-footnote t-secondary" style="margin:0">Between shifts = started with − what the last shift left. Example: a shift ended with 52.00 ₼ and the next one started with 20.00 ₼ → −32.00 ₼ was taken from the drawer in between. “Not counted”: the shift closed by itself, so we use what should have been in the drawer.</p>`,
   });
 }
 

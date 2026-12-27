@@ -5,7 +5,8 @@
 //               then "Close shift" or "Hand over" to the next person
 //   Hand over → next person picks their name and types their PIN
 //   Report    → Z report of a closed shift (can be printed any time later)
-//   Reports   → recent days (whole-day report) and shifts (Z reports; X for the open shift)
+//   Reports   → recent days (whole-day report) and shifts (Z reports; X for the open shift);
+//               staff get today only, an admin every day
 //   Day       → /pos/day/2026-11-18: one working day, all shifts together, everything sold
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ function authPage(title: string, flash: Flash | null, body: SafeHtml): SafeHtml 
   return page({ title, theme: 'dark', flash, body: html`<main class="p-auth p-auth--wide">${body}</main>` });
 }
 
-export function openShiftScreen(user: User, lastShift: Shift | null, flash: Flash | null): SafeHtml {
+export function openShiftScreen(user: User, lastShift: Shift | null, mayOpenReport: boolean, flash: Flash | null): SafeHtml {
   const suggested = lastShift?.counted_cash ?? null;
   return authPage('Open shift', flash, html`
   <div class="p-auth__head">
@@ -46,7 +47,7 @@ export function openShiftScreen(user: User, lastShift: Shift | null, flash: Flas
     <button class="p-btn p-btn--filled p-btn--lg p-btn--block">Open shift</button>
   </form>
   <div class="p-inline" style="justify-content:center">
-    ${lastShift?.closed_at ? html`<a class="p-btn p-btn--tinted" href="/pos/shift/${lastShift.id}">Z report of shift ${lastShift.shift_no}, ${day(lastShift.work_day)}</a>` : ''}
+    ${lastShift?.closed_at && mayOpenReport ? html`<a class="p-btn p-btn--tinted" href="/pos/shift/${lastShift.id}">Z report of shift ${lastShift.shift_no}, ${day(lastShift.work_day)}</a>` : ''}
     <a class="p-btn p-btn--plain" href="/pos/reports">All reports</a>
     ${user.role === 'admin' ? html`<a class="p-btn p-btn--tinted" href="/admin">Go to ERP without a shift</a>` : ''}
     <form method="post" action="/pos/lock"><button class="p-btn p-btn--plain">Lock</button></form>
@@ -192,12 +193,12 @@ export function dayReportScreen(r: DayReport, canPrintReports: boolean, flash: F
 }
 
 /** Reports list in the POS: every recent shift with its Z report; X for the open one. */
-export function reportsScreen(days: WorkDay[], list: (Shift & { revenue: number })[], canPrintReports: boolean, flash: Flash | null): SafeHtml {
+export function reportsScreen(days: WorkDay[], list: (Shift & { revenue: number })[], canPrintReports: boolean, onlyToday: boolean, flash: Flash | null): SafeHtml {
   const open = list.find((s) => !s.closed_at);
   return authPage('Reports', flash, html`
   <div class="p-auth__head">
     <h1 class="t-title1">Reports</h1>
-    <p class="t-subhead t-secondary">A whole day with all its shifts, or one shift (Z report).</p>
+    <p class="t-subhead t-secondary">${onlyToday ? 'Today only. Older reports are for admins.' : 'A whole day with all its shifts, or one shift (Z report).'}</p>
   </div>
   ${days.length ? html`
   <h2 class="t-title3" style="margin:0">Whole day</h2>

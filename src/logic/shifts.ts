@@ -71,6 +71,61 @@ export function openShift(db: Db, userId: number, openingCash: Qepik): Shift {
   });
 }
 
+/** One shift's drawer: what the last shift left, what this one started with, what it ended with. */
+export interface DrawerRow {
+  id: number;
+  work_day: string;
+  shift_no: number;
+  opened_at: string;
+  closed_at: string | null;
+  opened_by_name: string;
+  closed_by_name: string | null;
+  /** Cash the shift before ended with (counted, or what should have been there); null = first shift ever */
+  left: Qepik | null;
+  /** false = the shift before was not counted, `left` is what should have been there */
+  leftCounted: boolean;
+  opening: Qepik;
+  /** opening − left: money put in (+) or taken out (−) while no shift was open */
+  between: Qepik | null;
+  cashSales: Qepik;
+  cashOut: Qepik;
+  /** opening + cash sales − cash out */
+  expected: Qepik;
+  counted: Qepik | null;
+  /** counted − expected: missing (−) or extra (+) in the shift itself; null = open or not counted */
+  during: Qepik | null;
+}
+
+/**
+ * How the drawer money moved from shift to shift in a month, newest first.
+ * For information only: nothing here is an expense or changes the profit.
+ */
+export function drawerHistory(db: Db, month: string): DrawerRow[] {
+  const cash = new Map(all<{ id: number; v: number }>(db,
+    "SELECT shift_id AS id, sum(cash_amount) AS v FROM orders WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id").map((r) => [r.id, r.v]));
+  const out = new Map(all<{ id: number; v: number }>(db,
+    "SELECT shift_id AS id, sum(amount) AS v FROM expenses WHERE paid_from = 'drawer' AND shift_id IS NOT NULL GROUP BY shift_id").map((r) => [r.id, r.v]));
+  let before: DrawerRow | null = null;
+  const rows: DrawerRow[] = [];
+  for (const s of all<Shift>(db, `${SHIFT_SELECT} ORDER BY s.id`)) {
+    const cashSales = cash.get(s.id) ?? 0;
+    const cashOut = out.get(s.id) ?? 0;
+    const expected = s.expected_cash ?? s.opening_cash + cashSales - cashOut;
+    const left: Qepik | null = before ? before.counted ?? before.expected : null;
+    const row: DrawerRow = {
+      id: s.id, work_day: s.work_day, shift_no: s.shift_no, opened_at: s.opened_at, closed_at: s.closed_at,
+      opened_by_name: s.opened_by_name, closed_by_name: s.closed_by_name,
+      left, leftCounted: before !== null && before.counted !== null,
+      opening: s.opening_cash, between: left === null ? null : s.opening_cash - left,
+      cashSales, cashOut, expected, counted: s.counted_cash,
+      during: s.counted_cash === null ? null : s.counted_cash - expected,
+    };
+    if (s.work_day.startsWith(month)) rows.push(row);
+    before = row;
+  }
+  return rows.reverse();
+}
+
 export interface ShiftSummary {
   shift: Shift;
   /** Paid orders */

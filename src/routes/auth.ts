@@ -20,11 +20,12 @@
 //   POST /pos/shift/handover/:id  check their PIN, close + open for them in one step
 //   GET  /pos/shift/:id         Z report of a shift
 //   POST /pos/shift/:id/print   print the Z report
+//   Reports: an admin sees every day; everyone else only today's working day (checked here, not just hidden).
 // ─────────────────────────────────────────────────────────────
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../database/db.ts';
 import { UserError } from '../logic/errors.ts';
-import { parseAzn } from '../logic/money.ts';
+import { parseAzn, businessDate } from '../logic/money.ts';
 import * as auth from '../logic/auth.ts';
 import * as shifts from '../logic/shifts.ts';
 import type { SafeHtml } from '../screens/html.ts';
@@ -48,6 +49,10 @@ function safeNext(next: string | undefined): string {
 }
 
 const withError = (url: string, message: string) => `${url}${url.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`;
+
+/** Admins see the reports of every day, everyone else only of the current working day (it ends at 02:00). */
+const maySee = (user: auth.User | null, workDay: string) => user?.role === 'admin' || workDay === businessDate();
+const ONLY_TODAY = withError('/pos/reports', 'You can see today’s reports only. Ask an admin for older ones.');
 
 export default async function authRoutes(app: FastifyInstance, { db }: { db: Db }) {
   const send = (reply: FastifyReply, content: SafeHtml) => reply.type('text/html; charset=utf-8').send(content.toString());
@@ -124,7 +129,8 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
   // ── shifts ──
   app.get<{ Querystring: Flashy }>('/pos/shift/open', (req, reply) => {
     if (shifts.currentShift(db)) return reply.redirect('/pos', 303);
-    send(reply, openShiftScreen(req.user!, shifts.listShifts(db, 1)[0] ?? null, flashFrom(req.query)));
+    const last = shifts.listShifts(db, 1)[0] ?? null;
+    send(reply, openShiftScreen(req.user!, last, last !== null && maySee(req.user, last.work_day), flashFrom(req.query)));
   });
 
   app.post<{ Body: Form }>('/pos/shift/open', (req, reply) => {
@@ -178,20 +184,22 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
     const revenue = new Map(all<{ shift_id: number; revenue: number }>(db,
       "SELECT shift_id, sum(total) AS revenue FROM orders WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id")
       .map((r) => [r.shift_id, r.revenue]));
-    const list = shifts.listShifts(db, 20).map((s) => ({ ...s, revenue: revenue.get(s.id) ?? 0 }));
-    send(reply, reportsScreen(workDays(db), list, getSettings(db).printReports, flashFrom(req.query)));
+    const list = shifts.listShifts(db, 20).filter((s) => maySee(req.user, s.work_day)).map((s) => ({ ...s, revenue: revenue.get(s.id) ?? 0 }));
+    send(reply, reportsScreen(workDays(db).filter((d) => maySee(req.user, d.date)), list, getSettings(db).printReports, req.user?.role !== 'admin', flashFrom(req.query)));
   });
 
   // ── whole day ──
   const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
   app.get<{ Params: { date: string }; Querystring: Flashy }>('/pos/day/:date', (req, reply) => {
     if (!isDate(req.params.date)) return reply.code(404).send('Not found');
+    if (!maySee(req.user, req.params.date)) return reply.redirect(ONLY_TODAY, 303);
     send(reply, dayReportScreen(dayReport(db, req.params.date), getSettings(db).printReports, flashFrom(req.query)));
   });
 
   app.post<{ Params: { date: string } }>('/pos/day/:date/print', (req, reply) => {
     const { date } = req.params;
     if (!isDate(date)) return reply.code(404).send('Not found');
+    if (!maySee(req.user, date)) return reply.redirect(ONLY_TODAY, 303);
     try {
       printDayReport(db, date);
       return reply.redirect(`/pos/day/${date}?saved=${encodeURIComponent('Day report sent to the printer')}`, 303);
@@ -238,12 +246,14 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
   app.get<{ Params: { id: string }; Querystring: Flashy }>('/pos/shift/:id', (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) return reply.code(404).send('Not found');
+    if (!maySee(req.user, shifts.getShift(db, id).work_day)) return reply.redirect(ONLY_TODAY, 303);
     send(reply, zReportScreen(shifts.shiftSummary(db, id), getSettings(db).printReports, flashFrom(req.query)));
   });
 
   app.post<{ Params: { id: string } }>('/pos/shift/:id/print', (req, reply) => {
     const id = Number(req.params.id);
     try {
+      if (!maySee(req.user, shifts.getShift(db, id).work_day)) return reply.redirect(ONLY_TODAY, 303);
       printShiftReport(db, 'Z', id);
       return reply.redirect(`/pos/shift/${id}?saved=${encodeURIComponent('Z report sent to the printer')}`, 303);
     } catch (err) {

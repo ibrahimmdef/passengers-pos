@@ -182,6 +182,8 @@ ERP → **Settings**: hər biri ayrıca açılıb-bağlanır.
 - **Guest receipt** — ödənişdən sonra qəbz. Başlıq və alt yazı Settings-də dəyişir.
 - **Smena nömrəsi hər gün 1-dən başlayır**: "Sun 27 Dec · Shift 1", "Shift 2"… (iş günü 02:00-da bitir).
 - **Pulsuz və ya qiyməti hələ bilinməyən mal**: tədarikçinin New order formasında qiyməti boş qoyun — stok artır, borc yazılmır, maya dəyəri dəyişmir.
+- **Hesabatları kim görür**: işçi kassadakı **Reports**-da yalnız bu günü görür və çap edir; köhnə günləri yalnız admin açır (ünvanı əl ilə yazsa da açılmır).
+- **Smenalar arası pul (Cash between shifts)**: ERP → **Shifts** → **Cash between shifts**. Əvvəlki smena neçə ilə bitib, növbəti neçə ilə başlayıb, arada nə qədər götürülüb və ya qoyulub, smenanın içində nə qədər əskik/artıq çıxıb. Yalnız məlumatdır: xərc deyil, mənfəəti dəyişmir.
 - **Bütün günün hesabatı (Day report)**: günün bütün smenaları bir yerdə, nağd/kart, satılan hər şeyin siyahısı. Kassada **Reports** → Whole day → günü seç → **Print day report**; ERP → **Shifts**-də hər günün yanında **Print day report**. Smena açıq olanda da çıxır (o ana qədər). Z hesabatı isə yalnız bir smenadır.
 - **X / Z reports** — X: açıq smenanın ara hesabatı, Z: bağlanmış smena. Z **istənilən vaxt sonra** da çap olunur: kassada **Reports** (yuxarı zolaq və Open shift ekranı) və ERP → **Shifts** → smenanı aç → **Print Z report**.
 
