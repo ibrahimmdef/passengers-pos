@@ -237,7 +237,7 @@ export function printShiftReport(db: Db, kind: 'X' | 'Z', shiftId: number): void
   if (!settings.printReports) throw new UserError('Report printing is turned off in ERP → Settings.');
   const summary = shiftSummary(db, shiftId);
   if (kind === 'Z' && !summary.shift.closed_at) throw new UserError('A Z report is for a closed shift. Use the X report while the shift is open.');
-  enqueue(db, kind === 'X' ? 'x_report' : 'z_report', `${kind} report · Shift #${shiftId}`, shiftReportTicket(kind, summary, settings.paperChars));
+  enqueue(db, kind === 'X' ? 'x_report' : 'z_report', `${kind} report · ${summary.shift.work_day} · Shift ${summary.shift.shift_no}`, shiftReportTicket(kind, summary, settings.paperChars));
 }
 
 /** Queues the report of a whole working day: all its shifts together. */

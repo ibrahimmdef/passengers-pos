@@ -146,7 +146,7 @@ test('a Z report can be printed any time later, even after the next shift opened
   printing.printShiftReport(db, 'Z', first.id);          // …and the old Z still prints
   const z = jobs(db).at(-1)!;
   assert.equal(z.kind, 'z_report');
-  assert.match(text(z.body), new RegExp(`Shift #${first.id}`));
+  assert.match(text(z.body), new RegExp(`Shift ${first.shift_no} - `));
 });
 
 test('day report: all shifts of the day together, and everything sold', () => {

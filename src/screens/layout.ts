@@ -86,7 +86,7 @@ export function navbar(title: string, ctx: PosContext, back?: { href: string; la
       <button class="p-btn p-btn--destructive p-btn--sm" title="Check the printer (power, paper, cable), then tap to print again">
         Printer: ${ctx.printFailures} not printed · Retry</button>
     </form>` : ''}
-    <span class="p-badge p-badge--ready num">Shift #${ctx.shift.id}</span>
+    <span class="p-badge p-badge--ready num">Shift ${ctx.shift.shift_no}</span>
     <button class="p-btn p-btn--tinted p-btn--sm p-user-btn" hx-get="/pos/switch" hx-target="#sheet-root" title="Switch user">
       <span class="p-user-btn__dot" aria-hidden="true"></span>${ctx.user.name}
     </button>

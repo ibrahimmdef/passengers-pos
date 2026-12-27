@@ -6,6 +6,7 @@
 //     offers only these; anything else can be added to their list.
 //   • Delivery = goods arrived: stock goes up (with the price, so the average
 //     cost updates) and we owe the supplier the total. Optionally paid at once.
+//     No price (empty or 0): stock still goes up, we owe nothing, the cost stays as it was.
 //   • Payment  = we paid them (all or part) → an expense in the "Suppliers"
 //     category, in cash or by bank → we owe less.
 //   • Owed = all deliveries − all payments. Below zero means we paid ahead.
@@ -232,7 +233,6 @@ export function receiveDelivery(db: Db, supplierId: number, input: DeliveryInput
   }
   const total = lines.reduce((sum, l) => sum + (l.price ?? 0), 0) + (input.other ?? 0);
   if (lines.length === 0 && !input.other) throw new UserError('Enter how much came of at least one item.');
-  if (total <= 0) throw new UserError('Enter the price of what came, so we know what we owe.');
 
   return tx(db, () => {
     const supplier = getSupplier(db, supplierId);
@@ -248,8 +248,8 @@ export function receiveDelivery(db: Db, supplierId: number, input: DeliveryInput
     const billId = run(db, 'INSERT INTO supplier_bills (supplier_id, date, amount, note, created_by) VALUES (?, ?, ?, ?, ?)',
       supplierId, input.date, total, note, userId).id;
     for (const l of lines) {
-      if (l.kind === 'ingredient') moveIngredient(db, l.id, 'receive', l.qty, supplier.name, l.price, billId);
-      else moveStock(db, l.id, 'receive', l.qty, supplier.name, l.price, billId);
+      if (l.kind === 'ingredient') moveIngredient(db, l.id, 'receive', l.qty, supplier.name, l.price || null, billId);
+      else moveStock(db, l.id, 'receive', l.qty, supplier.name, l.price || null, billId);
       addSupplierItem(db, supplierId, l.kind, l.id); // they bring it → keep it on their list
     }
     const paid = input.paidInFull ? total : input.paidNow;

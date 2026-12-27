@@ -125,7 +125,7 @@ export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash
               const diff = s.closed_at && s.counted_cash !== null ? s.counted_cash - (s.expected_cash ?? 0) : null;
               return html`
             <tr>
-              <td><a class="t-headline p-link" href="/admin/shifts/${s.id}">Shift ${s.shift_no}</a> <span class="t-footnote t-secondary num">#${s.id}</span></td>
+              <td><a class="t-headline p-link" href="/admin/shifts/${s.id}">Shift ${s.shift_no}</a></td>
               <td class="num p-nowrap">${s.opened_at.slice(11, 16)} – ${s.closed_at ? s.closed_at.slice(11, 16) : html`<span class="p-badge p-badge--ready">open</span>`}</td>
               <td>${s.opened_by_name}${s.closed_by_name && s.closed_by_name !== s.opened_by_name ? ` → ${s.closed_by_name}` : ''}${s.closed_at && !s.closed_by_name ? html` <span class="t-footnote t-secondary">· closed by itself</span>` : ''}</td>
               <td class="r">${azn(s.revenue)} <span class="t-secondary">· ${s.orders}</span></td>

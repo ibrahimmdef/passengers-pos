@@ -228,7 +228,7 @@ export default async function authRoutes(app: FastifyInstance, { db }: { db: Db 
       const { opened } = shifts.handOver(db, req.user!.id, toId, counted, req.body.note ?? '');
       auth.logout(db, readCookie(req, SESSION_COOKIE));
       setSessionCookie(reply, token);
-      return reply.redirect(`/pos?saved=${encodeURIComponent(`Shift #${opened.id} started for ${opened.opened_by_name}`)}`, 303);
+      return reply.redirect(`/pos?saved=${encodeURIComponent(`Shift ${opened.shift_no} started for ${opened.opened_by_name}`)}`, 303);
     } catch (err) {
       if (!(err instanceof UserError)) throw err;
       return reply.redirect(withError(back, err.message), 303);

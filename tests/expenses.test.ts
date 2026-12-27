@@ -439,3 +439,21 @@ test('remove a salary: still owed this month, gone next month; a mistake is dele
   assert.equal(payroll.payrollForMonth(db, month).find((r) => r.id === rent)!.left, 150000);
   assert.throws(() => payroll.paySalary(db, rent, 100, 'bank', `${shiftMonth(month, 2)}-01`, '', user), /end of next month/);
 });
+
+test('suppliers: goods without a price still go into stock; we owe nothing and the cost stays', () => {
+  const db = testDb();
+  const cat = run(db, "INSERT INTO categories (name) VALUES ('Desserts')").id;
+  const tart = run(db, "INSERT INTO products (category_id, name, price, track_stock, stock_qty, unit_cost) VALUES (?, 'Tart', 200, 1, 1, 100)", cat).id;
+  const home = suppliers.saveSupplier(db, null, { name: 'Home', phone: '', note: '', active: true });
+  const came = (qty: number, price: number | null) => suppliers.receiveDelivery(db, home, {
+    lines: [{ kind: 'product', id: tart, qty, price }], other: null, note: '', date: businessDate(), paidNow: null, paidInFull: true, paidFrom: 'cash',
+  }, null);
+  const now = () => one<{ stock_qty: number; unit_cost: number }>(db, 'SELECT stock_qty, unit_cost FROM products WHERE id = ?', tart)!;
+  came(5, null);
+  const free = came(4, 0);
+  assert.deepEqual({ ...now() }, { stock_qty: 10, unit_cost: 100 });
+  assert.equal(suppliers.getSupplier(db, home).owed, 0);
+  assert.equal(suppliers.supplierHistory(db, home).length, 2);   // two deliveries, no payment
+  suppliers.removeDelivery(db, free);
+  assert.equal(now().stock_qty, 6);
+});

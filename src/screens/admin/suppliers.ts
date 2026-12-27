@@ -147,7 +147,7 @@ export function supplierScreen({ supplier: s, items, history, today, lastPaid }:
                 ? html`<span class="p-badge p-badge--wait">Delivery</span>`
                 : html`<span class="p-badge p-badge--ready">Paid</span> <span class="t-footnote t-secondary">${paidFromText(h)}</span>`}</td>
               <td>${h.note}<div class="t-footnote t-secondary">by ${h.by ?? '—'}</div></td>
-              <td class="r num t-headline p-nowrap">${h.kind === 'goods' ? '+' : '−'}${azn(h.amount)}</td>
+              <td class="r num t-headline p-nowrap">${h.amount === 0 ? html`<span class="t-secondary">No price</span>` : `${h.kind === 'goods' ? '+' : '−'}${azn(h.amount)}`}</td>
               <td class="r">
                 <form method="post" action="${h.kind === 'goods' ? `/admin/suppliers/delivery/${h.id}/remove` : `/admin/expenses/${h.id}/remove`}"
                   data-ask="${h.kind === 'goods' ? 'Delete this delivery? What it added to stock is taken back out.' : 'Delete this payment? Use it only for a mistake.'}">
@@ -218,7 +218,7 @@ function deliveryForm(s: Supplier, items: SupplierItem[], today: string, lastPai
       </div>
       <div class="p-field" style="margin-top:var(--s3)"><label for="d-note">Note</label><input class="p-input" id="d-note" name="note" placeholder="optional, e.g. invoice no." maxlength="160"></div>
     </details>
-    <span class="p-field__hint">Amounts and prices start with last time’s. Stock goes up and the average cost updates. “Not paid” adds it to what we owe; Cash / Bank pays the whole order now.</span>
+    <span class="p-field__hint">Amounts and prices start with last time’s. Stock goes up and the average cost updates. No price (free, or not known yet)? Leave it empty: stock still goes up and we owe nothing. “Not paid” adds it to what we owe; Cash / Bank pays the whole order now.</span>
     <div class="p-form__actions"><button class="p-btn p-btn--filled">Receive order</button></div>
   </form>`;
 }

@@ -171,8 +171,7 @@
     const noQty = rows.find((tr) => amount(tr, 'qty') <= 0);
     const other = Number((form.elements.other?.value ?? '').replace(',', '.')) || 0;
     const problem = rows.length === 0 && !other ? 'Tick what came and write how much. Nothing was saved.'
-      : noQty ? `${name(noQty)}: write how much came. Nothing was saved.`
-        : !other && !rows.some((tr) => amount(tr, 'price') > 0) ? 'Write the price. Nothing was saved.' : '';
+      : noQty ? `${name(noQty)}: write how much came. Nothing was saved.` : '';
     if (!problem) return;
     e.preventDefault();
     e.stopImmediatePropagation();

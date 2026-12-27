@@ -195,7 +195,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
     lines: [
       t(`${kind} REPORT`, { big: true, align: 'center', bold: true }),
       t(kind === 'X' ? 'Shift still open - interim totals' : 'Shift closed', { align: 'center' }),
-      t(`Shift #${s.id}`, { align: 'center' }),
+      t(`Shift ${s.shift_no} - ${s.work_day.slice(8, 10)}.${s.work_day.slice(5, 7)}.${s.work_day.slice(0, 4)}`, { align: 'center' }),
       { rule: true },
       row('Opened', `${s.opened_at.slice(8, 10)}.${s.opened_at.slice(5, 7)} ${s.opened_at.slice(11, 16)} ${s.opened_by_name}`),
       ...(s.closed_at ? [row('Closed', `${s.closed_at.slice(8, 10)}.${s.closed_at.slice(5, 7)} ${s.closed_at.slice(11, 16)} ${s.closed_by_name ?? ''}`)] : []),

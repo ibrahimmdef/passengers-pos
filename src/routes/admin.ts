@@ -826,6 +826,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       // say what went up, so it is clear the stock moved: "Milk +12 L"
       const names = lines.map((l) => { const i = items.get(`${l.kind}_${l.id}`)!; return `${i.name} +${formatQty(l.qty, i.unit)}`; });
       const added = names.length ? `Added to stock: ${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}` : 'Saved · nothing added to stock';
+      const total = lines.reduce((sum, l) => sum + (l.price ?? 0), 0) + (optionalMoney(req.body.other, 'Other goods') ?? 0);
+      if (total === 0) return `${added} · no price, so we owe nothing for it`;
       return `${added} · ${paidFrom ? `paid (${paidFrom === 'bank' ? 'bank' : 'cash'})` : 'not paid yet'}`;
     });
   });

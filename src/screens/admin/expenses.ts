@@ -297,9 +297,9 @@ export function paidFromChoice(name = 'paid_from', withNone = false, chosen = 'c
   </div>`;
 }
 
-/** "Cash", "Bank" or "POS drawer · shift #12" */
-export function paidFromText(e: { paid_from: string | null; shift_id?: number | null }): string {
-  return e.paid_from === 'drawer' ? `POS drawer${e.shift_id ? ` · shift #${e.shift_id}` : ''}` : e.paid_from === 'bank' ? 'Bank' : 'Cash';
+/** "Cash", "Bank" or "POS drawer" */
+export function paidFromText(e: { paid_from: string | null }): string {
+  return e.paid_from === 'drawer' ? 'POS drawer' : e.paid_from === 'bank' ? 'Bank' : 'Cash';
 }
 
 function expenseTable(list: Expense[]): SafeHtml {
