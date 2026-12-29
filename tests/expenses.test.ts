@@ -9,6 +9,7 @@ import * as ing from '../src/logic/ingredients.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as expenses from '../src/logic/expenses.ts';
 import * as suppliers from '../src/logic/suppliers.ts';
+import * as auth from '../src/logic/auth.ts';
 import * as payroll from '../src/logic/payroll.ts';
 import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
 import { dailyResults, currentMonth, monthReport, shiftMonth } from '../src/logic/reports.ts';
@@ -64,6 +65,17 @@ test('cash out: a salary asks who got it, a supplier payment lowers what we owe 
 
   expenses.removeExpense(db, paid, shift.id);
   assert.equal(suppliers.getSupplier(db, milla).owed, 5000);
+});
+
+test('cash out salary: admins are not offered unless "Gets a salary" is on; anyone can be turned off', () => {
+  const { db, user } = setup();
+  const names = () => expenses.salaryPeople(db).map((p) => p.label);
+  const boss = auth.saveUser(db, null, { name: 'Boss', role: 'admin', pin: '1234', active: true });
+  assert.deepEqual(names(), ['Tester']);
+  assert.throws(() => expenses.cashOut(db, user, 1000, 'salaries', '', `user:${boss}`), /who got/);
+  auth.saveUser(db, boss, { name: 'Boss', role: 'admin', pin: '', active: true, getsSalary: true });
+  auth.saveUser(db, user, { name: 'Tester', role: 'cashier', pin: '', active: true, getsSalary: false });
+  assert.deepEqual(names(), ['Boss']);
 });
 
 test('cash out needs an amount and a note; a mistake can be removed while the shift is open', () => {

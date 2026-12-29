@@ -969,7 +969,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<IdParams & { Body: Form }>('/admin/users/:id', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, '/admin/users', () => {
-      auth.saveUser(db, id, { name: req.body.name ?? '', role: req.body.role ?? '', pin: req.body.pin ?? '', active: isOn(req.body.active) });
+      auth.saveUser(db, id, { name: req.body.name ?? '', role: req.body.role ?? '', pin: req.body.pin ?? '', active: isOn(req.body.active), getsSalary: isOn(req.body.gets_salary) });
       return `${req.body.name?.trim()} saved`;
     }, `/admin/users/${id}`);
   });

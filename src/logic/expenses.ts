@@ -17,6 +17,7 @@
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
+import { GETS_SALARY } from './auth.ts';
 import { currentShift } from './shifts.ts';
 import type { Qepik } from './types.ts';
 
@@ -165,14 +166,15 @@ export interface Payee { id: string; label: string }
 
 /**
  * Who can get a salary from the drawer: people on the monthly salary list (id "payroll:3")
- * and POS users who are not on it (id "user:2"). Names only — the cashier doesn't see amounts.
+ * and POS users who are not on it (id "user:2"). Admins (owner, technician …) are hidden unless
+ * "Gets a salary" is on for them in ERP → Users. Names only — the cashier doesn't see amounts.
  */
 export function salaryPeople(db: Db): Payee[] {
   const listed = all<Payee>(db, `
     SELECT 'payroll:' || p.id AS id, p.name AS label FROM payroll p
     WHERE p.kind = 'salary' AND p.active = 1 AND ${AMOUNT_IN_MONTH} > 0`, businessDate().slice(0, 7));
   const names = new Set(listed.map((p) => p.label.trim().toLowerCase()));
-  const users = all<Payee>(db, "SELECT 'user:' || id AS id, name AS label FROM users WHERE active = 1")
+  const users = all<Payee>(db, `SELECT 'user:' || id AS id, name AS label FROM users WHERE active = 1 AND ${GETS_SALARY}`)
     .filter((u) => !names.has(u.label.trim().toLowerCase()));
   return [...listed, ...users].sort((a, b) => a.label.localeCompare(b.label));
 }

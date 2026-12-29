@@ -25,13 +25,14 @@ export function usersScreen(users: User[], flash: Flash | null): SafeHtml {
     body: html`
     <div class="p-table-wrap">
       <table class="p-table">
-        <thead><tr><th>Name</th><th>Role</th><th>PIN</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>PIN</th><th>Gets a salary</th><th>Status</th><th></th></tr></thead>
         <tbody>
           ${users.map((u) => html`
           <tr class="${u.active ? '' : 'is-muted'}">
             <td class="t-headline">${u.name}</td>
             <td>${u.role === 'admin' ? html`<span class="p-badge p-badge--accent">Admin</span>` : 'Cashier'}</td>
             <td>${u.has_pin ? 'Set' : html`<span class="p-badge p-badge--wait">No PIN — can’t log in</span>`}</td>
+            <td class="t-secondary">${u.gets_salary ? 'Yes' : 'No'}</td>
             <td>${u.active ? html`<span class="p-badge p-badge--ready">Active</span>` : html`<span class="p-badge">Off</span>`}</td>
             <td class="r"><a class="p-btn p-btn--plain p-btn--sm" href="/admin/users/${u.id}">Edit</a></td>
           </tr>`)}
@@ -78,6 +79,10 @@ export function userFormScreen(u: User, flash: Flash | null): SafeHtml {
         <label for="pin">New PIN (4–6 digits)</label>
         <input class="p-input num" id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="${u.has_pin ? 'Keep current PIN' : 'Set a PIN'}">
       </div>
+      <label class="p-check">
+        <span><span class="t-body">Gets a salary</span><br><span class="p-field__hint">On = their name is shown on the POS under Cash out → Salary. Turn off for the owner, a technician …</span></span>
+        <input class="p-switch" type="checkbox" name="gets_salary" ${u.gets_salary ? 'checked' : ''}>
+      </label>
       <label class="p-check">
         <span><span class="t-body">Active</span><br><span class="p-field__hint">Turn off when someone leaves. They are logged out at once; their past orders stay.</span></span>
         <input class="p-switch" type="checkbox" name="active" ${u.active ? 'checked' : ''}>

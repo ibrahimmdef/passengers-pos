@@ -21,6 +21,8 @@ export interface User {
   active: number;
   /** true if a PIN is set (the hash itself never leaves this file) */
   has_pin: number;
+  /** 1 = offered on the POS under Cash out → Salary (until chosen: cashiers yes, admins no) */
+  gets_salary: number;
 }
 
 const SESSION_HOURS = 12;
@@ -50,7 +52,10 @@ export function checkPinFormat(pin: string): void {
 
 // ══ Users ═══════════════════════════════════════════════════
 
-const USER_COLUMNS = 'id, name, role, active, (pin_hash IS NOT NULL) AS has_pin';
+/** SQL: is this user offered under Cash out → Salary? */
+export const GETS_SALARY = "coalesce(gets_salary, role <> 'admin')";
+
+const USER_COLUMNS = `id, name, role, active, (pin_hash IS NOT NULL) AS has_pin, ${GETS_SALARY} AS gets_salary`;
 
 export function getUser(db: Db, id: number): User {
   const user = one<User>(db, `SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, id);
@@ -78,6 +83,8 @@ export interface UserInput {
   /** empty = keep the current PIN */
   pin: string;
   active: boolean;
+  /** Offered under Cash out → Salary; left out = by role */
+  getsSalary?: boolean;
 }
 
 /** Creates (id = null) or updates a person. Returns the user id. */
@@ -102,6 +109,7 @@ export function saveUser(db: Db, id: number | null, input: UserInput): number {
     if (otherAdmins === 0) throw new UserError('Keep at least one active admin, or nobody can open the ERP.');
   }
   run(db, 'UPDATE users SET name = ?, role = ?, active = ? WHERE id = ?', name, input.role, input.active ? 1 : 0, id);
+  if (input.getsSalary !== undefined) run(db, 'UPDATE users SET gets_salary = ? WHERE id = ?', input.getsSalary ? 1 : 0, id);
   if (input.pin) run(db, 'UPDATE users SET pin_hash = ? WHERE id = ?', hashPin(input.pin), id);
   if (!input.active) run(db, 'DELETE FROM sessions WHERE user_id = ?', id); // log them out everywhere
   return id;
