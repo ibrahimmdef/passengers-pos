@@ -226,6 +226,12 @@ export function shiftSummary(db: Db, shiftId: number): ShiftSummary {
   };
 }
 
+/** A closed shift's expected cash, worked out again after an order of it changed. */
+export function refreshClosedShift(db: Db, shiftId: number | null): void {
+  if (!shiftId || !getShift(db, shiftId).closed_at) return;
+  run(db, 'UPDATE shifts SET expected_cash = ? WHERE id = ?', shiftSummary(db, shiftId).expectedCash, shiftId);
+}
+
 /** Closes the current shift with the counted cash. Open tables wait for the next shift. Returns the closed shift. */
 export function closeShift(db: Db, userId: number, countedCash: Qepik, note: string): Shift {
   if (!Number.isInteger(countedCash) || countedCash < 0) throw new UserError('Enter the cash you counted, for example 245.50.');

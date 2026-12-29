@@ -332,6 +332,9 @@
     const cashOut = e.detail.target.querySelector?.('[data-cash-out]');
     if (cashOut) initCashOut(cashOut);
   });
+  // ERP → a closed shift → Forgotten cash out: the same form is already on the page
+  const cashOutOnPage = document.querySelector('[data-cash-out]');
+  if (cashOutOnPage) initCashOut(cashOutOnPage);
 
   // "Cash out" window: Salary asks who got it, Supplier asks which one; then the note is optional.
   function initCashOut(form) {

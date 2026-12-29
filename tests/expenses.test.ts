@@ -78,6 +78,28 @@ test('cash out salary: admins are not offered unless "Gets a salary" is on; anyo
   assert.deepEqual(names(), ['Boss']);
 });
 
+test('forgotten cash out: added to its closed shift, the missing money goes away; can be undone', () => {
+  const { db, shift, user, latte, table } = setup();
+  orders.addItem(db, table, latte);
+  orders.pay(db, table, { method: 'cash', received: null });
+  assert.throws(() => expenses.addForgottenCashOut(db, shift.id, user, 300, 'other', 'Ice'), /still open/);
+  closeShift(db, user, shift.opening_cash + 280, '');        // 3.00 missing
+  openShift(db, user, 0);
+  const before = monthReport(db, currentMonth());
+  assert.equal(before.drawer.total, -300);
+
+  const id = expenses.addForgottenCashOut(db, shift.id, user, 300, 'salaries', '', `user:${user}`);
+  run(db, "UPDATE expenses SET created_at = datetime(created_at, '+1 minute') WHERE id = ?", id);
+  const after = monthReport(db, currentMonth());
+  assert.equal(after.drawer.total, 0);
+  assert.equal(after.spentTotal, 300);
+  assert.equal(after.netProfit, before.netProfit);           // the same money, now with a name
+  assert.equal(shiftSummary(db, currentShift(db)!.id).cashOut, 0); // the open shift is untouched
+
+  expenses.removeExpense(db, id, shift.id);
+  assert.equal(monthReport(db, currentMonth()).drawer.total, -300);
+});
+
 test('cash out needs an amount and a note; a mistake can be removed while the shift is open', () => {
   const { db, shift, user } = setup();
   assert.throws(() => expenses.cashOut(db, user, null, 'supplies', 'Milk'), /amount/);

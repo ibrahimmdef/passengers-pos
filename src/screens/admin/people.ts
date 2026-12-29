@@ -3,6 +3,7 @@
 //   /admin/users      people who can log in, their role and PIN
 //   /admin/users/:id  edit a person (name, role, new PIN, active)
 //   /admin/shifts     all shifts with sales and cash difference
+//   /admin/shifts/:id/cash-out  add a cash out nobody wrote down to a closed shift
 //   /admin/shifts/cash  drawer money from shift to shift: left → started with → counted
 // ─────────────────────────────────────────────────────────────
 import { html, type SafeHtml } from '../html.ts';
@@ -11,7 +12,8 @@ import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
 import type { DrawerRow, Shift, ShiftSummary } from '../../logic/shifts.ts';
 import { statCard } from './layout.ts';
-import { expenseText, type Expense } from '../../logic/expenses.ts';
+import { addedLater, expenseText, type Expense } from '../../logic/expenses.ts';
+import { cashOutForm, type CashOutView } from '../cash-out.ts';
 import type { SaleRow } from '../../logic/reports.ts';
 import { ordersTable } from './sales.ts';
 import { monthSwitcher } from './month.ts';
@@ -221,6 +223,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
     actions: html`
     <div class="p-inline">
       <a class="p-btn p-btn--plain" href="/admin/shifts">‹ All shifts</a>
+      ${closed ? html`<a class="p-btn p-btn--tinted" href="/admin/shifts/${s.id}/cash-out">+ Forgotten cash out</a>` : ''}
       ${canPrint ? html`
       <form method="post" action="/admin/shifts/${s.id}/print">
         <button class="p-btn p-btn--filled">${closed ? 'Print Z report' : 'Print X report'}</button>
@@ -258,7 +261,12 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
     <section class="p-section">
       <h2>Cash out · <span class="num">${azn(z.cashOut)}</span></h2>
       <ul class="p-list">
-        ${cashOuts.map((e) => row(`${e.created_at.slice(11, 16)} · ${expenseText(e)} · ${e.created_by_name ?? '—'}`, azn(e.amount)))}
+        ${cashOuts.map((e) => (addedLater(e, s.closed_at)
+          ? row(`${expenseText(e)} · ${e.created_by_name ?? '—'} · added ${when(e.created_at)}`, html`${azn(e.amount)}
+            <form method="post" action="/admin/shifts/${s.id}/cash-out/${e.id}/remove" data-ask="Remove this cash out? Use it only for a mistake." style="display:inline">
+              <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove</button>
+            </form>`)
+          : row(`${e.created_at.slice(11, 16)} · ${expenseText(e)} · ${e.created_by_name ?? '—'}`, azn(e.amount))))}
       </ul>
     </section>` : ''}
 
@@ -269,5 +277,24 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
         : ordersTable(orders)}
       <p class="t-footnote t-secondary" style="margin:0">“By” is who closed the order. After “Switch user” each sale shows the person who was logged in; “A → B” = A opened it, B closed it.</p>
     </section>`,
+  });
+}
+
+/** A cash out nobody wrote down: added to its closed shift, so the missing money is explained. */
+export function forgottenCashOutScreen(s: Shift, view: Omit<CashOutView, 'list'>, flash: Flash | null): SafeHtml {
+  const diff = s.counted_cash === null ? null : s.counted_cash - (s.expected_cash ?? 0);
+  return adminPage({
+    title: 'Forgotten cash out',
+    section: 'shifts',
+    subtitle: `Shift ${s.shift_no} · ${dayTitle(s.work_day)}. Only for money taken from the drawer in this shift that nobody wrote down.`,
+    actions: html`<a class="p-btn p-btn--plain" href="/admin/shifts/${s.id}">‹ Shift ${s.shift_no}</a>`,
+    flash,
+    body: html`
+    <div class="p-stats">
+      ${statCard('Should be', azn(s.expected_cash ?? 0), 'goes down by what you add')}
+      ${statCard('Counted', s.counted_cash === null ? '—' : azn(s.counted_cash), s.counted_cash === null ? 'nobody counted' : 'does not change')}
+      ${statCard('Cash difference', diff === null ? '—' : diff === 0 ? 'Exact' : signed(diff), diff === 0 ? 'Nothing is missing — adding a cash out will show extra money' : 'counted − should be')}
+    </div>
+    ${cashOutForm(`/admin/shifts/${s.id}/cash-out`, 'Add to this shift', view)}`,
   });
 }

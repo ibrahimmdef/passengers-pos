@@ -34,6 +34,7 @@
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
 //   POST /admin/settings(/test|/retry|/menu)  /menu = which ERP menu items are shown
 //   GET  /admin/shifts/:id          one shift: full Z (or X) report
+//   GET/POST /admin/shifts/:id/cash-out  a forgotten cash out of a closed shift (…/:expenseId/remove undoes it)
 //   POST /admin/shifts/:id/print    print it (Z if closed, X if open) — any time later
 //   GET  /admin/expenses?month=...  money in / out of the month, all expenses, "New expense"
 //   POST /admin/expenses            add an expense
@@ -84,7 +85,7 @@ import { stockScreen, countedNewScreen, countedItemScreen } from '../screens/adm
 import { tablesAdminScreen } from '../screens/admin/tables.ts';
 import { staffScreen } from '../screens/admin/staff.ts';
 import { ingredientsScreen, ingredientFormScreen } from '../screens/admin/ingredients.ts';
-import { usersScreen, userFormScreen, shiftsScreen, shiftDetailScreen, drawerScreen } from '../screens/admin/people.ts';
+import { usersScreen, userFormScreen, shiftsScreen, shiftDetailScreen, drawerScreen, forgottenCashOutScreen } from '../screens/admin/people.ts';
 import { settingsScreen } from '../screens/admin/settings.ts';
 import * as settingsLogic from '../logic/settings.ts';
 import * as printing from '../logic/printing.ts';
@@ -652,6 +653,32 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.get<IdParams & FlashQuery>('/admin/shifts/:id', (req, reply) => {
     const z = shiftsLogic.shiftSummary(db, Number(req.params.id));
     send(reply, shiftDetailScreen(z, expenses.shiftCashOuts(db, z.shift.id), reports.ordersInShift(db, z.shift.id), settingsLogic.getSettings(db).printReports, flashFrom(req.query)));
+  });
+
+  /** A cash out nobody wrote down, added to its closed shift */
+  app.get<IdParams & FlashQuery>('/admin/shifts/:id/cash-out', (req, reply) => {
+    const shift = shiftsLogic.getShift(db, Number(req.params.id));
+    if (!shift.closed_at) return reply.redirect(`/admin/shifts/${shift.id}`, 303);
+    return send(reply, forgottenCashOutScreen(shift, {
+      choices: expenses.expenseChoices(db), people: expenses.salaryPeople(db), suppliers: expenses.payableSuppliers(db),
+    }, flashFrom(req.query)));
+  });
+
+  app.post<IdParams & { Body: Form }>('/admin/shifts/:id/cash-out', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/shifts/${id}`, () => {
+      const e = expenses.getExpense(db, expenses.addForgottenCashOut(db, id, req.user?.id ?? null,
+        parseAzn(req.body.amount), req.body.category ?? '', req.body.note ?? '', req.body.payee ?? ''));
+      return `Cash out ${azn(e.amount)} added to the shift · ${expenses.expenseText(e)}`;
+    }, `/admin/shifts/${id}/cash-out`);
+  });
+
+  app.post<{ Params: { id: string; expenseId: string } }>('/admin/shifts/:id/cash-out/:expenseId/remove', (req, reply) => {
+    const id = Number(req.params.id);
+    handleForm(reply, `/admin/shifts/${id}`, () => {
+      expenses.removeExpense(db, Number(req.params.expenseId), id);
+      return 'Cash out removed';
+    });
   });
 
   /** A whole working day on paper: all its shifts together */

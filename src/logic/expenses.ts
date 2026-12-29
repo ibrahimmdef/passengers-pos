@@ -5,6 +5,8 @@
 //     It is linked to the open shift and lowers the expected cash at closing.
 //     It can also be a salary (choose the person) or a payment to a supplier (choose who):
 //     a supplier payment lowers what we owe and is not a cost in the profit.
+//     Forgotten? An admin adds it to the closed shift (ERP → Shifts → the shift): the cash
+//     that should have been there is worked out again, so the missing money goes away.
 //   • ERP → Expenses: market shopping, repairs, extra, other … written down when paid,
 //     in cash or by bank (does not touch the POS drawer).
 //   • Monthly payments (payroll.ts: salaries and fixed bills like rent) and supplier
@@ -18,7 +20,7 @@ import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
 import { GETS_SALARY } from './auth.ts';
-import { currentShift, drawerDifference } from './shifts.ts';
+import { currentShift, getShift, refreshClosedShift, drawerDifference } from './shifts.ts';
 import type { Qepik } from './types.ts';
 
 /** drawer = POS "Cash out" (open shift), cash / bank = written down in the ERP */
@@ -118,6 +120,8 @@ export interface ExpenseInput {
   supplierId?: number | null;
   personId?: number | null;
   payrollId?: number | null;
+  /** Drawer only: the closed shift the cash was taken in (left out = the open shift) */
+  shiftId?: number;
 }
 
 const SELECT = `
@@ -151,7 +155,7 @@ function insertExpense(db: Db, input: ExpenseInput, userId: number | null): numb
   return tx(db, () => {
     let shiftId: number | null = null;
     if (input.paidFrom === 'drawer') {
-      const shift = currentShift(db);
+      const shift = input.shiftId ? getShift(db, input.shiftId) : currentShift(db);
       if (!shift) throw new UserError('No shift is open, so nothing can be taken from the drawer.');
       shiftId = shift.id;
     }
@@ -184,9 +188,24 @@ export function payableSuppliers(db: Db): Payee[] {
   return all<Payee>(db, "SELECT 'supplier:' || id AS id, name AS label FROM suppliers WHERE active = 1 ORDER BY name");
 }
 
-/** POS "Cash out": cash taken from the drawer in the open shift. `payee` = who got it (salaries and suppliers only). */
-export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string, payee = ''): number {
-  const paid = { date: businessDate(), amount, category, note, paidFrom: 'drawer' };
+/** A cash out nobody wrote down, added to its closed shift (ERP). Dated on the shift's working day. */
+export function addForgottenCashOut(db: Db, shiftId: number, userId: number | null, amount: Qepik | null, category: string, note: string, payee = ''): number {
+  return tx(db, () => {
+    const shift = getShift(db, shiftId);
+    if (!shift.closed_at) throw new UserError('This shift is still open. Use “Cash out” on the POS.');
+    const id = cashOut(db, userId, amount, category, note, payee, { date: shift.work_day, shiftId });
+    refreshClosedShift(db, shiftId);
+    return id;
+  });
+}
+
+/**
+ * POS "Cash out": cash taken from the drawer in the open shift.
+ * `payee` = who got it (salaries and suppliers only); `when` = a closed shift (addForgottenCashOut).
+ */
+export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string, payee = '',
+  when: { date: string; shiftId?: number } = { date: businessDate() }): number {
+  const paid = { ...when, amount, category, note, paidFrom: 'drawer' };
   if (category === 'salaries') {
     if (!salaryPeople(db).some((p) => p.id === payee)) throw new UserError('Choose who got the salary.');
     const id = Number(payee.split(':')[1]);
@@ -211,17 +230,22 @@ export function getExpense(db: Db, id: number): Expense {
   return e;
 }
 
+/** Was this cash out added after its shift was closed? */
+export const addedLater = (e: Expense, closedAt: string | null): boolean => closedAt !== null && e.created_at > closedAt;
+
 /**
  * Deletes a mistaken expense. Drawer cash of a closed shift stays:
- * it is already part of that shift's Z report.
+ * it is already part of that shift's Z report — unless it was added after closing (forgotten cash out).
  * onlyShiftId: from the POS, only cash outs of the open shift can be removed.
  */
 export function removeExpense(db: Db, id: number, onlyShiftId?: number): void {
   tx(db, () => {
     const e = getExpense(db, id);
     if (onlyShiftId !== undefined && e.shift_id !== onlyShiftId) throw new UserError('Only cash outs of this shift can be removed here.');
-    if (e.shift_id !== null && currentShift(db)?.id !== e.shift_id) throw new UserError('This cash was taken in a closed shift and is part of its Z report. It can’t be removed.');
+    const closedAt = e.shift_id === null ? null : getShift(db, e.shift_id).closed_at;
+    if (closedAt && !addedLater(e, closedAt)) throw new UserError('This cash was taken in a closed shift and is part of its Z report. It can’t be removed.');
     run(db, 'DELETE FROM expenses WHERE id = ?', id);
+    if (closedAt) refreshClosedShift(db, e.shift_id);
   });
 }
 

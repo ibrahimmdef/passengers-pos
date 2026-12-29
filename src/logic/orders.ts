@@ -20,7 +20,7 @@ import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
 import { freezeOrderCosts } from './costs.ts';
 import { resolveChoice } from './choices.ts';
-import { currentShift, getShift, shiftSummary } from './shifts.ts';
+import { currentShift, refreshClosedShift } from './shifts.ts';
 import { getSettings } from './settings.ts';
 import { enqueue } from './printing.ts';
 import { barTicket, receiptTicket, type BarLine } from './tickets.ts';
@@ -357,12 +357,6 @@ export function refundOrder(db: Db, orderId: number, note: string, userId: numbe
       add(businessDate(), from, -order.total);
     }
   });
-}
-
-/** A closed shift's expected cash, worked out again after an order of it changed. */
-function refreshClosedShift(db: Db, shiftId: number | null): void {
-  if (!shiftId || !getShift(db, shiftId).closed_at) return;
-  run(db, 'UPDATE shifts SET expected_cash = ? WHERE id = ?', shiftSummary(db, shiftId).expectedCash, shiftId);
 }
 
 // ══ Bar and receipts ════════════════════════════════════════

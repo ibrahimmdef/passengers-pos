@@ -31,23 +31,15 @@ const payeeChoice = (forType: string, title: string, list: Payee[]): SafeHtml =>
       </div>
     </fieldset>`;
 
-export function cashOutSheet({ list, choices, people, suppliers }: CashOutView): SafeHtml {
+/** The form itself — on the POS sheet and in the ERP (a forgotten cash out of a closed shift) */
+export function cashOutForm(action: string, button: string, { choices, people, suppliers }: Omit<CashOutView, 'list'>): SafeHtml {
   const types = [
     ...choices,
     ...(people.length ? [{ id: 'salaries', label: 'Salary' }] : []),
     ...(suppliers.length ? [{ id: 'suppliers', label: 'Supplier' }] : []),
   ];
-  const total = list.reduce((sum, e) => sum + e.amount, 0);
   return html`
-<div class="p-sheet-backdrop" data-close></div>
-<div class="p-sheet" role="dialog" aria-modal="true" aria-label="Cash out">
-  <div class="p-pay__head">
-    <h2 class="t-title2">Cash out</h2>
-    <button type="button" class="p-btn p-btn--plain" data-close>Close</button>
-  </div>
-  <p class="t-subhead t-secondary" style="margin:0">Money taken from the drawer. It is subtracted from the cash expected at closing.</p>
-
-  <form class="p-form" method="post" action="/pos/cash-out" style="max-width:none" data-cash-out>
+  <form class="p-form" method="post" action="${action}" data-cash-out>
     <div class="p-field">
       <label for="co-amount">Amount (₼)</label>
       <input class="p-input num p-input--xl" id="co-amount" name="amount" inputmode="decimal" placeholder="0.00" required autofocus>
@@ -66,8 +58,22 @@ export function cashOutSheet({ list, choices, people, suppliers }: CashOutView):
       <label for="co-note">Note <span data-optional hidden>(optional)</span></label>
       <input class="p-input" id="co-note" name="note" placeholder="e.g. Napkins" required maxlength="120">
     </div>
-    <button class="p-btn p-btn--filled p-btn--lg p-btn--block">Take from the drawer</button>
-  </form>
+    <button class="p-btn p-btn--filled p-btn--lg p-btn--block">${button}</button>
+  </form>`;
+}
+
+export function cashOutSheet({ list, choices, people, suppliers }: CashOutView): SafeHtml {
+  const total = list.reduce((sum, e) => sum + e.amount, 0);
+  return html`
+<div class="p-sheet-backdrop" data-close></div>
+<div class="p-sheet" role="dialog" aria-modal="true" aria-label="Cash out">
+  <div class="p-pay__head">
+    <h2 class="t-title2">Cash out</h2>
+    <button type="button" class="p-btn p-btn--plain" data-close>Close</button>
+  </div>
+  <p class="t-subhead t-secondary" style="margin:0">Money taken from the drawer. It is subtracted from the cash expected at closing.</p>
+
+  ${cashOutForm('/pos/cash-out', 'Take from the drawer', { choices, people, suppliers })}
 
   ${list.length ? html`
   <section class="p-section" style="gap:var(--s2)">
