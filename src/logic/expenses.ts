@@ -3,6 +3,8 @@
 //
 //   • POS "Cash out": a cashier takes cash from the drawer (e.g. milk ran out).
 //     It is linked to the open shift and lowers the expected cash at closing.
+//     It can also be a salary (choose the person) or a payment to a supplier (choose who):
+//     a supplier payment lowers what we owe and is not a cost in the profit.
 //   • ERP → Expenses: market shopping, repairs, extra, other … written down when paid,
 //     in cash or by bank (does not touch the POS drawer).
 //   • Monthly payments (payroll.ts: salaries and fixed bills like rent) and supplier
@@ -159,12 +161,47 @@ function insertExpense(db: Db, input: ExpenseInput, userId: number | null): numb
   });
 }
 
-/** POS "Cash out": cash taken from the drawer in the open shift. */
-export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string): number {
+export interface Payee { id: string; label: string }
+
+/**
+ * Who can get a salary from the drawer: people on the monthly salary list (id "payroll:3")
+ * and POS users who are not on it (id "user:2"). Names only — the cashier doesn't see amounts.
+ */
+export function salaryPeople(db: Db): Payee[] {
+  const listed = all<Payee>(db, `
+    SELECT 'payroll:' || p.id AS id, p.name AS label FROM payroll p
+    WHERE p.kind = 'salary' AND p.active = 1 AND ${AMOUNT_IN_MONTH} > 0`, businessDate().slice(0, 7));
+  const names = new Set(listed.map((p) => p.label.trim().toLowerCase()));
+  const users = all<Payee>(db, "SELECT 'user:' || id AS id, name AS label FROM users WHERE active = 1")
+    .filter((u) => !names.has(u.label.trim().toLowerCase()));
+  return [...listed, ...users].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Suppliers that can be paid from the drawer (id "supplier:5") */
+export function payableSuppliers(db: Db): Payee[] {
+  return all<Payee>(db, "SELECT 'supplier:' || id AS id, name AS label FROM suppliers WHERE active = 1 ORDER BY name");
+}
+
+/** POS "Cash out": cash taken from the drawer in the open shift. `payee` = who got it (salaries and suppliers only). */
+export function cashOut(db: Db, userId: number | null, amount: Qepik | null, category: string, note: string, payee = ''): number {
+  const paid = { date: businessDate(), amount, category, note, paidFrom: 'drawer' };
+  if (category === 'salaries') {
+    if (!salaryPeople(db).some((p) => p.id === payee)) throw new UserError('Choose who got the salary.');
+    const id = Number(payee.split(':')[1]);
+    return insertExpense(db, { ...paid, ...(payee.startsWith('payroll:') ? { payrollId: id } : { personId: id }) }, userId);
+  }
+  if (category === 'suppliers') {
+    if (!payableSuppliers(db).some((p) => p.id === payee)) throw new UserError('Choose which supplier was paid.');
+    return insertExpense(db, { ...paid, supplierId: Number(payee.split(':')[1]) }, userId);
+  }
   if (!isExpenseChoice(db, category)) throw new UserError('Choose what the money was for.');
   if (!note.trim()) throw new UserError('Write what you bought, for example “Milk 5 L”.');
-  return insertExpense(db, { date: businessDate(), amount, category, note, paidFrom: 'drawer' }, userId);
+  return insertExpense(db, paid, userId);
 }
+
+/** "Aysel · advance", "Milla · 2 boxes", "Napkins" — who and what, in one line */
+export const expenseText = (e: Expense): string =>
+  [e.supplier_name ?? e.person_name, e.note].filter(Boolean).join(' · ') || categoryLabel(e.category);
 
 export function getExpense(db: Db, id: number): Expense {
   const e = one<Expense>(db, `${SELECT} WHERE e.id = ?`, id);

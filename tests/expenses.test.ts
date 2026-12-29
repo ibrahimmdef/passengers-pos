@@ -38,6 +38,34 @@ test('cash out lowers the expected cash of the shift and shows on the Z report',
   assert.match(ticket, /Cash out \(1\)\s+-8\.00/);
 });
 
+test('cash out: a salary asks who got it, a supplier payment lowers what we owe and is not a cost', () => {
+  const { db, shift, user } = setup();
+  const aysel = payroll.savePerson(db, null, 'Aysel', 80000);
+  payroll.savePerson(db, null, 'Rent', 150000, 'bill');
+  const milla = suppliers.saveSupplier(db, null, { name: 'Milla', phone: '', note: '', active: true });
+  suppliers.receiveDelivery(db, milla, { lines: [], other: 5000, note: '', date: businessDate(), paidNow: null, paidFrom: '' }, user);
+  // people on the salary list + POS users; never bills
+  assert.deepEqual(expenses.salaryPeople(db).map((p) => p.label), ['Aysel', 'Tester']);
+
+  assert.throws(() => expenses.cashOut(db, user, 3000, 'salaries', ''), /who got/);
+  assert.throws(() => expenses.cashOut(db, user, 3000, 'salaries', '', `supplier:${milla}`), /who got/);
+  assert.throws(() => expenses.cashOut(db, user, 3000, 'suppliers', '', 'supplier:999'), /which supplier/);
+
+  expenses.cashOut(db, user, 3000, 'salaries', '', `payroll:${aysel}`);
+  expenses.cashOut(db, user, 2000, 'salaries', 'day', `user:${user}`);
+  const paid = expenses.cashOut(db, user, 4000, 'suppliers', '', `supplier:${milla}`);
+  assert.deepEqual(expenses.shiftCashOuts(db, shift.id).map(expenses.expenseText), ['Aysel', 'Tester · day', 'Milla']);
+
+  assert.equal(shiftSummary(db, shift.id).expectedCash, shift.opening_cash - 9000);
+  assert.equal(suppliers.getSupplier(db, milla).owed, 1000);
+  assert.equal(payroll.payrollForMonth(db, currentMonth()).find((p) => p.name === 'Aysel')!.left, 77000);
+  // only the salaries are a cost of the month; the goods become a cost when they are sold
+  assert.equal(monthReport(db, currentMonth()).spentTotal, 5000);
+
+  expenses.removeExpense(db, paid, shift.id);
+  assert.equal(suppliers.getSupplier(db, milla).owed, 5000);
+});
+
 test('cash out needs an amount and a note; a mistake can be removed while the shift is open', () => {
   const { db, shift, user } = setup();
   assert.throws(() => expenses.cashOut(db, user, null, 'supplies', 'Milk'), /amount/);

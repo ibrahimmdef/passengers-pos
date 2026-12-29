@@ -328,6 +328,8 @@
 .p-row--link:hover{background:var(--surface-2)}
 
 /* choice chips (radio buttons): Cash out "What for", expense category */
+.p-fieldset{border:0;margin:0;padding:0;min-width:0}
+.p-fieldset legend{padding:0;margin-bottom:6px;font:400 13px/18px var(--font-sans);color:var(--label-2)}
 .p-choices{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .p-choice{position:relative;cursor:pointer}
 .p-choice input{position:absolute;opacity:0;pointer-events:none}

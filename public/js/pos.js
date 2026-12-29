@@ -329,7 +329,27 @@
     if (form) initPay(form);
     const choose = e.detail.target.querySelector?.('[data-choose]');
     if (choose) initChoose(choose);
+    const cashOut = e.detail.target.querySelector?.('[data-cash-out]');
+    if (cashOut) initCashOut(cashOut);
   });
+
+  // "Cash out" window: Salary asks who got it, Supplier asks which one; then the note is optional.
+  function initCashOut(form) {
+    const note = form.elements.note;
+    const update = () => {
+      const type = form.elements.category.value;
+      let asks = false;
+      form.querySelectorAll('[data-for]').forEach((part) => {
+        const on = part.dataset.for === type;
+        part.hidden = part.disabled = !on;
+        if (on) asks = true;
+      });
+      note.required = !asks;
+      form.querySelector('[data-optional]').hidden = !asks;
+    };
+    form.addEventListener('change', (e) => { if (e.target.name === 'category') update(); });
+    update();
+  }
 
   // "Lemonade" window: tap syrups to fill the places, tap a place to empty it.
   function initChoose(form) {

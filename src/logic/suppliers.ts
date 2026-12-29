@@ -8,7 +8,8 @@
 //     cost updates) and we owe the supplier the total. Optionally paid at once.
 //     No price (empty or 0): stock still goes up, we owe nothing, the cost stays as it was.
 //   • Payment  = we paid them (all or part) → an expense in the "Suppliers"
-//     category, in cash or by bank → we owe less.
+//     category, in cash or by bank → we owe less. From the POS drawer it is
+//     written with "Cash out" → Supplier (expenses.cashOut).
 //   • Owed = all deliveries − all payments. Below zero means we paid ahead.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';

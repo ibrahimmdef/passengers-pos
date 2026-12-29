@@ -11,7 +11,7 @@ import { azn } from '../../logic/money.ts';
 import type { User } from '../../logic/auth.ts';
 import type { DrawerRow, Shift, ShiftSummary } from '../../logic/shifts.ts';
 import { statCard } from './layout.ts';
-import { categoryLabel, type Expense } from '../../logic/expenses.ts';
+import { expenseText, type Expense } from '../../logic/expenses.ts';
 import type { SaleRow } from '../../logic/reports.ts';
 import { ordersTable } from './sales.ts';
 import { monthSwitcher } from './month.ts';
@@ -253,7 +253,7 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
     <section class="p-section">
       <h2>Cash out · <span class="num">${azn(z.cashOut)}</span></h2>
       <ul class="p-list">
-        ${cashOuts.map((e) => row(`${e.created_at.slice(11, 16)} · ${e.note || categoryLabel(e.category)} · ${e.created_by_name ?? '—'}`, azn(e.amount)))}
+        ${cashOuts.map((e) => row(`${e.created_at.slice(11, 16)} · ${expenseText(e)} · ${e.created_by_name ?? '—'}`, azn(e.amount)))}
       </ul>
     </section>` : ''}
 

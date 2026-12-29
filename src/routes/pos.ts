@@ -190,15 +190,18 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.get('/pos/cash-out', (req, reply) => {
     const shift = currentShift(db);
     if (!shift) throw new UserError('Open a shift first.');
-    send(reply, cashOutSheet(expenses.shiftCashOuts(db, shift.id), expenses.expenseChoices(db)));
+    send(reply, cashOutSheet({
+      list: expenses.shiftCashOuts(db, shift.id), choices: expenses.expenseChoices(db),
+      people: expenses.salaryPeople(db), suppliers: expenses.payableSuppliers(db),
+    }));
   });
 
-  app.post<{ Body: { amount?: string; category?: string; note?: string } }>('/pos/cash-out', (req, reply) => {
+  app.post<{ Body: { amount?: string; category?: string; note?: string; payee?: string } }>('/pos/cash-out', (req, reply) => {
     toTables(reply, () => {
       const amount = parseAzn(req.body.amount);
-      expenses.cashOut(db, userId(req), amount, req.body.category ?? '', req.body.note ?? '');
-      logChange(db, userId(req), 'POS', `Cash out ${azn(amount ?? 0)}`, `${req.body.category ?? ''} · ${req.body.note ?? ''}`);
-      return `Cash out ${azn(amount ?? 0)} written down`;
+      const e = expenses.getExpense(db, expenses.cashOut(db, userId(req), amount, req.body.category ?? '', req.body.note ?? '', req.body.payee ?? ''));
+      logChange(db, userId(req), 'POS', `Cash out ${azn(e.amount)}`, `${expenses.categoryLabel(e.category)} · ${expenses.expenseText(e)}`);
+      return `Cash out ${azn(e.amount)} written down · ${expenses.expenseText(e)}`;
     });
   });
 
@@ -206,9 +209,9 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
     toTables(reply, () => {
       const shift = currentShift(db);
       if (!shift) throw new UserError('No shift is open.');
-      const e = all<{ amount: number; category: string; note: string }>(db, 'SELECT amount, category, note FROM expenses WHERE id = ?', Number(req.params.id))[0];
+      const e = expenses.getExpense(db, Number(req.params.id));
       expenses.removeExpense(db, Number(req.params.id), shift.id);
-      logChange(db, userId(req), 'POS', 'Cash out removed', e ? `${azn(e.amount)} · ${e.category} · ${e.note}` : '');
+      logChange(db, userId(req), 'POS', 'Cash out removed', `${azn(e.amount)} · ${expenses.categoryLabel(e.category)} · ${expenses.expenseText(e)}`);
       return 'Cash out removed';
     });
   });
