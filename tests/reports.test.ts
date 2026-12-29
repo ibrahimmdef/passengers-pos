@@ -8,7 +8,9 @@ import { run } from '../src/database/db.ts';
 import * as orders from '../src/logic/orders.ts';
 import * as ing from '../src/logic/ingredients.ts';
 import * as stock from '../src/logic/stock.ts';
-import { salesByType, dailyResults, monthReport, currentMonth } from '../src/logic/reports.ts';
+import { salesByType, dailyResults, monthReport, periodReport, currentMonth } from '../src/logic/reports.ts';
+import { monthMoney } from '../src/logic/expenses.ts';
+import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
 import { businessDate } from '../src/logic/money.ts';
 
 /** Latte 5.80 costs 1.00 (100 g "mix" at 10.00/kg). Cake 8.00 costs 2.50. */
@@ -65,6 +67,29 @@ test('a month with more waste than profit is a loss', () => {
   const { db, cake } = setup();
   stock.moveStock(db, cake, 'waste', 4, 'Expired'); // 10.00 lost, no sales
   assert.equal(monthReport(db, currentMonth()).netProfit, -1000);
+});
+
+test('money missing or extra when a shift is counted changes the net profit; an uncounted shift does not', () => {
+  const { db, latte, floor } = setup();
+  const user = currentShift(db)!.opened_by;
+  orders.addItem(db, floor, latte);
+  orders.pay(db, floor, { method: 'cash', received: null }); // profit 4.80
+  const expected = shiftSummary(db, currentShift(db)!.id).expectedCash;
+  assert.equal(monthReport(db, currentMonth()).netProfit, 480);
+
+  closeShift(db, user, expected - 500, '');                  // 5.00 missing
+  openShift(db, user, 5000);
+  closeShift(db, user, 5300, '');                            // 3.00 extra
+  openShift(db, user, 0);                                    // 53.00 went to the safe: not a loss
+  const month = monthReport(db, currentMonth());
+  assert.deepEqual(month.drawer, { missing: 500, extra: 300, total: -200 });
+  assert.equal(month.goodsProfit, 480);
+  assert.equal(month.netProfit, 280);
+  assert.equal(monthMoney(db, currentMonth()).left, 580 - 200);
+  assert.equal(periodReport(db, currentMonth(), currentMonth()).total.netProfit, 280);
+
+  run(db, "UPDATE shifts SET counted_cash = NULL");          // nobody counted
+  assert.equal(monthReport(db, currentMonth()).netProfit, 480);
 });
 
 test('staff use is never a sale, but its cost lowers the profit', () => {

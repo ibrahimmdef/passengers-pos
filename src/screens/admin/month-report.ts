@@ -6,7 +6,8 @@
 //   • Profit & loss step by step:
 //       menu prices − discounts = sales; sales − cost of goods = gross profit
 //       − staff use − treats − waste − count difference = profit from goods
-//       − expenses paid this month (salaries, market, repairs … not supplier payments) = net profit
+//       − expenses paid this month (salaries, market, repairs … not supplier payments)
+//       ± money missing or extra when shifts were counted = net profit
 //   • Money in & out (first, above the sales cards): cash and card in, every expense out
 //     (supplier payments are here, not in profit — goods become cost only when sold, wasted or lost)
 //   • Profit & loss starts at menu prices − discounts = sales, so a discount is never taken off twice
@@ -49,7 +50,7 @@ function profitVsLeft(r: MonthReport, money: MonthMoney): SafeHtml {
   const used = r.totals.cost + r.losses.total;
   const paid = money.paidSuppliers;
   const diff = paid - used;
-  const left = r.totals.revenue - r.spentTotal - paid;
+  const left = r.totals.revenue - r.spentTotal - paid + r.drawer.total;
   const notPaid = money.delivered - paid;   // > 0: part of this month's goods still owed; < 0: an old debt was paid
   const shelf = money.delivered - used;      // > 0: more came in than was used (still on the shelf)
   return html`
@@ -59,6 +60,7 @@ function profitVsLeft(r: MonthReport, money: MonthMoney): SafeHtml {
             <tbody>
               <tr><td>Sales</td><td class="r num">+${azn(r.totals.revenue)}</td><td class="r num">+${azn(r.totals.revenue)}</td><td class="r t-secondary">—</td></tr>
               <tr><td>Rent, salaries, market and other expenses</td><td class="r num">${less(r.spentTotal)}</td><td class="r num">${less(r.spentTotal)}</td><td class="r t-secondary">—</td></tr>
+              ${r.drawer.total ? html`<tr><td>Drawer differences at shift close</td><td class="r num">${less(-r.drawer.total)}</td><td class="r num">${less(-r.drawer.total)}</td><td class="r t-secondary">—</td></tr>` : ''}
               <tr>
                 <td><strong>Goods</strong>
                   <div class="t-footnote t-secondary">Net profit: goods <strong>used</strong> this month (cost of goods ${azn(r.totals.cost)} + losses ${azn(r.losses.total)}) · Left: money <strong>paid</strong> to suppliers this month</div></td>
@@ -116,6 +118,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
           <span class="t-footnote t-secondary num">${pct(r.goodsProfit, t.revenue)} of sales · what the goods earned</span>
         </div>
         ${statCard('− Fixed costs & expenses', less(r.spentTotal), r.spent.slice(0, 3).map((c) => categoryLabel(c.category)).join(', ') || 'Rent, salaries, utilities …')}
+        ${r.drawer.missing || r.drawer.extra ? statCard('± Drawer differences', less(-r.drawer.total) === '—' ? azn(0) : less(-r.drawer.total), `Shift close: missing ${azn(r.drawer.missing)} · extra ${azn(r.drawer.extra)}`) : ''}
         <div class="p-stat p-stat--key">
           <span class="t-footnote t-secondary">= Net profit</span>
           <span class="p-stat__value num">${signed(r.netProfit)}</span>
@@ -124,7 +127,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
             : `${pct(r.netProfit, t.revenue)} of sales · after everything`}</span>
         </div>
       </div>
-      <p class="t-footnote t-secondary" style="margin:0"><strong>Profit from goods</strong> shows how selling goes: prices, cost, waste, staff use — the same as on the Dashboard and Sales, day by day. <strong>Net profit</strong> is what the café really earned after rent, salaries and other expenses of this month. Supplier payments are in neither: goods count when they are used.</p>
+      <p class="t-footnote t-secondary" style="margin:0"><strong>Profit from goods</strong> shows how selling goes: prices, cost, waste, staff use — the same as on the Dashboard and Sales, day by day. <strong>Net profit</strong> is what the café really earned after rent, salaries, other expenses and drawer differences (money missing or extra when a shift was counted) of this month. Supplier payments are in neither: goods count when they are used.</p>
     </section>
 
     <section class="p-section">
@@ -159,6 +162,7 @@ export function monthReportScreen(d: MonthReportData): SafeHtml {
               ${r.spent.length === 0
                 ? html`<tr><td class="t-secondary">Expenses</td><td class="r t-secondary">—</td></tr>`
                 : r.spent.map((c) => html`<tr><td class="t-secondary">${categoryLabel(c.category)}</td><td class="r t-secondary">${less(c.total)}</td></tr>`)}
+              ${r.drawer.missing || r.drawer.extra ? html`<tr><td class="t-secondary"><a class="p-link" href="/admin/shifts/cash?month=${r.month}">Drawer differences at shift close</a> <span class="t-footnote">missing ${azn(r.drawer.missing)} · extra ${azn(r.drawer.extra)}</span></td><td class="r t-secondary">${less(-r.drawer.total)}</td></tr>` : ''}
               <tr class="p-table__total p-pl__net"><td>Net profit</td><td class="r">${signed(r.netProfit)}</td></tr>
             </tbody>
           </table>

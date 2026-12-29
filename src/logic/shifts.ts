@@ -98,7 +98,8 @@ export interface DrawerRow {
 
 /**
  * How the drawer money moved from shift to shift in a month, newest first.
- * For information only: nothing here is an expense or changes the profit.
+ * For information: money moved between shifts (`between`) never changes the profit;
+ * what was missing or extra in a counted shift (`during`) does (drawerDifference).
  */
 export function drawerHistory(db: Db, month: string): DrawerRow[] {
   const cash = new Map(all<{ id: number; v: number }>(db,
@@ -124,6 +125,18 @@ export function drawerHistory(db: Db, month: string): DrawerRow[] {
     before = row;
   }
   return rows.reverse();
+}
+
+/**
+ * Drawer differences at shift close between two working days: counted − expected.
+ * Missing money is −, extra is +. Open shifts and shifts nobody counted are left out.
+ * It is part of the month's net profit and of the cash balance.
+ */
+export function drawerDifference(db: Db, from: string, to: string): { missing: Qepik; extra: Qepik; total: Qepik } {
+  const d = one<{ missing: number; extra: number }>(db, `
+    SELECT coalesce(sum(max(expected_cash - counted_cash, 0)), 0) AS missing, coalesce(sum(max(counted_cash - expected_cash, 0)), 0) AS extra
+    FROM shifts WHERE closed_at IS NOT NULL AND counted_cash IS NOT NULL AND date(opened_at, '-${DAY_ENDS_AT_HOUR} hours') BETWEEN ? AND ?`, from, to)!;
+  return { ...d, total: d.extra - d.missing };
 }
 
 export interface ShiftSummary {

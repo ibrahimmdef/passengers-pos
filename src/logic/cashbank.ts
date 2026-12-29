@@ -20,7 +20,8 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
-import { DAY_ENDS_AT_HOUR, businessDate, azn, orderNo } from './money.ts';
+import { drawerDifference } from './shifts.ts';
+import { businessDate, azn, orderNo } from './money.ts';
 import { categoryLabel } from './expenses.ts';
 import type { Qepik } from './types.ts';
 
@@ -48,9 +49,7 @@ export function flows(db: Db, account: Account, from: string, to: string): Flow[
   const col = account === 'cash' ? 'cash_amount' : 'card_amount';
   const sales = one<{ v: number }>(db,
     `SELECT coalesce(sum(${col}), 0) AS v FROM orders WHERE status = 'paid' AND business_date BETWEEN ? AND ?`, from, to)!.v;
-  const drawer = account === 'cash' ? one<{ v: number }>(db, `
-    SELECT coalesce(sum(counted_cash - expected_cash), 0) AS v FROM shifts
-    WHERE closed_at IS NOT NULL AND counted_cash IS NOT NULL AND date(opened_at, '-${DAY_ENDS_AT_HOUR} hours') BETWEEN ? AND ?`, from, to)!.v : 0;
+  const drawer = account === 'cash' ? drawerDifference(db, from, to).total : 0;
   const paidFrom = account === 'cash' ? "('drawer', 'cash')" : "('bank')";
   const spent = one<{ other: number; suppliers: number }>(db, `
     SELECT coalesce(sum(CASE WHEN category <> 'suppliers' THEN amount END), 0) AS other,

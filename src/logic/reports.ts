@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, one, all } from '../database/db.ts';
 import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
-import { shiftSummary, type ShiftSummary } from './shifts.ts';
+import { shiftSummary, drawerDifference, type ShiftSummary } from './shifts.ts';
 import type { Qepik } from './types.ts';
 import type { Unit } from './units.ts';
 import { SPENT_KEY } from './expenses.ts';
@@ -468,7 +468,9 @@ export interface MonthReport {
    *  Supplier payments are left out (goods are already in cost of goods). */
   spent: { category: string; total: Qepik }[];
   spentTotal: Qepik;
-  /** goodsProfit − spentTotal: what the café really earned this month */
+  /** Counted drawers of the month: missing and extra money; total = extra − missing */
+  drawer: { missing: Qepik; extra: Qepik; total: Qepik };
+  /** goodsProfit − spentTotal + drawer.total: what the café really earned this month */
   netProfit: Qepik;
   top: TopProduct[];
 }
@@ -500,13 +502,14 @@ export function monthReport(db: Db, month: string): MonthReport {
   const losses = { waste: totals.waste, count: counts.lost - counts.extra, staff: totals.staffCost, treats: totals.treatCost, total: 0 };
   losses.total = losses.waste + losses.count + losses.staff + losses.treats;
   const goodsProfit = totals.grossProfit - losses.total;
+  const drawer = drawerDifference(db, from, lastDay);
   return {
     month, from, to, days, totals, orders,
     average: orders ? Math.round(totals.revenue / orders) : 0,
     countLost: counts.lost,
     countExtra: counts.extra,
-    losses, goodsProfit, spent, spentTotal,
-    netProfit: goodsProfit - spentTotal,
+    losses, goodsProfit, spent, spentTotal, drawer,
+    netProfit: goodsProfit - spentTotal + drawer.total,
     top: topProductsBetween(db, from, to),
   };
 }
@@ -532,6 +535,8 @@ export interface PeriodMonth {
   losses: Qepik;
   goodsProfit: Qepik;
   spent: Qepik;
+  /** Missing (−) or extra (+) money at shift close */
+  drawer: Qepik;
   netProfit: Qepik;
 }
 
@@ -559,7 +564,7 @@ export function periodReport(db: Db, from: string, to: string): PeriodReport {
       month: m, orders: r.orders, revenue: r.totals.revenue,
       cash: r.days.reduce((t, d) => t + d.cash, 0), card: r.days.reduce((t, d) => t + d.card, 0),
       cost: r.totals.cost, grossProfit: r.totals.grossProfit, losses: r.losses.total,
-      goodsProfit: r.goodsProfit, spent: r.spentTotal, netProfit: r.netProfit,
+      goodsProfit: r.goodsProfit, spent: r.spentTotal, drawer: r.drawer.total, netProfit: r.netProfit,
     });
     for (const k of ['waste', 'count', 'staff', 'treats', 'total'] as const) losses[k] += r.losses[k];
     for (const s of r.spent) spent.set(s.category, (spent.get(s.category) ?? 0) + s.total);
@@ -567,7 +572,7 @@ export function periodReport(db: Db, from: string, to: string): PeriodReport {
   const total = months.reduce((t, m) => {
     for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += m[k];
     return t;
-  }, { orders: 0, revenue: 0, cash: 0, card: 0, cost: 0, grossProfit: 0, losses: 0, goodsProfit: 0, spent: 0, netProfit: 0 });
+  }, { orders: 0, revenue: 0, cash: 0, card: 0, cost: 0, grossProfit: 0, losses: 0, goodsProfit: 0, spent: 0, drawer: 0, netProfit: 0 });
   return {
     from, to, months: months.reverse(), total,
     average: total.orders ? Math.round(total.revenue / total.orders) : 0,

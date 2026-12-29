@@ -19,7 +19,8 @@ interface PeriodData {
   quick: { label: string; from: string }[];
 }
 
-const less = (q: number) => (q ? `−${azn(q)}` : azn(0));
+/** A take-away amount: "−12.50 ₼", a gain "+3.00 ₼" */
+const less = (q: number) => (q > 0 ? `−${azn(q)}` : q < 0 ? `+${azn(-q)}` : azn(0));
 const money = (q: number) => html`<span class="${q < 0 ? 'p-delta--minus' : ''}">${q < 0 ? `−${azn(-q)}` : azn(q)}</span>`;
 
 export function periodScreen({ report: r, thisMonth, quick }: PeriodData): SafeHtml {
@@ -52,7 +53,7 @@ export function periodScreen({ report: r, thisMonth, quick }: PeriodData): SafeH
         <table class="p-table p-table--compact">
           <thead><tr>
             <th>Month</th><th class="r">Orders</th><th class="r">Sales</th><th class="r">Cash</th><th class="r">Card</th>
-            <th class="r">Cost of goods</th><th class="r">Gross profit</th><th class="r">Losses</th><th class="r">Expenses</th><th class="r">Net profit</th>
+            <th class="r">Cost</th><th class="r">Gross profit</th><th class="r">Losses</th><th class="r">Expenses</th><th class="r">Drawer ±</th><th class="r">Net profit</th>
           </tr></thead>
           <tbody>
             ${r.months.map((m) => html`
@@ -66,6 +67,7 @@ export function periodScreen({ report: r, thisMonth, quick }: PeriodData): SafeH
               <td class="r num">${azn(m.grossProfit)}</td>
               <td class="r num">${less(m.losses)}</td>
               <td class="r num">${less(m.spent)}</td>
+              <td class="r num">${less(-m.drawer)}</td>
               <td class="r num t-headline">${money(m.netProfit)}</td>
             </tr>`)}
             <tr class="p-table__total">
@@ -78,12 +80,13 @@ export function periodScreen({ report: r, thisMonth, quick }: PeriodData): SafeH
               <td class="r num">${azn(r.total.grossProfit)}</td>
               <td class="r num">${less(r.total.losses)}</td>
               <td class="r num">${less(r.total.spent)}</td>
+              <td class="r num">${less(-r.total.drawer)}</td>
               <td class="r num">${money(r.total.netProfit)}</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="t-footnote t-secondary">Sales − cost of goods = gross profit; − losses (staff use, treats, waste, count) − expenses (salaries, bills, market …; supplier payments are not here, the goods are in cost of goods) = net profit. Same as the Monthly report, added up.</p>
+      <p class="t-footnote t-secondary">Sales − cost of goods = gross profit; − losses (staff use, treats, waste, count) − expenses (salaries, bills, market …; supplier payments are not here, the goods are in cost of goods) ± drawer (money missing or extra when shifts were counted) = net profit. Same as the Monthly report, added up.</p>
     </section>
 
     <section class="p-section">
@@ -95,7 +98,7 @@ export function periodScreen({ report: r, thisMonth, quick }: PeriodData): SafeH
               <tr><td>Staff use</td><td class="r num">${less(r.losses.staff)}</td></tr>
               <tr><td>Treats</td><td class="r num">${less(r.losses.treats)}</td></tr>
               <tr><td>Waste</td><td class="r num">${less(r.losses.waste)}</td></tr>
-              <tr><td>Count difference</td><td class="r num">${r.losses.count < 0 ? `+${azn(-r.losses.count)}` : less(r.losses.count)}</td></tr>
+              <tr><td>Count difference</td><td class="r num">${less(r.losses.count)}</td></tr>
               <tr class="p-table__total"><td>Total</td><td class="r num">${less(r.losses.total)}</td></tr>
             </tbody>
           </table>

@@ -18,7 +18,7 @@ import { type Db, tx, one, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
 import { businessDate } from './money.ts';
 import { GETS_SALARY } from './auth.ts';
-import { currentShift } from './shifts.ts';
+import { currentShift, drawerDifference } from './shifts.ts';
 import type { Qepik } from './types.ts';
 
 /** drawer = POS "Cash out" (open shift), cash / bank = written down in the ERP */
@@ -254,7 +254,9 @@ export interface MonthMoney {
   orders: number;
   /** All expenses dated in the month */
   moneyOut: Qepik;
-  /** moneyIn − moneyOut */
+  /** Missing (−) or extra (+) money found when shifts were counted */
+  drawer: Qepik;
+  /** moneyIn − moneyOut + drawer */
   left: Qepik;
   /** Spent per type; each monthly bill (Rent, Utilities …) on its own */
   byCategory: { category: string; label: string; total: Qepik; count: number }[];
@@ -280,14 +282,16 @@ export function monthMoney(db: Db, month: string): MonthMoney {
     FROM expenses e LEFT JOIN payroll pr ON pr.id = e.payroll_id
     WHERE substr(e.date, 1, 7) = ? GROUP BY 1 ORDER BY total DESC`, month);
   const moneyOut = rows.reduce((sum, r) => sum + r.total, 0);
+  const drawer = drawerDifference(db, `${month}-01`, `${month}-31`).total;
   return {
     month,
+    drawer,
     moneyIn: sales.total,
     cashIn: sales.cash,
     cardIn: sales.card,
     orders: sales.orders,
     moneyOut,
-    left: sales.total - moneyOut,
+    left: sales.total - moneyOut + drawer,
     byCategory: rows.map((r) => ({ ...r, label: categoryLabel(r.category) })),
     stillToPay: stillToPay(db, month),
     owedToSuppliers: totalOwed(db),

@@ -189,7 +189,7 @@ export function monthCards(m: MonthMoney): SafeHtml {
     <div class="p-stat">
       <span class="t-footnote t-secondary">Left this month</span>
       <span class="p-stat__value num ${m.left < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${m.left < 0 ? '−' : ''}${azn(Math.abs(m.left))}</span>
-      <span class="t-footnote t-secondary">Money in − money out</span>
+      <span class="t-footnote t-secondary">Money in − money out${m.drawer ? ` ${m.drawer < 0 ? '−' : '+'} ${azn(Math.abs(m.drawer))} drawer ${m.drawer < 0 ? 'missing' : 'extra'}` : ''}</span>
     </div>
     <div class="p-stat">
       <span class="t-footnote t-secondary">Owed to suppliers</span>

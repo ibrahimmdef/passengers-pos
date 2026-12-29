@@ -172,14 +172,14 @@ export function drawerScreen(rows: DrawerRow[], d: { month: string; previousMont
   return adminPage({
     title: 'Cash between shifts',
     section: 'shifts',
-    subtitle: 'How the drawer money changed from one shift to the next. For information only: it is not an expense and does not change the profit.',
+    subtitle: 'How the drawer money changed from one shift to the next. Money moved between shifts does not change the profit; money missing or extra inside a counted shift does (Monthly report).',
     actions: html`<div class="p-inline"><a class="p-btn p-btn--plain" href="/admin/shifts">‹ All shifts</a>${monthSwitcher('/admin/shifts/cash', d)}</div>`,
     body: rows.length === 0
       ? emptyState('No shifts in this month', 'Shifts are opened on the POS before selling.')
       : html`
     <div class="p-stats">
       ${statCard('Between shifts', signed(between), between < 0 ? 'taken out while no shift was open' : between > 0 ? 'put in while no shift was open' : 'nothing taken or added')}
-      ${statCard('During shifts', signed(during), 'counted − should be')}
+      ${statCard('During shifts', signed(during), 'counted − should be · part of the net profit')}
       ${statCard('Not counted', String(notCounted), notCounted ? 'closed by itself at 02:00, cash not counted' : 'every closed shift was counted')}
     </div>
     <div class="p-table-wrap">
