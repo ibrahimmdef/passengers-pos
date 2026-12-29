@@ -167,7 +167,7 @@ export function lowItems(db: Db, orderId: number | null = null): LowItem[] {
     SELECT i.name, i.stock_qty, i.unit, ${SUPPLIER_OF('ingredient_id', 'i.id')} AS supplier
     FROM ingredients i
     WHERE i.active = 1 AND i.stock_qty <= i.low_level
-      AND (? IS NULL OR i.id IN (SELECT ri.ingredient_id FROM order_items oi JOIN recipe_items ri ON ri.product_id = oi.product_id WHERE oi.order_id = ?))
+      AND (? IS NULL OR i.id IN (SELECT ingredient_id FROM item_uses WHERE order_id = ?))
     ORDER BY i.name`, orderId, orderId);
   const products = all<{ name: string; stock_qty: number; supplier: string | null }>(db, `
     SELECT p.name, p.stock_qty, ${SUPPLIER_OF('product_id', 'p.id')} AS supplier

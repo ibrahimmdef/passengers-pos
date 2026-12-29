@@ -16,6 +16,7 @@
 //   POST /admin/ingredients(/:id)   add / edit an ingredient
 //   POST /admin/ingredients/:id/stock  Counted / Waste (deliveries: Suppliers)
 //   POST /admin/products/:id/recipe set a recipe line (qty 0 = remove)
+//   POST /admin/products/:id/choices  "Guest chooses": how many syrups, how much, which ones
 //   GET  /admin/stock(/new, /:id)   counted items: list, new item, one item
 //   POST /admin/stock               add a counted item (price, cost, stock now, supplier)
 //   POST /admin/stock/:id(/details) Count / Waste, or save its details (deliveries: Suppliers)
@@ -64,6 +65,7 @@ import { azn, businessDate, parseAzn } from '../logic/money.ts';
 import * as catalog from '../logic/catalog.ts';
 import * as stock from '../logic/stock.ts';
 import * as ing from '../logic/ingredients.ts';
+import { choiceOptions, saveChoices } from '../logic/choices.ts';
 import { allProductCosts, productCost } from '../logic/costs.ts';
 import { costFromInput, formatQty, qtyFromDelivery } from '../logic/units.ts';
 import * as tablesAdmin from '../logic/tables-admin.ts';
@@ -244,7 +246,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const lines = ing.getRecipe(db, product.id);
     const inRecipe = new Set(lines.map((l) => l.ingredient_id));
     const available = ing.listIngredients(db).filter((i) => i.active && !inRecipe.has(i.id));
-    send(reply, productFormScreen(catalog.listCategories(db), catalog.nextSkus(db), product, { lines, available, cost: productCost(db, product.id) }, flashFrom(req.query)));
+    send(reply, productFormScreen(catalog.listCategories(db), catalog.nextSkus(db), product, { lines, available, cost: productCost(db, product.id), options: choiceOptions(db, product.id) }, flashFrom(req.query)));
   });
 
   /** Optional money field: empty → null, "2.50" → 250, nonsense → error */
@@ -332,6 +334,17 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
       const qty = Number(req.body.qty);
       ing.setRecipeLine(db, productId, Number(req.body.ingredient_id), qty);
       return qty === 0 ? 'Removed from recipe' : 'Recipe saved';
+    });
+  });
+
+  /** Lemonade: the guest chooses the syrups on the POS */
+  app.post<IdParams & { Body: Form & { ingredient?: string | string[] } }>('/admin/products/:id/choices', (req, reply) => {
+    const productId = Number(req.params.id);
+    handleForm(reply, `/admin/products/${productId}`, () => {
+      const count = Number(req.body.count);
+      const picked = req.body.ingredient as string | string[] | undefined;
+      saveChoices(db, productId, count, Number(req.body.qty), (Array.isArray(picked) ? picked : picked ? [picked] : []).map(Number));
+      return count === 0 ? 'The guest chooses nothing now' : `The POS now asks for ${count} ${count === 1 ? 'syrup' : 'syrups'}`;
     });
   });
 

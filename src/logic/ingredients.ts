@@ -186,14 +186,14 @@ export function moveIngredient(
 // ══ Used by orders.ts when an order is closed ═══════════════
 
 /**
- * Takes the ingredients of every product on the order out of stock (recipe × qty sold).
+ * Takes the ingredients of every product on the order out of stock (recipe + the guest's choices, × qty sold).
  * Must be called inside the order's transaction.
  */
 export function useIngredientsForOrder(db: Db, orderId: number, reason: 'sale' | 'staff'): void {
   const usage = all<{ ingredient_id: number; total: number }>(db, `
     SELECT r.ingredient_id, sum(r.qty * oi.qty) AS total
     FROM order_items oi
-    JOIN recipe_items r ON r.product_id = oi.product_id
+    JOIN item_uses r ON r.item_id = oi.id
     WHERE oi.order_id = ?
     GROUP BY r.ingredient_id`, orderId);
 

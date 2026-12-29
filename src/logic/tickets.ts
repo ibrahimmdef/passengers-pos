@@ -73,6 +73,8 @@ const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Asia/Baku', day
 
 export interface BarLine {
   name: string;
+  /** What the guest chose: "Kiwi 25 ml + Mango 25 ml" */
+  note?: string;
   /** positive = make it, negative = cancelled */
   qty: number;
 }
@@ -80,13 +82,15 @@ export interface BarLine {
 export function barTicket(o: { table: string; orderNo: string; cashier: string; lines: BarLine[]; at?: Date }): Ticket {
   const make = o.lines.filter((l) => l.qty > 0);
   const cancel = o.lines.filter((l) => l.qty < 0);
+  // chosen syrups under the drink, one per line, so the barista sees them at once
+  const portion = (l: BarLine) => [t(`${Math.abs(l.qty)} x ${l.name}`, { big: true }), ...(l.note ? l.note.split(' + ').map((x) => t(`   ${x}`, { tall: true, bold: true })) : [])];
   return {
     lines: [
       t(o.table, { big: true, align: 'center' }),
       t(`${o.orderNo} - ${o.cashier} - ${when(o.at ?? new Date()).slice(-5)}`, { align: 'center' }),
       { rule: true },
-      ...make.map((l) => t(`${l.qty} x ${l.name}`, { big: true })),
-      ...(cancel.length ? [{ rule: true } as Line, t('CANCEL', { bold: true, align: 'center' }), ...cancel.map((l) => t(`${-l.qty} x ${l.name}`, { big: true }))] : []),
+      ...make.flatMap(portion),
+      ...(cancel.length ? [{ rule: true } as Line, t('CANCEL', { bold: true, align: 'center' }), ...cancel.flatMap(portion)] : []),
       { feed: 2 },
     ],
   };
@@ -101,7 +105,7 @@ export interface ReceiptData {
   orderNo: string;
   cashier: string;
   /** treat = how many of the line are free (ikram) */
-  items: { name: string; qty: number; unitPrice: Qepik; total: Qepik; treat?: number }[];
+  items: { name: string; note?: string; qty: number; unitPrice: Qepik; total: Qepik; treat?: number }[];
   subtotal: Qepik;
   discount: Qepik;
   /** % chosen at payment (0 = none) */
@@ -164,6 +168,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       { feed: 1 },
       ...r.items.flatMap((i) => [
         ...itemLines(i.name, String(i.qty), money(i.unitPrice), money(i.unitPrice * i.qty), width).map((x) => t(x)),
+        ...(i.note ? wrap(i.note, width - 2).map((x) => t(`  ${x}`)) : []),
         ...(i.treat ? itemLines('  ikram (pulsuz)', String(i.treat), money(i.unitPrice), money(-i.unitPrice * i.treat), width).map((x) => t(x, { bold: true })) : []),   // treats stand out
       ]),
       { rule: true, dots: true },

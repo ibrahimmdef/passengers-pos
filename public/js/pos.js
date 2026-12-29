@@ -327,7 +327,44 @@
   document.body.addEventListener('htmx:afterSwap', (e) => {
     const form = e.detail.target.querySelector?.('.p-pay');
     if (form) initPay(form);
+    const choose = e.detail.target.querySelector?.('[data-choose]');
+    if (choose) initChoose(choose);
   });
+
+  // "Lemonade" window: tap syrups to fill the places, tap a place to empty it.
+  function initChoose(form) {
+    const max = Number(form.dataset.choose);
+    const places = [...form.querySelectorAll('[data-place]')];
+    const tiles = [...form.querySelectorAll('[data-pick]')];
+    const submit = form.querySelector('[data-submit]');
+    const picked = [];   // the tapped tiles, in order
+    const update = () => {
+      places.forEach((p, i) => {
+        p.querySelector('[data-place-name]').textContent = picked[i]?.dataset.name ?? '—';
+        p.classList.toggle('is-filled', Boolean(picked[i]));
+      });
+      tiles.forEach((b) => {
+        const n = picked.filter((x) => x === b).length;
+        b.setAttribute('aria-pressed', String(n > 0));
+        b.querySelector('.p-tile__qty').textContent = `×${n}`;
+      });
+      const left = max - picked.length;
+      form.elements.choices.value = picked.map((b) => b.dataset.pick).join(',');
+      submit.disabled = left > 0;
+      submit.textContent = left > 0 ? `Choose ${left} more` : 'Add to order';
+    };
+    form.addEventListener('click', (e) => {
+      const tile = e.target.closest('[data-pick]');
+      const place = e.target.closest('[data-place]');
+      if (tile) {
+        if (picked.length === max) picked.pop();   // full: the last one is swapped
+        picked.push(tile);
+      } else if (place) picked.splice(Number(place.dataset.place), 1);
+      else return;
+      update();
+    });
+    update();
+  }
 
   // Payment sheet: Cash / Card / Cash + Card, numpad. (Discount is set before, on the order.)
   //   Cash: the numpad types the cash handed over → change.

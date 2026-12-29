@@ -4,6 +4,7 @@
 //   and adding / renaming categories at the bottom.
 //   Product form: /admin/products/new and /admin/products/12
 // ─────────────────────────────────────────────────────────────
+import { MAX_CHOICES, type Choice } from '../../logic/choices.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, removeButton, searchBox, searchNone, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
@@ -92,6 +93,8 @@ interface RecipeData {
   /** Ingredients that can still be added (active, not yet in the recipe) */
   available: Ingredient[];
   cost: ProductCost;
+  /** Syrups the guest can choose from (Lemonade), ticked or not */
+  options: (Choice & { on: boolean })[];
 }
 
 /** New product or edit form. On edit, the recipe is shown below the form. */
@@ -165,9 +168,39 @@ export function productFormScreen(
 
     ${product ? html`<div class="p-form__actions" style="justify-content:flex-start">${removeButton(`/admin/products/${product.id}/remove`, product.name)}</div>` : ''}
 
-    ${product && recipe ? recipeSection(product, recipe) : isNew ? html`
+    ${product && recipe ? html`${recipeSection(product, recipe)}${product.track_stock ? '' : choicesSection(product, recipe.options)}` : isNew ? html`
     <p class="t-footnote t-secondary">After adding the product, you can set its recipe here.</p>` : ''}`,
   });
+}
+
+/** "Guest chooses": the POS asks for the syrups when this drink is sold (Lemonade). */
+function choicesSection(product: Product, options: RecipeData['options']): SafeHtml {
+  const word = (n: number) => (n === 0 ? 'Nothing' : n === 1 ? '1 syrup' : `${n} syrups`);
+  return html`
+  <section class="p-section">
+    <h2>Guest chooses</h2>
+    <p class="t-subhead t-secondary" style="margin:0">For drinks like lemonade: the POS asks which syrups go in, and only those leave stock. The rest (water, lemon) stays in the recipe above.</p>
+    <form class="p-form" style="max-width:640px" method="post" action="/admin/products/${product.id}/choices">
+      <div class="p-field">
+        <span class="t-subhead t-secondary">How many?</span>
+        <div class="p-choices">
+          ${Array.from({ length: MAX_CHOICES + 1 }, (_, n) => html`<label class="p-choice"><input type="radio" name="count" value="${n}" ${n === product.choose_count ? 'checked' : ''}><span>${word(n)}</span></label>`)}
+        </div>
+      </div>
+      <div class="p-field">
+        <label for="choose_qty">How much of each (ml)</label>
+        <input class="p-input num" id="choose_qty" name="qty" value="${product.choose_qty || 25}" inputmode="numeric">
+      </div>
+      <div class="p-field">
+        <span class="t-subhead t-secondary">Which ones can be chosen?</span>
+        <div class="p-choices">
+          ${options.map((o) => html`<label class="p-choice"><input type="checkbox" name="ingredient" value="${o.id}" ${o.on ? 'checked' : ''}><span>${o.name}</span></label>`)}
+        </div>
+        <span class="p-field__hint">Blue = can be chosen. A new syrup you add later has to be turned on here.</span>
+      </div>
+      <div class="p-form__actions"><button class="p-btn p-btn--filled">Save</button></div>
+    </form>
+  </section>`;
 }
 
 /** Recipe: what one portion uses. Taken from ingredient stock on every sale and staff use. */

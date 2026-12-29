@@ -11,6 +11,7 @@
 //     reducing a sent item or cancelling prints a CANCEL ticket. Paying prints the receipt.
 //     (Each print can be turned off in ERP → Settings.)
 //   • Selling needs an open shift; each order records its shift, who opened and who closed it.
+//   • Lemonade: the guest chooses the syrups (choices.ts); each combination is its own line.
 //   • Every write is one transaction: all or nothing.
 // ─────────────────────────────────────────────────────────────
 import { type Db, tx, one, all, run } from '../database/db.ts';
@@ -18,6 +19,7 @@ import { businessDate } from './money.ts';
 import { UserError } from './errors.ts';
 import { useIngredientsForOrder } from './ingredients.ts';
 import { freezeOrderCosts } from './costs.ts';
+import { resolveChoice } from './choices.ts';
 import { currentShift, getShift, shiftSummary } from './shifts.ts';
 import { getSettings } from './settings.ts';
 import { enqueue } from './printing.ts';
@@ -66,27 +68,32 @@ export function openOrder(db: Db, tableId: number): OrderWithItems | null {
 
 // ══ Adding / removing products ══════════════════════════════
 
-export function addItem(db: Db, tableId: number, productId: number, userId: number | null = null): void {
+/** `chosen` = ingredient ids the guest chose (only for products that ask, e.g. Lemonade) */
+export function addItem(db: Db, tableId: number, productId: number, userId: number | null = null, chosen: number[] = []): void {
   tx(db, () => {
     getTable(db, tableId);
     const product = one<Product>(db, 'SELECT * FROM products WHERE id = ? AND active = 1', productId);
     if (!product) throw new UserError('Product not found or not on sale.');
+    const choice = resolveChoice(db, product, chosen);
 
     const orderId = openOrder(db, tableId)?.id ?? createOrder(db, tableId, userId);
 
     if (product.track_stock) {
       const inOrder = one<{ qty: number }>(db,
-        'SELECT qty FROM order_items WHERE order_id = ? AND product_id = ?', orderId, product.id)?.qty ?? 0;
+        'SELECT coalesce(sum(qty), 0) AS qty FROM order_items WHERE order_id = ? AND product_id = ?', orderId, product.id)!.qty;
       if (inOrder + 1 > product.stock_qty) {
         throw new UserError(`${product.name}: only ${product.stock_qty} left in stock.`);
       }
     }
 
-    // same product already on the order → qty +1, otherwise a new line
-    run(db, `
-      INSERT INTO order_items (order_id, product_id, name, unit_price, qty) VALUES (?, ?, ?, ?, 1)
-      ON CONFLICT (order_id, product_id) DO UPDATE SET qty = qty + 1`,
-      orderId, product.id, product.name, product.price);
+    // same product (with the same choice) already on the order → qty +1, otherwise a new line
+    const line = one<{ id: number }>(db, `
+      INSERT INTO order_items (order_id, product_id, name, unit_price, qty, choice) VALUES (?, ?, ?, ?, 1, ?)
+      ON CONFLICT (order_id, product_id, choice) DO UPDATE SET qty = qty + 1 RETURNING id`,
+      orderId, product.id, product.name, product.price, choice.text)!;
+    for (const u of choice.uses) {
+      run(db, 'INSERT INTO order_item_choices (item_id, ingredient_id, qty) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', line.id, u.id, u.qty);
+    }
     recalculateTotals(db, orderId);
   });
 }
@@ -110,7 +117,7 @@ export function changeQty(db: Db, itemId: number, delta: 1 | -1, userId: number 
     // already made at the bar? then tell the bar it's cancelled
     const sent = item.sent_qty;
     if (newQty < sent) {
-      barCancel(db, item.order_id, [{ name: item.name, qty: newQty - sent }], userId);
+      barCancel(db, item.order_id, [{ name: item.name, note: item.choice, qty: newQty - sent }], userId);
       run(db, 'UPDATE order_items SET sent_qty = ? WHERE id = ?', Math.max(0, newQty), itemId);
     }
 
@@ -248,7 +255,7 @@ export function voidOrder(db: Db, tableId: number, userId: number | null = null,
     const order = openOrder(db, tableId);
     if (!order) return;
     const sent = order.items.filter((i) => i.sent_qty > 0);
-    if (sent.length) barCancel(db, order.id, sent.map((i) => ({ name: i.name, qty: -i.sent_qty })), userId);
+    if (sent.length) barCancel(db, order.id, sent.map((i) => ({ name: i.name, note: i.choice, qty: -i.sent_qty })), userId);
     if (wasMade && sent.length) wasteMadeItems(db, order.id, `Cancelled order ${formatOrderNo(order.day_no)}`);
     run(db, "UPDATE orders SET status = 'void', closed_by = ? WHERE id = ?", userId, order.id);
   });
@@ -268,7 +275,7 @@ function wasteMadeItems(db: Db, orderId: number, note: string): void {
   const used = all<{ ingredient_id: number; total: number; cost_per_1000: number }>(db, `
     SELECT r.ingredient_id, sum(r.qty * oi.sent_qty) AS total, i.cost_per_1000
     FROM order_items oi
-    JOIN recipe_items r ON r.product_id = oi.product_id
+    JOIN item_uses r ON r.item_id = oi.id
     JOIN ingredients i ON i.id = r.ingredient_id
     WHERE oi.order_id = ? AND oi.sent_qty > 0
     GROUP BY r.ingredient_id`, orderId);
@@ -385,11 +392,11 @@ function ticketContext(db: Db, orderId: number, userId: number | null) {
 
 /** Marks new items as sent and prints them at the bar (if bar tickets are on). */
 function sendNewItems(db: Db, orderId: number, userId: number | null): number {
-  const fresh = all<{ name: string; qty: number; sent_qty: number }>(db,
-    'SELECT name, qty, sent_qty FROM order_items WHERE order_id = ? AND qty > sent_qty ORDER BY id', orderId);
+  const fresh = all<{ name: string; choice: string; qty: number; sent_qty: number }>(db,
+    'SELECT name, choice, qty, sent_qty FROM order_items WHERE order_id = ? AND qty > sent_qty ORDER BY id', orderId);
   if (fresh.length === 0) return 0;
   run(db, 'UPDATE order_items SET sent_qty = qty WHERE order_id = ? AND qty > sent_qty', orderId);
-  const lines: BarLine[] = fresh.map((i) => ({ name: i.name, qty: i.qty - i.sent_qty }));
+  const lines: BarLine[] = fresh.map((i) => ({ name: i.name, note: i.choice, qty: i.qty - i.sent_qty }));
   if (getSettings(db).printBar) {
     const ctx = ticketContext(db, orderId, userId);
     enqueue(db, 'bar', `Bar · ${ctx.table} · ${ctx.orderNo}`, barTicket({ ...ctx, lines }));
@@ -421,7 +428,7 @@ export function printBill(db: Db, tableId: number, userId: number | null): void 
     table: table.name,
     orderNo: ctx.orderNo,
     cashier: ctx.cashier,
-    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
+    items: order.items.map((i) => ({ name: i.name, note: i.choice, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
     subtotal: order.subtotal,
     discount: order.discount,
     total: order.total,
@@ -445,7 +452,7 @@ function printReceipt(db: Db, orderId: number, tableName: string, userId: number
     table: tableName,
     orderNo: ctx.orderNo,
     cashier: ctx.cashier,
-    items: order.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
+    items: order.items.map((i) => ({ name: i.name, note: i.choice, qty: i.qty, unitPrice: i.unit_price, total: i.line_total, treat: i.treat_qty })),
     subtotal: order.subtotal,
     discount: order.discount,
     total: order.total,

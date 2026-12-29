@@ -36,6 +36,7 @@ export function removeProduct(db: Db, id: number): Removed {
       return 'hidden';
     }
     run(db, 'DELETE FROM recipe_items WHERE product_id = ?', id);
+    run(db, 'DELETE FROM product_choices WHERE product_id = ?', id);
     run(db, 'DELETE FROM supplier_items WHERE product_id = ?', id);
     run(db, 'DELETE FROM products WHERE id = ?', id);
     return 'deleted';
@@ -53,7 +54,9 @@ export function removeIngredient(db: Db, id: number): Removed {
     }
     run(db, 'DELETE FROM recipe_items WHERE ingredient_id = ?', id);   // recipes of hidden products only
     run(db, 'DELETE FROM supplier_items WHERE ingredient_id = ?', id);
-    if (used(db, 'SELECT 1 FROM ingredient_moves WHERE ingredient_id = ?', id)) {
+    run(db, 'DELETE FROM product_choices WHERE ingredient_id = ?', id);   // can't be chosen any more
+    if (used(db, 'SELECT 1 FROM ingredient_moves WHERE ingredient_id = ?', id)
+      || used(db, 'SELECT 1 FROM order_item_choices WHERE ingredient_id = ?', id)) {
       run(db, 'UPDATE ingredients SET active = 0 WHERE id = ?', id);
       return 'hidden';
     }

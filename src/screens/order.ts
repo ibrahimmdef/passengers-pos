@@ -2,7 +2,8 @@
 // SCREEN: ORDER ON A TABLE  (address: /pos/tables/3)
 //
 //   Left   → categories + product tiles (catalog); "Syrup: Vanilla", "Syrup: Caramel" … are one
-//            "Syrup" tile that opens a window to choose the kind (kindSheet)
+//            "Syrup" tile that opens a window to choose the kind (kindSheet);
+//            "Lemonade" opens a window to choose its syrups (chooseSheet)
 //   Right  → order panel: lines, +/−, total, Pay button
 //   On the Staff table, "Record staff use" (orange) replaces Pay.
 // ─────────────────────────────────────────────────────────────
@@ -12,6 +13,7 @@ import { azn, orderNo, since } from '../logic/money.ts';
 import type { Table, Category, Product, OrderWithItems } from '../logic/types.ts';
 import { unsentCount } from '../logic/orders.ts';
 import { menuTiles, splitKind } from '../logic/catalog.ts';
+import type { Choice } from '../logic/choices.ts';
 
 interface OrderScreenData {
   table: Table;
@@ -37,12 +39,24 @@ export function orderScreen(data: OrderScreenData, ctx: PosContext): SafeHtml {
   });
 }
 
+/** How many of each product are on the order (a Lemonade can have several lines). */
+function qtyByProduct(order: OrderWithItems | null): Map<number, number> {
+  const qty = new Map<number, number>();
+  for (const i of order?.items ?? []) qty.set(i.product_id, (qty.get(i.product_id) ?? 0) + i.qty);
+  return qty;
+}
+
+/** What tapping a product does: straight onto the order, or first the window to choose its syrups. */
+const tapAttrs = (base: string, p: Product, inSheet: boolean) => (p.choose_count > 0
+  ? html`aria-haspopup="dialog" hx-get="${base}/choose/${p.id}" hx-target="#sheet-root" hx-swap="innerHTML"`
+  : html`hx-post="${base}/items" hx-vals='{"product_id": ${p.id}${inSheet ? ', "sheet": 1' : ''}}' hx-target="#order" hx-swap="outerHTML"`);
+
 // ── Left side: products ───────────────────────────────────────
 
 /** Refreshes on order-changed so the quantity badges on tiles stay correct. */
 export function catalog({ table, categories, categoryId, products, order }: OrderScreenData): SafeHtml {
   const base = `/pos/tables/${table.id}`;
-  const qtyInOrder = new Map((order?.items ?? []).map((i) => [i.product_id, i.qty]));
+  const qtyInOrder = qtyByProduct(order);
 
   return html`
 <section id="catalog" class="pos__catalog-inner"
@@ -80,7 +94,7 @@ function groupTile(base: string, categoryId: number, group: string, products: Pr
 
 /** Window "Which syrup?": tapping a kind adds it to the order and closes the window. */
 export function kindSheet(table: Table, group: string, products: Product[], order: OrderWithItems | null): SafeHtml {
-  const qtyInOrder = new Map((order?.items ?? []).map((i) => [i.product_id, i.qty]));
+  const qtyInOrder = qtyByProduct(order);
   const samePrice = products.every((p) => p.price === products[0]!.price);
   return html`
 <div class="p-sheet-backdrop" data-close></div>
@@ -95,7 +109,7 @@ export function kindSheet(table: Table, group: string, products: Product[], orde
       const soldOut = p.track_stock === 1 && p.stock_qty <= 0;
       return html`
     <button class="p-tile" aria-pressed="${qty > 0}" ${soldOut ? 'disabled' : ''}
-      hx-post="/pos/tables/${table.id}/items" hx-vals='{"product_id": ${p.id}, "sheet": 1}' hx-target="#order" hx-swap="outerHTML">
+      ${tapAttrs(`/pos/tables/${table.id}`, p, true)}>
       <span class="p-tile__name">${splitKind(p.name)?.kind ?? p.name}</span>
       ${samePrice ? '' : html`<span class="p-tile__price num">${azn(p.price)}</span>`}
       <span class="p-tile__qty num">${qty}</span>
@@ -105,15 +119,52 @@ export function kindSheet(table: Table, group: string, products: Product[], orde
 </div>`;
 }
 
+/**
+ * Window "Lemonade": the guest's syrups. Tap to choose (the same one twice = double),
+ * tap a place on top to empty it. pos.js → initChoose() fills the places; the server checks again.
+ */
+export function chooseSheet(table: Table, p: Product, choices: Choice[]): SafeHtml {
+  const places = Array.from({ length: p.choose_count }, (_, i) => i);
+  return html`
+<div class="p-sheet-backdrop" data-close></div>
+<form class="p-sheet p-sheet--wide" role="dialog" aria-modal="true" aria-label="Choose: ${p.name}" data-choose="${p.choose_count}"
+  hx-post="/pos/tables/${table.id}/items" hx-target="#order" hx-swap="outerHTML">
+  <input type="hidden" name="product_id" value="${p.id}">
+  <input type="hidden" name="sheet" value="1">
+  <input type="hidden" name="choices" value="">
+  <div class="p-pay__head">
+    <h2 class="t-title2">${p.name} <span class="t-secondary num">${azn(p.price)}</span></h2>
+    <button type="button" class="p-btn p-btn--plain" data-close>Close</button>
+  </div>
+  <div class="p-places">
+    ${places.map((i) => html`
+    <button type="button" class="p-place" data-place="${i}">
+      <span class="t-footnote t-secondary num">${p.choose_count > 1 ? `Syrup ${i + 1}` : 'Syrup'} · ${p.choose_qty} ml</span>
+      <span class="t-headline" data-place-name>—</span>
+    </button>`)}
+  </div>
+  <div class="p-grid p-grid--kinds">
+    ${choices.map((c) => html`
+    <button type="button" class="p-tile" aria-pressed="false" data-pick="${c.id}" data-name="${c.name}">
+      <span class="p-tile__name">${c.name}</span>
+      ${c.stock_qty < p.choose_qty ? html`<span class="p-tile__stock is-low">Running out</span>` : ''}
+      <span class="p-tile__qty num">0</span>
+    </button>`)}
+  </div>
+  <button class="p-btn p-btn--filled p-btn--lg p-btn--block" data-submit disabled>Add to order</button>
+</form>`;
+}
+
 function productTile(base: string, p: Product, qty: number): SafeHtml {
   const soldOut = p.track_stock === 1 && p.stock_qty <= 0;
   const stockText = soldOut ? 'Sold out' : `${p.stock_qty} left`;
   return html`
   <button class="p-tile" aria-pressed="${qty > 0}" ${soldOut ? 'disabled' : ''}
-    hx-post="${base}/items" hx-vals='{"product_id": ${p.id}}' hx-target="#order" hx-swap="outerHTML">
+    ${tapAttrs(base, p, false)}>
     <span class="p-tile__name">${p.name}</span>
     <span class="p-tile__meta">
       <span class="p-tile__price num">${azn(p.price)}</span>
+      ${p.choose_count ? html`<span class="p-tile__stock">Choose ${p.choose_count} ›</span>` : ''}
       ${p.track_stock ? html`<span class="p-tile__stock num ${p.stock_qty <= 3 ? 'is-low' : ''}">${stockText}</span>` : ''}
     </span>
     <span class="p-tile__qty num">${qty}</span>
@@ -158,6 +209,7 @@ export function orderPanel(table: Table, order: OrderWithItems | null, barTicket
     <li class="p-row">
       <div class="p-row__main">
         <span class="t-headline">${item.name}</span>
+        ${item.choice ? html`<span class="t-footnote">${item.choice}</span>` : ''}
         <span class="t-footnote t-secondary num">${azn(item.unit_price)}${barTickets && item.qty > item.sent_qty
           ? html` · <span class="p-new">${item.qty - item.sent_qty} new</span>` : ''}${item.treat_qty
           ? html` · <span class="p-badge p-badge--accent">${item.treat_qty} treat</span>` : ''}</span>

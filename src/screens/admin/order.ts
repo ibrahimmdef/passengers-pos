@@ -54,7 +54,7 @@ export function orderScreen({ order, row, shiftOpen, refundedBy, flash }: OrderD
           <tbody>
             ${order.items.map((i) => html`
             <tr>
-              <td>${i.name}</td>
+              <td>${i.name}${i.choice ? html`<div class="t-footnote t-secondary">${i.choice}</div>` : ''}</td>
               <td class="r num">${i.qty}</td>
               <td class="r num">${i.treat_qty || html`<span class="t-secondary">—</span>`}</td>
               <td class="r num t-secondary">${azn(i.unit_price)}</td>

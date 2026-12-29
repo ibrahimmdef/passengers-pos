@@ -54,6 +54,10 @@ export interface Product {
   unit_cost: Qepik;
   image: string | null;
   sort: number;
+  /** Guest chooses this many syrups (Lemonade: 2); 0 = nothing to choose */
+  choose_count: number;
+  /** … this much of each, ml */
+  choose_qty: number;
 }
 
 /** open = on the table, paid, staff = staff use, void = cancelled */
@@ -110,6 +114,8 @@ export interface OrderItem {
   sent_qty: number;
   /** How many of this line are a treat (free for the guest, "ikram") */
   treat_qty: number;
+  /** What the guest chose: "Kiwi 25 ml + Mango 25 ml" (empty = nothing to choose) */
+  choice: string;
 }
 
 export interface OrderWithItems extends Order {

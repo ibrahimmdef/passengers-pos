@@ -42,9 +42,16 @@ export function productCost(db: Db, productId: number): ProductCost {
     JOIN ingredients i ON i.id = r.ingredient_id
     WHERE r.product_id = ? ORDER BY i.name`, productId);
 
+  // syrups the guest chooses (Lemonade): the average of what can be chosen; the exact cost is counted on the sale
+  const guest = one<{ n: number; qty: number; avg: number | null; free: number }>(db, `
+    SELECT p.choose_count AS n, p.choose_qty AS qty, avg(i.cost_per_1000) AS avg, count(CASE WHEN i.cost_per_1000 = 0 THEN 1 END) AS free
+    FROM products p LEFT JOIN product_choices c ON c.product_id = p.id LEFT JOIN ingredients i ON i.id = c.ingredient_id AND i.active = 1
+    WHERE p.id = ?`, productId);
+  if (guest?.n) lines.push({ name: 'Syrups the guest chooses (average)', unit: 'ml', qty: guest.n * guest.qty, cost_per_1000: guest.avg ?? 0 });
+
   const costLines = lines.map((l) => ({ name: l.name, unit: l.unit, qty: l.qty, cost: Math.round((l.qty * l.cost_per_1000) / 1000) }));
   const recipeTotal = Math.round(lines.reduce((sum, l) => sum + l.qty * l.cost_per_1000, 0) / 1000);
-  const incomplete = lines.some((l) => l.cost_per_1000 === 0) || (Boolean(product?.track_stock) && piece === 0);
+  const incomplete = lines.some((l) => l.cost_per_1000 === 0) || Boolean(guest?.n && guest.free) || (Boolean(product?.track_stock) && piece === 0);
 
   return { total: piece + recipeTotal, piece, lines: costLines, incomplete };
 }
@@ -77,8 +84,12 @@ export function averageCost(stockQty: number, currentCost: number, receivedQty: 
 
 /** Freezes each line's unit cost on a closed order. Call inside the closing transaction. */
 export function freezeOrderCosts(db: Db, orderId: number): void {
-  const lines = all<{ id: number; product_id: number }>(db, 'SELECT id, product_id FROM order_items WHERE order_id = ?', orderId);
+  // recipe + what the guest really chose (item_uses) + the piece cost of counted items
+  const lines = all<{ id: number; piece: number; used: number }>(db, `
+    SELECT oi.id, CASE WHEN p.track_stock = 1 THEN p.unit_cost ELSE 0 END AS piece,
+      (SELECT coalesce(sum(u.qty * i.cost_per_1000), 0) FROM item_uses u JOIN ingredients i ON i.id = u.ingredient_id WHERE u.item_id = oi.id) AS used
+    FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?`, orderId);
   for (const line of lines) {
-    run(db, 'UPDATE order_items SET unit_cost = ? WHERE id = ?', productCost(db, line.product_id).total, line.id);
+    run(db, 'UPDATE order_items SET unit_cost = ? WHERE id = ?', line.piece + Math.round(line.used / 1000), line.id);
   }
 }

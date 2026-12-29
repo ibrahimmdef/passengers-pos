@@ -86,7 +86,7 @@ function treatTab(order: OrderWithItems): SafeHtml {
     ${order.items.map((i) => html`
     <li class="p-row">
       <div class="p-row__main">
-        <span class="t-headline">${i.name}</span>
+        <span class="t-headline">${i.name}</span>${i.choice ? html`<span class="t-footnote t-secondary">${i.choice}</span>` : ''}
         <span class="t-footnote t-secondary num">${i.qty} × ${azn(i.unit_price)}${i.treat_qty ? html` · <span class="p-new">${i.treat_qty} free</span>` : ''}</span>
       </div>
       <div class="p-stepper">
