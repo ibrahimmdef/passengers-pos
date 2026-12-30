@@ -240,6 +240,7 @@ export function dayReportTicket(r: DayReport, width: number, at = new Date()): T
   const row = (l: string, v: string, bold = false) => t(twoCols(l, v, width), { bold });
   const open = r.shifts.some((s) => !s.shift.closed_at);
   const hm = (dt: string | null) => (dt ? dt.slice(11, 16) : 'open');
+  const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${money(Math.abs(v))}`;
   return {
     lines: [
       t('DAY REPORT', { big: true, align: 'center', bold: true }),
@@ -258,14 +259,27 @@ export function dayReportTicket(r: DayReport, width: number, at = new Date()): T
       row('Staff use (not sales)', `${r.staffItems} items`),
       { rule: true },
       t('SHIFTS', { bold: true }),
-      ...r.shifts.flatMap((s) => {
-        const counted = s.shift.counted_cash;
-        return [
-          row(`${s.shift.shift_no}. ${hm(s.shift.opened_at)}-${hm(s.shift.closed_at)} ${s.shift.opened_by_name}`, money(s.revenue)),
-          ...(s.shift.closed_at ? [row('   Cash difference', counted === null ? 'not counted' : money(counted - (s.shift.expected_cash ?? 0)))] : []),
-        ];
-      }),
+      ...r.shifts.map((s) => row(`${s.shift.shift_no}. ${hm(s.shift.opened_at)}-${hm(s.shift.closed_at)} ${s.shift.opened_by_name}`, money(s.revenue))),
       { rule: true },
+      // The drawer, shift by shift: where the cash became less or more
+      ...(r.drawer.length ? [
+        t('CASH IN THE DRAWER', { bold: true }),
+        ...r.drawer.flatMap((d) => [
+          ...(d.between ? [
+            row(d.leftCounted ? 'Last shift left' : 'Last shift should have', money(d.left ?? 0)),
+            row(`Changed before shift ${d.shift_no}`, signed(d.between), true),
+          ] : []),
+          row(`${d.shift_no}. Started with`, money(d.opening)),
+          ...(d.cashSales ? [row('   Cash sales', signed(d.cashSales))] : []),
+          ...(d.cashOut ? [row('   Cash out', signed(-d.cashOut))] : []),
+          row('   Should be', money(d.expected)),
+          ...(d.closed_at ? [
+            row('   Counted', d.counted === null ? 'not counted' : money(d.counted)),
+            ...(d.during ? [row('   Missing / extra', signed(d.during), true)] : []),
+          ] : []),
+        ]),
+        { rule: true } as Line,
+      ] : []),
       ...(r.otherDay ? [row('Tables opened / paid on another day', money(r.otherDay)), { rule: true } as Line] : []),
       t('SOLD', { bold: true }),
       ...r.products.map((p) => row(`${p.qty} x ${p.name}`, money(p.revenue))),

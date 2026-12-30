@@ -16,7 +16,7 @@ import type { LowItem } from '../logic/stock.ts';
 import { page, type Flash } from './layout.ts';
 import { azn } from '../logic/money.ts';
 import type { User } from '../logic/auth.ts';
-import type { ShiftSummary, Shift } from '../logic/shifts.ts';
+import type { ShiftSummary, Shift, DrawerRow } from '../logic/shifts.ts';
 import type { DayReport, WorkDay } from '../logic/reports.ts';
 import { personCard, pinPad } from './login.ts';
 
@@ -159,6 +159,29 @@ export function zReportScreen(z: ShiftSummary, canPrintReports: boolean, flash: 
   </div>`);
 }
 
+/** + green, − red, 0 = "Exact". */
+const change = (v: number) => html`<span class="p-row__end num t-headline ${v < 0 ? 'p-delta--minus' : 'p-delta--plus'}">${v === 0 ? 'Exact' : `${v > 0 ? '+' : '−'}${azn(Math.abs(v))}`}</span>`;
+
+/** The drawer shift by shift: what was taken out or put in before a shift, and what was missing or extra in it. */
+function drawerBlock(rows: DrawerRow[]): SafeHtml {
+  // Kept apart, so money taken out can't hide behind money put in
+  const taken = rows.reduce((sum, r) => sum + Math.min(r.between ?? 0, 0), 0);
+  const added = rows.reduce((sum, r) => sum + Math.max(r.between ?? 0, 0), 0);
+  const during = rows.reduce((sum, r) => sum + (r.during ?? 0), 0);
+  return html`
+  <h2 class="t-title3" style="margin:0">Cash in the drawer</h2>
+  <ul class="p-list">
+    ${rows.map((r) => html`
+    ${r.between ? html`
+    <li class="p-row"><div class="p-row__main"><span class="t-headline">Before shift ${r.shift_no}</span><span class="t-footnote t-secondary num">The last shift ${r.leftCounted ? 'left' : 'should have left'} ${azn(r.left ?? 0)}${r.leftCounted ? '' : ' (not counted)'}, shift ${r.shift_no} started with ${azn(r.opening)}</span></div>${change(r.between)}</li>` : ''}
+    <li class="p-row"><div class="p-row__main">Shift ${r.shift_no} · ${r.opened_by_name} <span class="t-footnote t-secondary num">Start ${azn(r.opening)} + cash sales ${azn(r.cashSales)}${r.cashOut ? ` − cash out ${azn(r.cashOut)}` : ''} = ${azn(r.expected)}${r.counted === null ? '' : ` · counted ${azn(r.counted)}`}</span></div>${
+      r.during !== null ? change(r.during) : html`<span class="p-row__end t-secondary">${r.closed_at ? 'Not counted' : 'Open'}</span>`}</li>`)}
+    <li class="p-row"><div class="p-row__main t-headline">Taken out between shifts</div>${taken ? change(taken) : html`<span class="p-row__end num">${azn(0)}</span>`}</li>
+    ${added ? html`<li class="p-row"><div class="p-row__main t-headline">Put in between shifts</div>${change(added)}</li>` : ''}
+    <li class="p-row"><div class="p-row__main t-headline">Missing or extra in the shifts</div>${during ? change(during) : html`<span class="p-row__end num">${azn(0)}</span>`}</li>
+  </ul>`;
+}
+
 /** One working day: totals, its shifts, everything sold — and the button to print it. */
 export function dayReportScreen(r: DayReport, canPrintReports: boolean, flash: Flash | null): SafeHtml {
   return authPage('Day report', flash, html`
@@ -180,6 +203,7 @@ export function dayReportScreen(r: DayReport, canPrintReports: boolean, flash: F
     ${r.day.treatItems ? html`<li class="p-row"><div class="p-row__main">Treats</div><span class="p-row__end num">${r.day.treatItems} ${r.day.treatItems === 1 ? 'item' : 'items'}</span></li>` : ''}
     <li class="p-row"><div class="p-row__main">Staff use <span class="t-footnote t-secondary">not a sale</span></div><span class="p-row__end num">${r.staffItems} ${r.staffItems === 1 ? 'item' : 'items'}</span></li>
   </ul>
+  ${r.drawer.length ? drawerBlock(r.drawer) : ''}
   ${r.products.length ? html`
   <h2 class="t-title3" style="margin:0">Sold</h2>
   <ul class="p-list">

@@ -97,11 +97,11 @@ export interface DrawerRow {
 }
 
 /**
- * How the drawer money moved from shift to shift in a month, newest first.
+ * How the drawer money moved from shift to shift in a month ('2026-11') or on one day ('2026-11-18'), newest first.
  * For information: money moved between shifts (`between`) never changes the profit;
  * what was missing or extra in a counted shift (`during`) does (drawerDifference).
  */
-export function drawerHistory(db: Db, month: string): DrawerRow[] {
+export function drawerHistory(db: Db, period: string): DrawerRow[] {
   const cash = new Map(all<{ id: number; v: number }>(db,
     "SELECT shift_id AS id, sum(cash_amount) AS v FROM orders WHERE status = 'paid' AND shift_id IS NOT NULL GROUP BY shift_id").map((r) => [r.id, r.v]));
   const out = new Map(all<{ id: number; v: number }>(db,
@@ -121,7 +121,7 @@ export function drawerHistory(db: Db, month: string): DrawerRow[] {
       cashSales, cashOut, expected, counted: s.counted_cash,
       during: s.counted_cash === null ? null : s.counted_cash - expected,
     };
-    if (s.work_day.startsWith(month)) rows.push(row);
+    if (s.work_day.startsWith(period)) rows.push(row);
     before = row;
   }
   return rows.reverse();

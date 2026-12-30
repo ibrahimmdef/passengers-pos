@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, one, all } from '../database/db.ts';
 import { businessDate, DAY_ENDS_AT_HOUR } from './money.ts';
-import { shiftSummary, drawerDifference, type ShiftSummary } from './shifts.ts';
+import { shiftSummary, drawerDifference, drawerHistory, type DrawerRow, type ShiftSummary } from './shifts.ts';
 import type { Qepik } from './types.ts';
 import type { Unit } from './units.ts';
 import { SPENT_KEY } from './expenses.ts';
@@ -393,6 +393,8 @@ export interface DayReport {
   shifts: ShiftSummary[];
   /** Everything sold that day, best sellers first */
   products: TopProduct[];
+  /** The drawer money shift by shift, first shift on top: what changed before each shift and inside it */
+  drawer: DrawerRow[];
   staffItems: number;
   /** Cash taken from the drawer that day (POS "Cash out") */
   cashOut: Qepik;
@@ -413,6 +415,7 @@ export function dayReport(db: Db, date: string): DayReport {
     day,
     otherDay: day.revenue - shifts.reduce((sum, s) => sum + s.revenue, 0),
     shifts,
+    drawer: drawerHistory(db, date).reverse(),
     products: topProductsBetween(db, date, date, 1000).filter((p) => p.qty > 0),
     staffItems: salesByType(db, date).staff.items,
     cashOut: shifts.reduce((sum, s) => sum + s.cashOut, 0),

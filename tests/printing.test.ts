@@ -171,5 +171,9 @@ test('day report: all shifts of the day together, and everything sold', () => {
   assert.match(job.title, /^Day report/);
   assert.match(text(job.body), /SALES AZN +18\.10/);
   assert.match(text(job.body), /2 x Latte +11\.60/);
+  // the drawer: shift 1 was exact, then everything it left was gone when shift 2 started
+  const left = r.drawer[0]!.counted!;
+  assert.deepEqual(r.drawer.map((d) => [d.shift_no, d.between, d.during]), [[1, null, 0], [2, -left, null]]);
+  assert.match(text(job.body), new RegExp(`Changed before shift 2 +-${(left / 100).toFixed(2).replace('.', '\\.')}`));
   assert.throws(() => printing.printDayReport(db, '2020-01-01'), /no shift/);
 });
