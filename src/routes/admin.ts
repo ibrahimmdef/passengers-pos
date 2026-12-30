@@ -676,8 +676,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<{ Params: { id: string; expenseId: string } }>('/admin/shifts/:id/cash-out/:expenseId/remove', (req, reply) => {
     const id = Number(req.params.id);
     handleForm(reply, `/admin/shifts/${id}`, () => {
-      expenses.removeExpense(db, Number(req.params.expenseId), id);
-      return 'Cash out removed';
+      const e = expenses.removeExpense(db, Number(req.params.expenseId), id);
+      return `Cash out ${azn(e.amount)} removed · ${expenses.expenseText(e)}`;
     });
   });
 
@@ -799,8 +799,8 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
   app.post<IdParams>('/admin/expenses/:id/remove', (req, reply) => {
     const back = req.headers.referer?.match(/\/admin\/suppliers\/\d+/)?.[0] ?? '/admin/expenses';
     handleForm(reply, back, () => {
-      expenses.removeExpense(db, Number(req.params.id));
-      return 'Deleted';
+      const e = expenses.removeExpense(db, Number(req.params.id));
+      return `Expense ${azn(e.amount)} deleted · ${expenses.expenseText(e)}`;
     });
   });
 

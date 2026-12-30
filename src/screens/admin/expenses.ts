@@ -324,7 +324,7 @@ function expenseTable(list: Expense[]): SafeHtml {
             </form>` : ''}</td>
           <td class="r num t-headline">${azn(e.amount)}</td>
           <td class="r">
-            <form method="post" action="/admin/expenses/${e.id}/remove" data-ask="Delete this expense? Use it only for a mistake.">
+            <form method="post" action="/admin/expenses/${e.id}/remove" data-ask="Delete this expense of ${azn(e.amount)}? Use it only for a mistake.${e.paid_from === 'drawer' ? ' It was taken from the POS drawer: its shift’s expected cash goes up by it.' : ''}">
               <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Delete</button>
             </form>
           </td>

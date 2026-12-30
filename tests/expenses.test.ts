@@ -11,7 +11,7 @@ import * as expenses from '../src/logic/expenses.ts';
 import * as suppliers from '../src/logic/suppliers.ts';
 import * as auth from '../src/logic/auth.ts';
 import * as payroll from '../src/logic/payroll.ts';
-import { currentShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
+import { currentShift, getShift, shiftSummary, closeShift, openShift } from '../src/logic/shifts.ts';
 import { dailyResults, currentMonth, monthReport, shiftMonth } from '../src/logic/reports.ts';
 import { businessDate } from '../src/logic/money.ts';
 import { shiftReportTicket } from '../src/logic/tickets.ts';
@@ -112,7 +112,10 @@ test('cash out needs an amount and a note; a mistake can be removed while the sh
   const kept = expenses.cashOut(db, user, 300, 'other', 'Ice');
   closeShift(db, user, 0, '');
   openShift(db, user, 0);
-  assert.throws(() => expenses.removeExpense(db, kept), /closed shift/);
+  assert.throws(() => expenses.removeExpense(db, kept, currentShift(db)!.id), /this shift/);   // not from the POS
+  const was = getShift(db, shift.id).expected_cash!;
+  assert.equal(expenses.removeExpense(db, kept).amount, 300);                                   // an admin in the ERP can
+  assert.equal(getShift(db, shift.id).expected_cash, was + 300);
 });
 
 test('ERP expenses: from the drawer only with an open shift; month totals by category', () => {

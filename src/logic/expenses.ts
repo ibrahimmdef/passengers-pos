@@ -234,18 +234,18 @@ export function getExpense(db: Db, id: number): Expense {
 export const addedLater = (e: Expense, closedAt: string | null): boolean => closedAt !== null && e.created_at > closedAt;
 
 /**
- * Deletes a mistaken expense. Drawer cash of a closed shift stays:
- * it is already part of that shift's Z report — unless it was added after closing (forgotten cash out).
+ * Deletes a mistaken expense and returns what it was (for the change log).
+ * When it was drawer cash of a closed shift, that shift's expected cash is worked out again:
+ * its Z report and the month change with it. Only the ERP (admins) can reach a closed shift.
  * onlyShiftId: from the POS, only cash outs of the open shift can be removed.
  */
-export function removeExpense(db: Db, id: number, onlyShiftId?: number): void {
-  tx(db, () => {
+export function removeExpense(db: Db, id: number, onlyShiftId?: number): Expense {
+  return tx(db, () => {
     const e = getExpense(db, id);
     if (onlyShiftId !== undefined && e.shift_id !== onlyShiftId) throw new UserError('Only cash outs of this shift can be removed here.');
-    const closedAt = e.shift_id === null ? null : getShift(db, e.shift_id).closed_at;
-    if (closedAt && !addedLater(e, closedAt)) throw new UserError('This cash was taken in a closed shift and is part of its Z report. It can’t be removed.');
     run(db, 'DELETE FROM expenses WHERE id = ?', id);
-    if (closedAt) refreshClosedShift(db, e.shift_id);
+    refreshClosedShift(db, e.shift_id);                      // an open shift needs nothing
+    return e;
   });
 }
 

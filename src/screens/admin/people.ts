@@ -261,12 +261,12 @@ export function shiftDetailScreen(z: ShiftSummary, cashOuts: Expense[], orders: 
     <section class="p-section">
       <h2>Cash out · <span class="num">${azn(z.cashOut)}</span></h2>
       <ul class="p-list">
-        ${cashOuts.map((e) => (addedLater(e, s.closed_at)
-          ? row(`${expenseText(e)} · ${e.created_by_name ?? '—'} · added ${when(e.created_at)}`, html`${azn(e.amount)}
-            <form method="post" action="/admin/shifts/${s.id}/cash-out/${e.id}/remove" data-ask="Remove this cash out? Use it only for a mistake." style="display:inline">
+        ${cashOuts.map((e) => row(addedLater(e, s.closed_at)
+          ? `${expenseText(e)} · ${e.created_by_name ?? '—'} · added ${when(e.created_at)}`
+          : `${e.created_at.slice(11, 16)} · ${expenseText(e)} · ${e.created_by_name ?? '—'}`, html`${azn(e.amount)}
+            <form method="post" action="/admin/shifts/${s.id}/cash-out/${e.id}/remove" data-ask="Remove this cash out of ${azn(e.amount)}? Use it only for a mistake: the shift’s expected cash goes up by it." style="display:inline">
               <button class="p-btn p-btn--plain p-btn--sm p-btn--danger-text">Remove</button>
-            </form>`)
-          : row(`${e.created_at.slice(11, 16)} · ${expenseText(e)} · ${e.created_by_name ?? '—'}`, azn(e.amount))))}
+            </form>`))}
       </ul>
     </section>` : ''}
 
