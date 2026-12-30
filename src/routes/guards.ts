@@ -12,6 +12,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../database/db.ts';
 import * as auth from '../logic/auth.ts';
+import { getSettings } from '../logic/settings.ts';
+import { setLanguage } from '../lang/index.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -52,6 +54,8 @@ export function installGuards(app: FastifyInstance, db: Db): void {
   app.decorateRequest('user', null);
 
   app.addHook('onRequest', async (req, reply) => {
+    // the language chosen in ERP → Settings, for the whole café
+    setLanguage(getSettings(db).language);
     req.user = auth.userForSession(db, readCookie(req, SESSION_COOKIE));
     const path = req.url.split('?')[0] ?? '/';
     if (PUBLIC_PREFIXES.some((p) => path.startsWith(p))) return;

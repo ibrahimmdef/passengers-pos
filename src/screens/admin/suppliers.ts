@@ -51,7 +51,7 @@ export function suppliersScreen(list: (Supplier & { brings?: string })[], all: S
             <td class="t-secondary">${s.brings || '—'}</td>
             <td class="num t-secondary p-nowrap">${shortDate(s.last_date)}</td>
             <td class="r">${owedBadge(s.owed)}</td>
-            <td class="r"><a class="p-btn p-btn--tinted p-btn--sm" href="/admin/suppliers/${s.id}">Open</a></td>
+            <td class="r"><a class="p-btn p-btn--tinted p-btn--sm" href="/admin/suppliers/${s.id}">Open ›</a></td>
           </tr>`)}
         </tbody>
       </table>

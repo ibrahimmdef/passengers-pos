@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import { type Db, all, run } from '../database/db.ts';
 import { UserError } from './errors.ts';
+import type { Language } from '../lang/index.ts';
 
 export type PrinterMode = 'preview' | 'device' | 'network';
 
@@ -33,6 +34,9 @@ export interface Settings {
   receiptHeader: string;
   receiptFooter: string;
 
+  /** Language of the screens and reports: src/lang (the guest receipt is always Azerbaijani) */
+  language: Language;
+
   /** ERP menu items you don't want to see, comma separated ("usage,log") */
   hiddenMenu: string;
 }
@@ -52,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // the logo already says PASSENGERS · Coffeeshop & Cosmic Station, so the text is only the address
   receiptHeader: 'Bakı, 9-cu mikrorayon, Mir Cəlal küç. 103a',
   receiptFooter: 'Bizimlə səyahət etdiyiniz üçün təşəkkürlər!\nFiskal çek deyil',
+  language: 'en',
   hiddenMenu: '',
 };
 
@@ -66,6 +71,7 @@ export function getSettings(db: Db): Settings {
     if (v === undefined) continue;
     if (BOOLEANS.includes(key)) out[key] = v === '1';
     else if (key === 'paperChars') out[key] = v === '32' ? 32 : 48;
+    else if (key === 'language') out[key] = v === 'az' ? 'az' : 'en';
     else out[key] = v;
   }
   return out as unknown as Settings;
@@ -77,6 +83,7 @@ const isMode = (v: string): v is PrinterMode => v === 'preview' || v === 'device
 export function saveSettings(db: Db, changes: Partial<Settings>): void {
   if (changes.receiptPrinterMode !== undefined && !isMode(changes.receiptPrinterMode)) throw new UserError('Choose how the receipt printer is connected.');
   if (changes.barPrinterMode !== undefined && changes.barPrinterMode !== 'same' && !isMode(changes.barPrinterMode)) throw new UserError('Choose how the bar printer is connected.');
+  if (changes.language !== undefined && changes.language !== 'en' && changes.language !== 'az') throw new UserError('Choose a language.');
   checkTarget(changes.receiptPrinterMode, changes.receiptPrinterTarget);
   checkTarget(changes.barPrinterMode, changes.barPrinterTarget);
 

@@ -127,7 +127,7 @@ export function searchBox(label: string, count: number): SafeHtml | '' {
 }
 
 /** Goes right after the searched list: shown when nothing matches. */
-export const searchNone = html`<p class="t-subhead t-secondary" data-search-none hidden>Nothing found. Try a shorter word.</p>`;
+export const searchNone = () => html`<p class="t-subhead t-secondary" data-search-none hidden>Nothing found. Try a shorter word.</p>`;
 
 /** Empty state: "No sales yet today" */
 export function emptyState(title: string, text: string): SafeHtml {

@@ -7,6 +7,7 @@
 //   • Menu: tick what you want to see in the ERP menu (Dashboard and Settings always stay)
 //   • Larger text: the ERP bigger on this computer only
 // ─────────────────────────────────────────────────────────────
+import { LANGUAGES } from '../../lang/index.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, MENU, ALWAYS_SHOWN, type Flash } from './layout.ts';
 import type { Settings } from '../../logic/settings.ts';
@@ -16,7 +17,7 @@ import type { BackupView } from '../../logic/backup-status.ts';
 import type { DiskView } from '../../logic/disk-health.ts';
 
 const KIND: Record<PrintJob['kind'], string> = {
-  bar: 'Bar ticket', receipt: 'Receipt', bill: 'Bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
+  bar: 'Bar ticket', receipt: 'Receipt', bill: 'Guest bill', x_report: 'X report', z_report: 'Z report', test: 'Test page',
 };
 
 function toggle(name: string, label: string, hint: string, on: boolean): SafeHtml {
@@ -101,9 +102,19 @@ export function settingsScreen(s: Settings, jobs: (PrintJob & { lines: Line[] })
   return adminPage({
     title: 'Settings',
     section: 'settings',
-    subtitle: 'Printing, receipts, menu and text size.',
+    subtitle: 'Language, printing, receipts, menu and text size.',
     flash,
     body: html`
+    <form class="p-form p-form--wide" method="post" action="/admin/settings/language" hx-boost="false">
+      <h2 class="t-title3" style="margin:0">${s.language === 'en' ? 'Language · Dil' : 'Language'}</h2>
+      <div class="p-choices">
+        ${LANGUAGES.map((l) => html`
+        <label class="p-choice"><input type="radio" name="language" value="${l.id}" ${s.language === l.id ? 'checked' : ''}><span lang="${l.id}">${l.label}</span></label>`)}
+      </div>
+      <span class="p-field__hint">For the POS and the ERP on every computer, and for bar tickets and reports on paper. The guest receipt is always in Azerbaijani. Names you typed (products, notes) stay as they are; only common words like Table, Terrace and Extra are translated.</span>
+      <div class="p-form__actions"><button class="p-btn p-btn--filled">Save language</button></div>
+    </form>
+
     <form class="p-form p-form--wide" method="post" action="/admin/settings">
       <h2 class="t-title3" style="margin:0">What to print</h2>
       ${toggle('printBar', 'Bar tickets', '“Send to bar” prints new items for the barista. Paying sends anything not sent yet. Cancelled items print a CANCEL ticket.', s.printBar)}

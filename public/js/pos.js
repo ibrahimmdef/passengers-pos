@@ -11,6 +11,18 @@
     const [int, frac] = (Math.abs(q) / 100).toFixed(2).split('.');
     return `${q < 0 ? '−' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac} ₼`;
   };
+  // texts this file writes itself; the rest of the page is translated by the server (src/lang)
+  const AZ = {
+    'Can’t reach the POS server. Check that it is running.': 'Kassa serverinə qoşulmaq olmur. İşlədiyini yoxlayın.',
+    'Tick what came and write how much. Nothing was saved.': 'Gələn malları işarələyin və miqdarını yazın. Heç nə yadda saxlanmadı.',
+    'write how much came. Nothing was saved.': 'nə qədər gəldiyini yazın. Heç nə yadda saxlanmadı.',
+    'Normal text': 'Adi mətn', 'Larger text': 'Böyük mətn',
+    'Show amounts': 'Məbləğləri göstər', 'Hide amounts': 'Məbləğləri gizlət',
+    'Exact': 'Düz', 'Choose {0} more': 'Daha {0} seçin', 'Add to order': 'Sifarişə əlavə et',
+    'Card part': 'Kart hissəsi', 'Cash part': 'Nağd hissə', 'Received': 'Alınan', 'Change': 'Qaytarılan',
+  };
+  const inAz = () => document.documentElement.lang === 'az';
+  const say = (text) => (inAz() && AZ[text]) || text;
   const sheetRoot = () => document.getElementById('sheet-root');
 
   // clock (24h, Baku)
@@ -46,7 +58,7 @@
   // server can show a toast with the HX-Trigger header: {"toast": "Sent to the bar"}
   document.body.addEventListener('toast', (e) => showToast(e.detail.value));
 
-  const OFFLINE = 'Can’t reach the POS server. Check that it is running.';
+  const OFFLINE = say('Can’t reach the POS server. Check that it is running.');
   document.body.addEventListener('htmx:responseError', (e) => {
     const xhr = e.detail.xhr;
     showToast(xhr.status === 422 ? xhr.responseText : OFFLINE, 'danger');
@@ -100,7 +112,7 @@
   // monitor can use large text while a notebook keeps the normal size
   const sizeLabel = () => {
     const btn = document.querySelector('[data-erp-size]');
-    if (btn) btn.textContent = document.documentElement.classList.contains('is-large') ? 'Normal text' : 'Larger text';
+    if (btn) btn.textContent = document.documentElement.classList.contains('is-large') ? say('Normal text') : say('Larger text');
   };
   sizeLabel();
   document.body.addEventListener('htmx:afterSettle', sizeLabel);   // the button is on ERP → Settings
@@ -128,7 +140,7 @@
       hiddenTexts = [];
     }
     const btn = document.querySelector('[data-erp-amounts]');   // the eye next to PASSENGERS
-    if (btn) btn.title = btn.ariaLabel = isPrivate() ? 'Show amounts' : 'Hide amounts';
+    if (btn) btn.title = btn.ariaLabel = isPrivate() ? say('Show amounts') : say('Hide amounts');
   };
   applyAmounts();
   document.body.addEventListener('htmx:afterSettle', applyAmounts);
@@ -170,8 +182,8 @@
     const name = (tr) => tr.dataset.find;
     const noQty = rows.find((tr) => amount(tr, 'qty') <= 0);
     const other = Number((form.elements.other?.value ?? '').replace(',', '.')) || 0;
-    const problem = rows.length === 0 && !other ? 'Tick what came and write how much. Nothing was saved.'
-      : noQty ? `${name(noQty)}: write how much came. Nothing was saved.` : '';
+    const problem = rows.length === 0 && !other ? say('Tick what came and write how much. Nothing was saved.')
+      : noQty ? `${name(noQty)}: ${say('write how much came. Nothing was saved.')}` : '';
     if (!problem) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -292,7 +304,13 @@
 
   // date under the clock on the login screen: "Wednesday, 18 November"
   const today = document.getElementById('today');
-  if (today) today.textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baku' });
+  if (today && !inAz()) today.textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Baku' });
+  if (today && inAz()) {   // written out here: not every browser knows the Azerbaijani names
+    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku' }).format(new Date()).split('-').map(Number);
+    const month = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'][m - 1];
+    const weekday = ['bazar', 'bazar ertəsi', 'çərşənbə axşamı', 'çərşənbə', 'cümə axşamı', 'cümə', 'şənbə'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+    today.textContent = `${d} ${month}, ${weekday}`;
+  }
 
   // ── cash count on the close-shift screen: live difference ──
   const countForm = document.querySelector('[data-cash-count]');
@@ -304,7 +322,7 @@
       const typed = field.value.trim().replace(',', '.');
       if (!/^\d+(\.\d{0,2})?$/.test(typed)) { out.textContent = '—'; out.className = 't-title2 num'; return; }
       const diff = Math.round(Number(typed) * 100) - expected;
-      out.textContent = diff === 0 ? 'Exact' : `${diff > 0 ? '+' : ''}${azn(diff)}`;
+      out.textContent = diff === 0 ? say('Exact') : `${diff > 0 ? '+' : ''}${azn(diff)}`;
       out.className = `t-title2 num ${diff === 0 ? 'p-delta--plus' : 'p-delta--minus'}`;
     };
     field.addEventListener('input', show);
@@ -325,7 +343,7 @@
 
   // when the payment sheet loads
   document.body.addEventListener('htmx:afterSwap', (e) => {
-    const form = e.detail.target.querySelector?.('.p-pay');
+    const form = e.detail.target.querySelector?.('form.p-pay');   // the discount window looks the same but has no payment
     if (form) initPay(form);
     const choose = e.detail.target.querySelector?.('[data-choose]');
     if (choose) initChoose(choose);
@@ -374,7 +392,7 @@
       const left = max - picked.length;
       form.elements.choices.value = picked.map((b) => b.dataset.pick).join(',');
       submit.disabled = left > 0;
-      submit.textContent = left > 0 ? `Choose ${left} more` : 'Add to order';
+      submit.textContent = left > 0 ? say('Choose {0} more').replace('{0}', left) : say('Add to order');
     };
     form.addEventListener('click', (e) => {
       const tile = e.target.closest('[data-pick]');
@@ -416,9 +434,9 @@
       quickRow.hidden = split;
       if (split) {
         const card = typedQ() ?? 0;
-        screenLabel.textContent = 'Card part';
+        screenLabel.textContent = say('Card part');
         out.textContent = azn(card);
-        changeLabel.textContent = 'Cash part';
+        changeLabel.textContent = say('Cash part');
         changeEl.textContent = azn(t - card);
         const ok = card > 0 && card < t;
         changeEl.classList.toggle('is-short', !ok);
@@ -427,9 +445,9 @@
         submit.disabled = !ok;
       } else {
         const received = typedQ() ?? t;
-        screenLabel.textContent = 'Received';
+        screenLabel.textContent = say('Received');
         out.textContent = azn(received);
-        changeLabel.textContent = 'Change';
+        changeLabel.textContent = say('Change');
         changeEl.textContent = azn(received - t);
         changeEl.classList.toggle('is-short', received < t);
         f.received.value = typed;

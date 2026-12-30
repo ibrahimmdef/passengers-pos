@@ -10,6 +10,7 @@
 //   Day       → /pos/day/2026-11-18: one working day, all shifts together, everything sold
 // The live difference on the close screen is in public/js/pos.js → initCashCount()
 // ─────────────────────────────────────────────────────────────
+import { dateText } from '../lang/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { lowStockConfirm } from './low-stock.ts';
 import type { LowItem } from '../logic/stock.ts';
@@ -21,9 +22,7 @@ import type { DayReport, WorkDay } from '../logic/reports.ts';
 import { personCard, pinPad } from './login.ts';
 
 const time = (dt: string | null) => (dt ? dt.slice(11, 16) : '—');
-const day = (dt: string) => new Date(`${dt.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', {
-  weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
-});
+const day = (dt: string) => dateText(dt, { weekday: 'short', month: 'short' });
 
 function authPage(title: string, flash: Flash | null, body: SafeHtml): SafeHtml {
   return page({ title, theme: 'dark', flash, body: html`<main class="p-auth p-auth--wide">${body}</main>` });

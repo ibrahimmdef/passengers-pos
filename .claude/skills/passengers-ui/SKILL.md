@@ -96,6 +96,7 @@ Həmişə qaranlıq. Sifariş nömrələri böyük (`.t-large-title` və ya 64px
 
 ## Mətn (copy)
 
+- Azərbaycanca: hər ingiliscə mətnin qarşılığı `src/lang/az.ts`-ə yazılır (sentence case, qısa; dəyərə şəkilçi yapışdırma: "yazan: {0}"). Yeni ekranı 1366×768-də hər iki dildə yoxla — Azərbaycanca sözlər uzundur.
 - Ekran dili: **İngilis dili**, sadə və qısa, sentence case ("Record staff use", "Cancel order" — "Cancel Order" yox). Düymə = fel: "Pay", "Confirm payment", "Cancel order", "Save", "Print receipt".
 - Kodda şərhlər Azərbaycan dilində qala bilər; istifadəçinin gördüyü hər mətn ingiliscədir.
 - Pul: `18.40 ₼` (nöqtə onluq ayırıcı, boşluq, manat işarəsi). Minliklər: `1,240.50 ₼`. Server və brauzerdə `azn()` funksiyası (`src/logic/money.ts`, `public/js/pos.js`) — `Intl`-ə güvənmə.

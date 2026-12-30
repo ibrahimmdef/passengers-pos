@@ -72,6 +72,8 @@
 .p-navbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:var(--s4);height:56px;padding:0 var(--s5);background:var(--material);backdrop-filter:blur(20px) saturate(180%);border-bottom:.5px solid var(--separator)}
 .no-blur .p-navbar{backdrop-filter:none;background:var(--surface)}
 .p-navbar__spacer{flex:1}
+/* On a 1366 px screen the longer Azerbaijani words need the space between the buttons */
+@media (max-width:1500px){.p-navbar{gap:var(--s2)}}
 .p-wordmark{font:800 17px/1 var(--font-display);letter-spacing:.14em;color:var(--label)}
 
 /* ── Sheet ── */

@@ -7,6 +7,7 @@
 //   Staff use, treats, waste and expenses are losses — they live in the Monthly report.
 //   ordersTable() is also used on a shift's page and a person's page.
 // ─────────────────────────────────────────────────────────────
+import { dateText } from '../../lang/index.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, statCard, emptyState } from './layout.ts';
 import { monthName, monthSwitcher } from './month.ts';
@@ -64,9 +65,7 @@ const STATUS: Record<SaleRow['status'], { label: string; badge: string }> = {
 
 /** "2026-11-18" → "Wed 18 Nov 2026" */
 function prettyDate(date: string): string {
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
-    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
-  });
+  return dateText(date, { weekday: 'short', month: 'short', year: 'numeric' });
 }
 
 const timeOf = (dateTime: string | null) => (dateTime ? dateTime.slice(11, 16) : '—');

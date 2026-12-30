@@ -32,7 +32,7 @@
 //   GET  /admin/shifts              all shifts with cash difference
 //   GET  /admin/shifts/cash?month=  drawer money from shift to shift (information only)
 //   GET  /admin/settings            printing on/off, printer, receipt text, recent prints
-//   POST /admin/settings(/test|/retry|/menu)  /menu = which ERP menu items are shown
+//   POST /admin/settings(/test|/retry|/menu|/language)  /menu = which ERP menu items are shown
 //   GET  /admin/shifts/:id          one shift: full Z (or X) report
 //   GET/POST /admin/shifts/:id/cash-out  a forgotten cash out of a closed shift (…/:expenseId/remove undoes it)
 //   POST /admin/shifts/:id/print    print it (Z if closed, X if open) — any time later
@@ -951,6 +951,14 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         receiptFooter: (last(b.receiptFooter) ?? '').replace(/\r/g, '').trim(),
       });
       return 'Settings saved';
+    });
+  });
+
+  /** Language of the POS and the ERP: from the next page on, everywhere */
+  app.post<{ Body: Form }>('/admin/settings/language', (req, reply) => {
+    handleForm(reply, '/admin/settings', () => {
+      settingsLogic.saveSettings(db, { language: req.body.language as settingsLogic.Settings['language'] });
+      return 'Language saved';
     });
   });
 

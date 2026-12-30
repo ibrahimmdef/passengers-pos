@@ -12,6 +12,7 @@
 // Turkish code page + a home-made ə (or as e s c … when "Plain letters" is on).
 // Other signs a printer can't print are replaced here (₼ → AZN, — → -).
 // ─────────────────────────────────────────────────────────────
+import { translate } from '../lang/index.ts';
 import type { Qepik } from './types.ts';
 import type { ShiftSummary } from './shifts.ts';
 import type { DayReport } from './reports.ts';
@@ -67,6 +68,8 @@ export function twoCols(left: string, right: string, width: number): string {
 }
 
 const t = (text: string, extra: Omit<Extract<Line, { text: string }>, 'text'> = {}): Line => ({ text: printable(text), ...extra });
+/** The same, in the language of the screens (bar ticket and reports; the guest receipt is always Azerbaijani) */
+const tr: typeof t = (text, extra) => t(translate(text), extra);
 const when = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // ══ Bar ticket ══════════════════════════════════════════════
@@ -86,11 +89,11 @@ export function barTicket(o: { table: string; orderNo: string; cashier: string; 
   const portion = (l: BarLine) => [t(`${Math.abs(l.qty)} x ${l.name}`, { big: true }), ...(l.note ? l.note.split(' + ').map((x) => t(`   ${x}`, { tall: true, bold: true })) : [])];
   return {
     lines: [
-      t(o.table, { big: true, align: 'center' }),
+      tr(o.table, { big: true, align: 'center' }),
       t(`${o.orderNo} - ${o.cashier} - ${when(o.at ?? new Date()).slice(-5)}`, { align: 'center' }),
       { rule: true },
       ...make.flatMap(portion),
-      ...(cancel.length ? [{ rule: true } as Line, t('CANCEL', { bold: true, align: 'center' }), ...cancel.flatMap(portion)] : []),
+      ...(cancel.length ? [{ rule: true } as Line, tr('CANCEL', { bold: true, align: 'center' }), ...cancel.flatMap(portion)] : []),
       { feed: 2 },
     ],
   };
@@ -161,7 +164,7 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
       ...(r.bill ? [{ feed: 1 } as Line, t('HESAB', { bold: true, align: 'center' })] : []),
       { rule: true, dots: true },
       row('Kassir:', r.cashier),
-      row(`Sifariş ${r.orderNo}`, r.table),
+      row(`Sifariş ${r.orderNo}`, translate(r.table)),   // "Table 5" → "Masa 5" when the screens are in Azerbaijani
       row('Tarix:', at),
       { rule: true, dots: true },
       t(`${'Məhsul'.padEnd(width - COLS_WIDTH)}${columns('Say', 'Qiymət', 'Cəm')}`),
@@ -194,13 +197,13 @@ export function receiptTicket(r: ReceiptData, width: number): Ticket {
 // ══ X / Z report ════════════════════════════════════════════
 
 export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: number, at = new Date()): Ticket {
-  const row = (l: string, r: string, bold = false) => t(twoCols(l, r, width), { bold });
+  const row = (l: string, r: string, bold = false) => t(twoCols(translate(l), translate(r), width), { bold });
   const s = z.shift;
   return {
     lines: [
-      t(`${kind} REPORT`, { big: true, align: 'center', bold: true }),
-      t(kind === 'X' ? 'Shift still open - interim totals' : 'Shift closed', { align: 'center' }),
-      t(`Shift ${s.shift_no} - ${s.work_day.slice(8, 10)}.${s.work_day.slice(5, 7)}.${s.work_day.slice(0, 4)}`, { align: 'center' }),
+      tr(`${kind} REPORT`, { big: true, align: 'center', bold: true }),
+      tr(kind === 'X' ? 'Shift still open - interim totals' : 'Shift closed', { align: 'center' }),
+      tr(`Shift ${s.shift_no} - ${s.work_day.slice(8, 10)}.${s.work_day.slice(5, 7)}.${s.work_day.slice(0, 4)}`, { align: 'center' }),
       { rule: true },
       row('Opened', `${s.opened_at.slice(8, 10)}.${s.opened_at.slice(5, 7)} ${s.opened_at.slice(11, 16)} ${s.opened_by_name}`),
       ...(s.closed_at ? [row('Closed', `${s.closed_at.slice(8, 10)}.${s.closed_at.slice(5, 7)} ${s.closed_at.slice(11, 16)} ${s.closed_by_name ?? ''}`)] : []),
@@ -227,7 +230,7 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
       ...(kind === 'Z' && s.counted_cash !== null ? [
         row('Counted cash', money(s.counted_cash)),
         row('DIFFERENCE', money(s.counted_cash - (s.expected_cash ?? 0)), true),
-        ...(s.note ? [t(`Note: ${s.note}`)] : []),
+        ...(s.note ? [tr(`Note: ${s.note}`)] : []),
       ] : []),
       { feed: 3 },
     ],
@@ -237,15 +240,15 @@ export function shiftReportTicket(kind: 'X' | 'Z', z: ShiftSummary, width: numbe
 // ══ Day report ══════════════════════════════════════════════
 
 export function dayReportTicket(r: DayReport, width: number, at = new Date()): Ticket {
-  const row = (l: string, v: string, bold = false) => t(twoCols(l, v, width), { bold });
+  const row = (l: string, v: string, bold = false) => t(twoCols(translate(l), translate(v), width), { bold });
   const open = r.shifts.some((s) => !s.shift.closed_at);
   const hm = (dt: string | null) => (dt ? dt.slice(11, 16) : 'open');
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${money(Math.abs(v))}`;
   return {
     lines: [
-      t('DAY REPORT', { big: true, align: 'center', bold: true }),
-      t(`${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.${r.date.slice(0, 4)}`, { align: 'center', bold: true }),
-      ...(open ? [t('A shift is still open - totals so far', { align: 'center' })] : []),
+      tr('DAY REPORT', { big: true, align: 'center', bold: true }),
+      tr(`${r.date.slice(8, 10)}.${r.date.slice(5, 7)}.${r.date.slice(0, 4)}`, { align: 'center', bold: true }),
+      ...(open ? [tr('A shift is still open - totals so far', { align: 'center' })] : []),
       { rule: true },
       row('Printed', when(at)),
       { rule: true },
@@ -258,12 +261,12 @@ export function dayReportTicket(r: DayReport, width: number, at = new Date()): T
       ...(r.day.treatItems ? [row('Treats (free)', `${r.day.treatItems} items`)] : []),
       row('Staff use (not sales)', `${r.staffItems} items`),
       { rule: true },
-      t('SHIFTS', { bold: true }),
+      tr('SHIFTS', { bold: true }),
       ...r.shifts.map((s) => row(`${s.shift.shift_no}. ${hm(s.shift.opened_at)}-${hm(s.shift.closed_at)} ${s.shift.opened_by_name}`, money(s.revenue))),
       { rule: true },
       // The drawer, shift by shift: where the cash became less or more
       ...(r.drawer.length ? [
-        t('CASH IN THE DRAWER', { bold: true }),
+        tr('CASH IN THE DRAWER', { bold: true }),
         ...r.drawer.flatMap((d) => [
           ...(d.between ? [
             row(d.leftCounted ? 'Last shift left' : 'Last shift should have', money(d.left ?? 0)),
@@ -281,9 +284,9 @@ export function dayReportTicket(r: DayReport, width: number, at = new Date()): T
         { rule: true } as Line,
       ] : []),
       ...(r.otherDay ? [row('Tables opened / paid on another day', money(r.otherDay)), { rule: true } as Line] : []),
-      t('SOLD', { bold: true }),
+      tr('SOLD', { bold: true }),
       ...r.products.map((p) => row(`${p.qty} x ${p.name}`, money(p.revenue))),
-      ...(r.products.length ? [] : [t('Nothing yet')]),
+      ...(r.products.length ? [] : [tr('Nothing yet')]),
       { feed: 3 },
     ],
   };
@@ -296,8 +299,8 @@ export function testTicket(header: string, width: number): Ticket {
     lines: [
       ...header.split('\n').filter((x) => x.trim()).map((h, i) => t(h, { align: 'center', big: i === 0 })),
       { rule: true },
-      t('Printer test', { bold: true, align: 'center' }),
-      t(twoCols('Left', 'Right', width)),
+      tr('Printer test', { bold: true, align: 'center' }),
+      t(twoCols(translate('Left side'), translate('Right side'), width)),
       t('1234567890'.repeat(Math.ceil(width / 10)).slice(0, width)),
       t(when(new Date()), { align: 'center' }),
       { feed: 3 },

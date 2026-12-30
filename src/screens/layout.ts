@@ -3,6 +3,7 @@
 // (<head>, CSS, htmx, top bar, toasts).
 // ─────────────────────────────────────────────────────────────
 import { html, type Content, type SafeHtml } from './html.ts';
+import { language } from '../lang/index.ts';
 import type { User } from '../logic/auth.ts';
 import type { Shift } from '../logic/shifts.ts';
 
@@ -35,7 +36,7 @@ interface PageOptions {
 
 export function page({ title, theme, body, flash, idleLock }: PageOptions): SafeHtml {
   return html`<!doctype html>
-<html lang="en" ${theme ? html`data-theme="${theme}"` : ''}>
+<html lang="${language()}" ${theme ? html`data-theme="${theme}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

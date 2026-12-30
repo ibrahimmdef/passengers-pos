@@ -22,6 +22,7 @@
 // Every page here needs a logged-in person (see guards.ts).
 // The tables and order screens also need an open shift, otherwise → /pos/shift/open.
 // ─────────────────────────────────────────────────────────────
+import { translate } from '../lang/index.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { type Db, all } from '../database/db.ts';
 import * as orders from '../logic/orders.ts';
@@ -160,14 +161,14 @@ export default async function posRoutes(app: FastifyInstance, { db }: { db: Db }
   app.post<IdParams>('/pos/tables/:id/send', (req, reply) => {
     const tableId = Number(req.params.id);
     const sent = orders.sendToBar(db, tableId, userId(req));
-    reply.header('HX-Trigger', headerJson({ 'order-changed': true, toast: `Sent to the bar · ${sent} ${sent === 1 ? 'item' : 'items'}` }));
+    reply.header('HX-Trigger', headerJson({ 'order-changed': true, toast: translate(`Sent to the bar · ${sent} ${sent === 1 ? 'item' : 'items'}`) }));
     return send(reply, orderPanel(orders.getTable(db, tableId), orders.openOrder(db, tableId), getSettings(db).printBar));
   });
 
   /** The guest's bill before payment (the order stays open) */
   app.post<IdParams>('/pos/tables/:id/bill', (req, reply) => {
     orders.printBill(db, Number(req.params.id), userId(req));
-    reply.header('HX-Trigger', headerJson({ toast: 'Bill sent to the printer' }));
+    reply.header('HX-Trigger', headerJson({ toast: translate('Bill sent to the printer') }));
     return reply.code(204).send();
   });
 

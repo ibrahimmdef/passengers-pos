@@ -50,7 +50,7 @@ export function orderScreen({ order, row, shiftOpen, refundedBy, flash }: OrderD
       <p class="p-notice">Refunded ${azn(order.refunded_amount)}${order.refunded_cash ? ` (cash ${azn(order.refunded_cash)} from the drawer)` : ''} on ${order.refunded_at.slice(0, 16)}${refundedBy ? ` by ${refundedBy}` : ''} · “${order.refund_note ?? ''}”. The goods were made, so their cost counts as a loss (Treats).</p>` : ''}
       <div class="p-table-wrap">
         <table class="p-table p-table--compact">
-          <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Free</th><th class="r">Price</th><th class="r">Line</th></tr></thead>
+          <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Treat</th><th class="r">Price</th><th class="r">Line</th></tr></thead>
           <tbody>
             ${order.items.map((i) => html`
             <tr>

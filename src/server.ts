@@ -20,6 +20,7 @@ import posRoutes from './routes/pos.ts';
 import adminRoutes from './routes/admin.ts';
 import { processQueue } from './logic/printing.ts';
 import { closeOverdueShift } from './logic/shifts.ts';
+import { translate } from './lang/index.ts';
 import { errorScreen } from './screens/error.ts';
 
 const projectRoot = resolve(import.meta.dirname, '..');
@@ -39,7 +40,7 @@ await app.register(fastifyStatic, {
 // ── errors: UserError → plain text (red toast), anything else → generic message ──
 // htmx requests get plain text (shown as a red toast); a page opened directly gets a page.
 const sendError = (req: { headers: Record<string, unknown> }, reply: FastifyReply, code: number, message: string) => {
-  if (req.headers['hx-request']) return reply.code(code).type('text/plain; charset=utf-8').send(message);
+  if (req.headers['hx-request']) return reply.code(code).type('text/plain; charset=utf-8').send(translate(message));
   return reply.code(code).type('text/html; charset=utf-8').send(String(errorScreen(message)));
 };
 app.setErrorHandler((err, req, reply) => {

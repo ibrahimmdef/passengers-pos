@@ -6,6 +6,7 @@
 //   /admin/shifts/:id/cash-out  add a cash out nobody wrote down to a closed shift
 //   /admin/shifts/cash  drawer money from shift to shift: left → started with → counted
 // ─────────────────────────────────────────────────────────────
+import { dateText } from '../../lang/index.ts';
 import { html, type SafeHtml } from '../html.ts';
 import { adminPage, emptyState, removeButton, type Flash } from './layout.ts';
 import { azn } from '../../logic/money.ts';
@@ -103,7 +104,7 @@ const when = (dt: string | null) => (dt ? `${dt.slice(8, 10)}.${dt.slice(5, 7)} 
 type ShiftRow = Shift & { revenue: number; orders: number };
 
 /** "2026-11-18" → "Wednesday, 18 November" */
-const dayTitle = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dayTitle = (d: string) => dateText(d, { weekday: 'long', month: 'long' });
 
 /** All shifts grouped by working day (the day ends at 02:00), newest day first: Shift 1, Shift 2 … */
 export function shiftsScreen(shifts: ShiftRow[], canPrint: boolean, flash: Flash | null = null): SafeHtml {
