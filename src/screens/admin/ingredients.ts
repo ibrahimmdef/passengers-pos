@@ -48,7 +48,7 @@ interface SupplierOption {
 }
 
 export function ingredientsScreen(
-  items: IngredientWithUse[], history: IngredientMove[], suppliers: SupplierOption[], fromSuppliers: Map<number, string[]>, flash: Flash | null,
+  items: IngredientWithUse[], history: IngredientMove[], stockValue: number, suppliers: SupplierOption[], fromSuppliers: Map<number, string[]>, flash: Flash | null,
 ): SafeHtml {
   const needsCount = items.filter((i) => i.active && i.stock_qty < 0).length;
 
@@ -61,6 +61,14 @@ export function ingredientsScreen(
     body: html`
     ${needsCount ? html`
     <p class="p-alert">${needsCount} ${needsCount === 1 ? 'ingredient is' : 'ingredients are'} below zero. Count ${needsCount === 1 ? 'it' : 'them'} and use “Counted” to fix the number.</p>` : ''}
+
+    ${stockValue ? html`
+    <ul class="p-list">
+      <li class="p-row">
+        <div class="p-row__main"><span class="t-headline">Goods in stock now</span><span class="t-footnote t-secondary">Ingredients and counted items, at average cost</span></div>
+        <span class="p-row__end num">${azn(stockValue)}</span>
+      </li>
+    </ul>` : ''}
 
     ${items.length === 0
       ? emptyState('No ingredients yet', 'Add coffee beans, milk, cups and so on below. Then add them to recipes on the Products page.')

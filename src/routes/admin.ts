@@ -358,7 +358,7 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
         if (item.kind === 'ingredient') from.set(item.id, [...(from.get(item.id) ?? []), s.name]);
       }
     }
-    send(reply, ingredientsScreen(ing.listIngredients(db), ing.ingredientHistory(db), list.filter((s) => s.active), from, flashFrom(req.query)));
+    send(reply, ingredientsScreen(ing.listIngredients(db), ing.ingredientHistory(db), reports.stockValue(db), list.filter((s) => s.active), from, flashFrom(req.query)));
   });
 
   app.get<IdParams & FlashQuery>('/admin/ingredients/:id', (req, reply) => {
@@ -809,7 +809,6 @@ export default async function adminRoutes(app: FastifyInstance, { db }: { db: Db
     const month = monthFrom(req.query.month);
     send(reply, monthReportScreen({
       report: reports.monthReport(db, month),
-      stockValue: reports.stockValue(db),
       money: expenses.monthMoney(db, month),
       previousMonth: reports.shiftMonth(month, -1),
       nextMonth: reports.shiftMonth(month, 1),
